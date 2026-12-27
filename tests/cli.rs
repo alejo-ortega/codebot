@@ -16,7 +16,12 @@ impl Sandbox {
             .arg("--json")
             .output()
             .unwrap();
-        assert_eq!(out.status.success(), success, "{args:?}: {out:?}");
+        let log = fs::read_to_string(self.0.path().join(".local/state/codebot/server.log"));
+        assert_eq!(
+            out.status.success(),
+            success,
+            "{args:?}: {out:?}\nserver log: {log:?}"
+        );
         let value: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(value["ok"], success);
         value[if success { "data" } else { "error" }].clone()

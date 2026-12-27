@@ -146,7 +146,9 @@ pub fn start() -> Result<Value> {
 pub fn serve() -> Result<Value> {
     let dir = runtime()?;
     private(&dir)?;
+    // Windows cannot lock a file opened only for appending.
     let lock = File::options()
+        .read(true)
         .create(true)
         .append(true)
         .open(dir.join("server.lock"))?;
