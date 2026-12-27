@@ -23,6 +23,7 @@ export default defineConfig({
         translations: { es: 'Referencia', 'zh-CN': '参考' },
         items: ['languages', 'commands', 'storage'],
       },
+      'benchmarks',
     ],
   })],
 });

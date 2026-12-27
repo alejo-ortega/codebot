@@ -53,6 +53,10 @@ checkout to populate new languages and scopes.
 
 ## Development
 
+See the [benchmark strategy and first results](docs/src/content/docs/benchmarks.md)
+for the definition lookup and indexing pilot. Run `python3 benchmarks/run.py`
+to repeat it on Linux.
+
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
