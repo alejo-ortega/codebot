@@ -56,11 +56,10 @@ install one manually, download it with its `.sha256` file, run
 
 ## Development
 
-See the [benchmark strategy and first results](docs/src/content/docs/benchmarks.md)
-for the definition lookup and indexing pilot. Run `python3 benchmarks/run.py`
-to repeat it on Linux.
-For Trail (Graft), Graphify, CodeGraph and a prompt to give another agent,
-see the [comparison guide](benchmarks/README.md).
+See the [benchmarks](https://codebot-silk.vercel.app/benchmarks/) for
+six-tool comparisons and optimization priorities. The
+[comparison guide](benchmarks/README.md) covers setup, reproduction and
+the original pilot.
 
 ```sh
 cargo fmt --check

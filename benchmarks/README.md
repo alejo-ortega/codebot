@@ -5,9 +5,11 @@ the work, copy the [agent brief](#agent-brief) into a fresh session.
 
 | Question | Command |
 |---|---|
-| What did the published pilot measure? | `python3 benchmarks/run.py --report benchmarks/pilot.json` (offline) |
-| Can I reproduce it with Ctags and ripgrep? | `python3 benchmarks/run.py` ([requirements and results](https://codebot-silk.vercel.app/benchmarks/)) |
-| What does each graph tool return for the same name? | `python3 benchmarks/compare.py --repo requests --tools codebot rg trail graphify codegraph` (setup below) |
+| What did the 6-tool, 5-repo suite measure? | `python3 benchmarks/suite.py --report benchmarks/suite-results.json` (offline) |
+| Can I reproduce the full 6-tool suite? | `python3 benchmarks/suite.py --repos requests gin ripgrep vue django --trials 3` (setup below) |
+| What did the original pilot measure? | `python3 benchmarks/run.py --report benchmarks/pilot.json` (offline) |
+| Can I reproduce the pilot with Ctags and ripgrep? | `python3 benchmarks/run.py` ([requirements and results](https://codebot-silk.vercel.app/benchmarks/)) |
+| What raw output does each graph tool return for one name? | `python3 benchmarks/compare.py --repo requests --tools codebot rg trail graphify codegraph` (setup below) |
 
 `compare.py` runs native CLIs without an agent or paid model. It measures
 setup and lookup separately and saves the responses for inspection. It uses
@@ -40,6 +42,26 @@ For [Graphify](https://github.com/Graphify-Labs/graphify), enable Python's
 python3 -m venv target/bench-tools/graphify
 target/bench-tools/graphify/bin/python -m pip install graphifyy==0.9.136
 ```
+
+For the full `suite.py` comparison, also build Universal Ctags 6.1.0 and
+`readtags` using the pilot's checksum-verified setup. Install curl, tar,
+GNU Make, Autoconf, Automake and pkg-config, then run from the project root:
+
+```sh
+python3 -c 'from benchmarks.run import build; build()'
+python3 benchmarks/suite.py --repos requests gin ripgrep vue django --trials 3
+```
+
+To check a codebot change quickly, run `python3 benchmarks/suite.py --tools codebot`
+before and after on the same host. Use `--out target/before.json` and
+`--out target/after.json` to retain both runs. Compare the same targets and
+check edit verification, qualified lookups and missing names alongside timings.
+
+The [benchmark page](https://codebot-silk.vercel.app/benchmarks/) reads
+`benchmarks/suite-results.json` at build time. When publishing a reviewed
+six-tool run, archive the previous observations and update the snapshot,
+date, examples, versions and proposed goals in `docs/src/content/docs/benchmarks.mdx`
+and `docs/src/benchmarks/`. The charts pool trials automatically.
 
 The top-level versions are pinned. Transitive dependencies and host tools can
 vary. Keep the npm lockfile and `pip freeze` output with any formal experiment.
