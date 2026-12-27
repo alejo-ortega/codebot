@@ -1,0 +1,147 @@
+mod graph;
+mod server;
+mod skill;
+
+use anyhow::{Result, ensure};
+use clap::{Parser, Subcommand};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{env, path::PathBuf, process::ExitCode};
+
+#[derive(Parser)]
+#[command(version, about)]
+struct Cli {
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand, Serialize, Deserialize)]
+enum Command {
+    /// Run the server in the foreground
+    Serve,
+    /// Launch a background server
+    Start,
+    /// Stop the background server
+    Stop,
+    /// Show server version, PID and registration counts
+    Status,
+    /// Check Git, storage paths and server availability
+    Doctor,
+    /// Register a Git checkout and its linked worktrees
+    Add {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+    },
+    /// List registered checkouts
+    List,
+    /// Show the current root and last index time
+    Info,
+    /// Unregister the current repository and all its worktrees
+    Remove,
+    /// Inspect or refresh linked checkout registrations
+    #[command(subcommand)]
+    Worktree(Worktree),
+    /// Refresh Rust definitions in the current checkout
+    Index,
+    /// Find definitions by name substring
+    Search {
+        symbol: String,
+        #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u32).range(1..=200))]
+        limit: u32,
+    },
+    /// Manage the embedded agent skill
+    Skill(skill::Options),
+}
+
+#[derive(Subcommand, Serialize, Deserialize)]
+enum Worktree {
+    List,
+    Sync,
+}
+
+fn outside_checkout(path: &std::path::Path) -> Result<()> {
+    use std::path::Component;
+    ensure!(
+        !path.components().any(|c| c == Component::ParentDir),
+        "Use a path without '..'"
+    );
+    let existing = path
+        .ancestors()
+        .find(|p| p.exists())
+        .ok_or_else(|| anyhow::anyhow!("No existing ancestor for {}", path.display()))?;
+    for parent in existing.canonicalize()?.ancestors() {
+        ensure!(
+            !parent.join(".git").try_exists()?,
+            "Refusing to write inside Git checkout: {}",
+            parent.display()
+        );
+    }
+    Ok(())
+}
+
+fn home() -> Result<PathBuf> {
+    let path = PathBuf::from(env::var_os("HOME").ok_or_else(|| anyhow::anyhow!("HOME missing"))?);
+    ensure!(path.is_absolute(), "HOME must be absolute");
+    Ok(path)
+}
+
+fn response(result: Result<Value>) -> Value {
+    match result {
+        Ok(data) => json!({"ok":true,"data":data}),
+        Err(e) => {
+            let message = format!("{e:#}");
+            let code = match message.split(':').next().unwrap_or_default() {
+                c @ ("SERVER_UNAVAILABLE"
+                | "PROJECT_NOT_REGISTERED"
+                | "WORKTREE_UNKNOWN"
+                | "INDEX_MISSING"
+                | "GIT_ERROR") => c,
+                _ => "COMMAND_FAILED",
+            };
+            json!({"ok":false,"error":{"code":code,"message":message}})
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(e) if e.use_stderr() && env::args_os().any(|a| a == "--json") => {
+            println!(
+                "{}",
+                json!({"ok":false,"error":{"code":"INVALID_ARGUMENT","message":e.to_string()}})
+            );
+            return ExitCode::from(2);
+        }
+        Err(e) => e.exit(),
+    };
+    let reply = match cli.command {
+        Command::Skill(opts) => response(skill::run(opts)),
+        Command::Serve => response(server::serve()),
+        Command::Start => response(server::start()),
+        Command::Doctor => response(server::doctor()),
+        command => server::request(command).unwrap_or_else(|e| response(Err(e))),
+    };
+    let ok = reply["ok"] == true;
+    if cli.json {
+        println!("{reply}")
+    } else if !ok {
+        eprintln!(
+            "{}",
+            reply["error"]["message"]
+                .as_str()
+                .unwrap_or("Invalid response")
+        )
+    } else if let Some(s) = reply["data"].as_str() {
+        println!("{s}")
+    } else {
+        println!("{:#}", reply["data"])
+    }
+    if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}

@@ -1,0 +1,135 @@
+use serde_json::Value;
+use std::{fs, path::Path, process::Command};
+
+struct Sandbox(tempfile::TempDir);
+
+impl Sandbox {
+    fn run(&self, dir: &Path, args: &[&str], success: bool) -> Value {
+        let out = Command::new(env!("CARGO_BIN_EXE_codebot"))
+            .current_dir(dir)
+            .env("HOME", self.0.path())
+            .env_remove("XDG_RUNTIME_DIR")
+            .env_remove("XDG_DATA_HOME")
+            .env_remove("XDG_STATE_HOME")
+            .args(args)
+            .arg("--json")
+            .output()
+            .unwrap();
+        assert_eq!(out.status.success(), success, "{args:?}: {out:?}");
+        let value: Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(value["ok"], success);
+        value[if success { "data" } else { "error" }].clone()
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) -> Vec<u8> {
+    let out = Command::new("git")
+        .current_dir(dir)
+        .args([
+            "-c",
+            "user.name=Tester",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    out.stdout
+}
+
+#[test]
+fn worktrees_share_parse_results_but_keep_separate_files() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let root = s.0.path().join("main repo");
+    fs::create_dir(&root).unwrap();
+    git(&root, &["init"]);
+    fs::write(root.join("api.rs"), "fn old() {}\nstruct Thing;").unwrap();
+    fs::write(root.join(".gitignore"), "ignored.rs\n").unwrap();
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-m", "init"]);
+    git(&root, &["worktree", "add", "--detach", "../linked"]);
+    let linked = s.0.path().join("linked");
+    fs::write(root.join("ignored.rs"), "fn hidden(){}").unwrap();
+    let before = git(&root, &["status", "--porcelain", "--untracked-files=all"]);
+    let run = |args: &[&str]| s.run(&root, args, true);
+    run(&["start"]);
+    assert_eq!(
+        s.run(&root, &["info"], false)["code"],
+        "PROJECT_NOT_REGISTERED"
+    );
+    assert_eq!(run(&["add", "."]).as_array().unwrap().len(), 2);
+    assert_eq!(
+        s.run(&root, &["search", "old"], false)["code"],
+        "INDEX_MISSING"
+    );
+    assert_eq!(run(&["index"])["parsed"], 1);
+    assert_eq!(run(&["index"])["cache_hits"], 1);
+    assert_eq!(s.run(&linked, &["index"], true)["cache_hits"], 1);
+    fs::write(linked.join("api.rs"), "fn new_one() {}\nfn new_two() {}").unwrap();
+    s.run(&linked, &["index"], true);
+    assert_eq!(
+        s.run(&linked, &["search", "new", "--limit", "1"], true)["truncated"],
+        true
+    );
+    assert_eq!(
+        s.run(&linked, &["search", "old"], true)["results"],
+        serde_json::json!([])
+    );
+    run(&["stop"]);
+    run(&["start"]);
+    assert_eq!(run(&["search", "old"])["results"][0]["start_line"], 1);
+    assert_eq!(
+        before,
+        git(&root, &["status", "--porcelain", "--untracked-files=all"])
+    );
+    fs::remove_file(linked.join("api.rs")).unwrap();
+    assert_eq!(s.run(&linked, &["index"], true)["files"], 0);
+    run(&["remove"]);
+    assert_eq!(run(&["status"])["worktrees"], 0);
+    run(&["stop"]);
+}
+
+#[test]
+fn skill_preserves_edits() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("repo");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    s.run(
+        &repo,
+        &["skill", "install", "--dir", ".agents/skills"],
+        false,
+    );
+    assert!(!repo.join(".agents").exists());
+    let run = |action: &str, ok| s.run(s.0.path(), &["skill", action], ok);
+    let installed = run("install", true);
+    assert_eq!(run("status", true)["state"], "current");
+    let file = installed["path"].as_str().unwrap();
+    fs::write(file, "custom").unwrap();
+    run("update", false);
+    run("uninstall", false);
+    assert_eq!(fs::read_to_string(file).unwrap(), "custom");
+}
+
+#[test]
+fn documented_commands_parse() {
+    for fragment in include_str!("../skills/codebot/SKILL.md")
+        .split('`')
+        .skip(1)
+        .step_by(2)
+    {
+        if let Some(args) = fragment.strip_prefix("codebot ") {
+            let out = Command::new(env!("CARGO_BIN_EXE_codebot"))
+                .args(args.split_whitespace())
+                .arg("--help")
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{fragment}");
+        }
+    }
+}
