@@ -15,4 +15,4 @@ Git 的公共目录用于标识仓库。每个工作树的根目录都有独立�
 | `$XDG_RUNTIME_DIR/codebot` | `server.sock` 和 `server.lock` |
 | `$XDG_STATE_HOME/codebot` | 后台服务器日志 |
 
-默认目录分别为 `~/.local/share`、`~/.cache` 和 `~/.local/state`。请在项目之外使用私有目录，并让服务器和 CLI 使用相同的环境。目前还不会自动清理缓存。
+默认目录分别为 `~/.local/share`、`~/.cache` 和 `~/.local/state`。在 Windows 上，`~` 是用户配置文件目录，其默认权限可保证索引的私密性。codebot 仅在 Linux 和 macOS 上检查目录权限，因此使用自定义位置时，请自行确保其私密。请在项目之外使用私有目录，并让服务器和 CLI 使用相同的环境。目前还不会自动清理缓存。

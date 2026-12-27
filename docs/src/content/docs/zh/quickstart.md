@@ -1,7 +1,7 @@
 ---
 title: 快速入门
 ---
-在 Linux（x86_64 或 ARM64）上安装 Git，然后运行：
+安装 Git。在 Linux（x86_64 或 ARM64）或 macOS（Apple 芯片）上运行：
 
 ```sh
 curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
@@ -9,13 +9,19 @@ codebot doctor
 codebot start
 ```
 
-[安装脚本](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh)需要 `curl`、`tar`、`xz` 和 `sha256sum`。脚本会校验下载内容，并安装到 `~/.local/bin`；该目录必须在 `PATH` 中。如需指定版本或其他目录，请设置 `CODEBOT_VERSION` 或 `CODEBOT_INSTALL_DIR`：
+在 Windows（x64）上，请在 PowerShell 中运行以下命令代替第一行：
+
+```powershell
+irm https://codebot-silk.vercel.app/install.ps1 | iex
+```
+
+在 Linux 上，脚本需要 `curl`、`tar`、`xz` 和 `sha256sum`。两个脚本都会校验下载内容，并安装到 `~/.local/bin`；该目录必须在 `PATH` 中。如需指定版本或其他目录，请设置 `CODEBOT_VERSION` 或 `CODEBOT_INSTALL_DIR`：
 
 ```sh
 curl -fsSL https://codebot-silk.vercel.app/install.sh | CODEBOT_VERSION=0.2.0 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
-如需从源代码编译，请安装 Rust 稳定版、C 编译器和 Make，然后在 codebot 源代码目录中运行 `cargo install --locked --path .`。
+在 Intel Mac 上，或需要从源代码编译时，请安装 Rust 稳定版、C 编译器和 Make，然后在 codebot 源代码目录中运行 `cargo install --locked --path .`。
 
 在 Git 工作树内的任意目录中运行：
 

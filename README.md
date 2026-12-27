@@ -1,11 +1,11 @@
 # codebot
 
-Local definition search for Git worktrees. One Linux executable contains
-the server, CLI and an optional [agent skill](skills/codebot/SKILL.md).
+Local definition search for Git worktrees. One executable for
+Linux, macOS and Windows contains the server, CLI and an optional [agent skill](skills/codebot/SKILL.md).
 
 ## Install
 
-On Linux (x86_64 or ARM64) with Git:
+With Git on Linux (x86_64 or ARM64) or macOS (Apple Silicon):
 
 ```sh
 curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
@@ -13,7 +13,14 @@ codebot start
 codebot skill install  # optional: ~/.agents/skills/codebot/SKILL.md
 ```
 
-The [script](docs/public/install.sh) verifies the checksum and installs to
+On Windows (x64), run this in PowerShell instead of the first line:
+
+```powershell
+irm https://codebot-silk.vercel.app/install.ps1 | iex
+```
+
+The [shell](docs/public/install.sh) and
+[PowerShell](docs/public/install.ps1) scripts verify the checksum and install to
 `~/.local/bin`, which must be on PATH. Set `CODEBOT_VERSION` or
 `CODEBOT_INSTALL_DIR` to change the release or destination. To build from
 source instead, install stable Rust and a C toolchain, then run
@@ -48,11 +55,11 @@ Run the install script again, then restart the server with `codebot stop` and
 The 0.2 server upgrades 0.1 databases on startup. Run `codebot index` in each
 checkout to populate new languages and scopes.
 
-## Linux archives
+## Release archives
 
-The release workflow builds x86_64 and ARM64 musl archives on `v*` tags. To
-install one manually, download it with its `.sha256` file, run
-`sha256sum -c` on the latter and extract `codebot` to a directory on PATH.
+The release workflow builds Linux x86_64 and ARM64, macOS ARM64 and Windows x64
+archives on `v*` tags. To install one manually, download it with its `.sha256`
+file, verify the checksum and extract the binary to a directory on PATH.
 
 ## Development
 

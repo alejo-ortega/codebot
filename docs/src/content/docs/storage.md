@@ -15,4 +15,4 @@ Version 0.2 upgrades a 0.1 database on startup, preserving project registrations
 | `$XDG_RUNTIME_DIR/codebot` | `server.sock` and `server.lock` |
 | `$XDG_STATE_HOME/codebot` | Background server log |
 
-Defaults are `~/.local/share`, `~/.cache` and `~/.local/state` respectively. Use private directories outside your projects. Keep the same environment for the server and CLI. There is no automatic cache eviction yet.
+Defaults are `~/.local/share`, `~/.cache` and `~/.local/state` respectively. On Windows, `~` is your user profile, whose default permissions keep the index private. codebot checks directory permissions only on Linux and macOS, so keep any custom location private yourself. Use private directories outside your projects. Keep the same environment for the server and CLI. There is no automatic cache eviction yet.

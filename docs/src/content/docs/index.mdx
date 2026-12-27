@@ -16,10 +16,17 @@ hero:
 import { Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
 
 <Tabs>
-<TabItem label="Script" icon="download">
+<TabItem label="macOS / Linux" icon="download">
 
 ```sh wrap
 curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+```
+
+</TabItem>
+<TabItem label="Windows" icon="window">
+
+```powershell wrap
+irm https://codebot-silk.vercel.app/install.ps1 | iex
 ```
 
 </TabItem>
@@ -29,6 +36,7 @@ curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
 Install codebot, a local definition search for Git worktrees, and set it up for this repository.
 
 1. Run: curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+   On Windows, run this in PowerShell instead: irm https://codebot-silk.vercel.app/install.ps1 | iex
 2. Run `codebot --version`. If it is not found, use ~/.local/bin/codebot and tell me how to add ~/.local/bin to my PATH.
 3. Run `codebot start`.
 4. From this repository, run `codebot add .` and then `codebot index`.
@@ -41,7 +49,7 @@ If a step fails, stop and show me the error. Do not use sudo or build from sourc
 </TabItem>
 </Tabs>
 
-Prebuilt for Linux on x86_64 and ARM64. The [script](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) verifies the download and installs to `~/.local/bin`.
+Prebuilt for Linux (x86_64, ARM64), macOS (Apple Silicon) and Windows (x64). The [shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) and [PowerShell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.ps1) scripts verify the download and install to `~/.local/bin`.
 
 ```sh
 codebot start
@@ -51,7 +59,7 @@ codebot search main --limit 5
 ```
 
 <CardGrid>
-  <Card title="One Linux binary" icon="linux">
+  <Card title="One binary" icon="laptop">
     The CLI talks to a local server over a private Unix socket. Git is the only external runtime requirement for static builds.
   </Card>
   <Card title="One agent skill" icon="document">

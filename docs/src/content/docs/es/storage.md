@@ -15,4 +15,4 @@ Al iniciarse, la versión 0.2 actualiza las bases de datos de la versión 0.1 y 
 | `$XDG_RUNTIME_DIR/codebot` | `server.sock` y `server.lock` |
 | `$XDG_STATE_HOME/codebot` | Registro del servidor en segundo plano |
 
-Las rutas predeterminadas son `~/.local/share`, `~/.cache` y `~/.local/state`, respectivamente. Usa directorios privados fuera de tus proyectos. Usa el mismo entorno para el servidor y la CLI. La caché aún no se limpia automáticamente.
+Las rutas predeterminadas son `~/.local/share`, `~/.cache` y `~/.local/state`, respectivamente. En Windows, `~` es tu perfil de usuario, cuyos permisos predeterminados mantienen privado el índice. codebot solo comprueba los permisos de los directorios en Linux y macOS, así que asegúrate de que cualquier ubicación personalizada sea privada. Usa directorios privados fuera de tus proyectos. Usa el mismo entorno para el servidor y la CLI. La caché aún no se limpia automáticamente.

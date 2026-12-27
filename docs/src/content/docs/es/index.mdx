@@ -16,10 +16,17 @@ hero:
 import { Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
 
 <Tabs>
-<TabItem label="Script" icon="download">
+<TabItem label="macOS / Linux" icon="download">
 
 ```sh wrap
 curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+```
+
+</TabItem>
+<TabItem label="Windows" icon="window">
+
+```powershell wrap
+irm https://codebot-silk.vercel.app/install.ps1 | iex
 ```
 
 </TabItem>
@@ -29,6 +36,7 @@ curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
 Instala codebot, un buscador local de definiciones para árboles de trabajo de Git, y configúralo para este repositorio.
 
 1. Ejecuta: curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+   En Windows, ejecuta esto en PowerShell: irm https://codebot-silk.vercel.app/install.ps1 | iex
 2. Ejecuta `codebot --version`. Si no se encuentra, usa ~/.local/bin/codebot y explícame cómo añadir ~/.local/bin a mi PATH.
 3. Ejecuta `codebot start`.
 4. Desde este repositorio, ejecuta `codebot add .` y después `codebot index`.
@@ -41,7 +49,7 @@ Si algún paso falla, detente y muéstrame el error. No uses sudo ni compiles de
 </TabItem>
 </Tabs>
 
-Binarios precompilados para Linux en x86_64 y ARM64. El [script](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) verifica la descarga e instala en `~/.local/bin`.
+Binarios precompilados para Linux (x86_64, ARM64), macOS (Apple Silicon) y Windows (x64). Los scripts de [shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) y [PowerShell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.ps1) verifican la descarga e instalan en `~/.local/bin`.
 
 ```sh
 codebot start
@@ -51,7 +59,7 @@ codebot search main --limit 5
 ```
 
 <CardGrid>
-  <Card title="Un solo binario para Linux" icon="linux">
+  <Card title="Un solo binario" icon="laptop">
     La CLI se comunica con un servidor local a través de un socket Unix privado. Git es la única dependencia externa en tiempo de ejecución de los binarios estáticos.
   </Card>
   <Card title="Una habilidad para agentes" icon="document">
