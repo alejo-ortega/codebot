@@ -3,7 +3,11 @@ title: Storage and worktrees
 ---
 Git's common directory identifies a repository. Each checkout root has its own file map and last index time (Unix seconds). Branch names can change without moving the checkout.
 
-`index` reads tracked and non-ignored untracked `.rs` files, skipping symlinks. Each refresh hashes files again. SQLite stores extracted definitions by BLAKE3 digest and extractor version so identical files across projects share parsing work. A transaction replaces the checkout's file map. Failed refreshes preserve the previous map. The server processes one request at a time.
+`index` reads supported tracked and non-ignored untracked files, skipping symlinks, binary data containing NUL bytes and invalid UTF-8. Each refresh hashes files again. SQLite caches definitions by language, grammar version, extractor revision and BLAKE3 digest. Identical files with the same parsing mode share work across projects. Component filenames are stored separately from the shared definitions.
+
+A transaction replaces the selected languages' file maps. Failed refreshes preserve the previous maps. The server processes one request at a time. `indexed_at` records the last refresh, including a partial refresh. After changing branches or moving files between languages, run a full `codebot index`.
+
+Version 0.2 upgrades a 0.1 database on startup, preserving project registrations and previous Rust results. Stop the old server before upgrading and refresh each checkout to get qualified names and multilingual results. The schema upgrade is one-way.
 
 | Location | Contents |
 | --- | --- |

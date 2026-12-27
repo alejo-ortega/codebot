@@ -9,12 +9,14 @@ codebot doctor
 codebot start
 ```
 
-From any directory inside a Git checkout containing Rust code:
+From any directory inside a Git checkout:
 
 ```sh
 codebot add .
 codebot worktree list
+codebot languages
 codebot index
+codebot info
 codebot search main --json
 ```
 

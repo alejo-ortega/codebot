@@ -9,11 +9,18 @@ title: CLI reference
 | `add [path]` | Register a Git repository and discover linked worktrees |
 | `list` / `info` | Show registered checkouts / current checkout |
 | `worktree list` / `worktree sync` | Inspect / refresh registered paths from Git |
-| `index` | Refresh the current checkout |
-| `search NAME [--limit N]` | Case-sensitive substring search, exact names first. Default 20, maximum 200 |
+| `languages` | Show built-in language IDs, extensions and special filenames, even offline |
+| `index [--lang IDS]` | Refresh the current checkout, optionally limited to comma-separated IDs |
+| `search NAME [--lang IDS] [--kind KINDS] [--limit N]` | Case-sensitive qualified name substring search, exact names first. Default 20, maximum 200 |
 | `remove` | Forget the current project and all linked indexes, then prune unused objects |
 | `skill show\|install\|status\|update\|uninstall` | Manage the embedded instructions |
 
 Add `--json` to receive `{"ok":true,"data":...}` or `{"ok":false,"error":{"code":"...","message":"..."}}`. Exit status is 0 on success, 1 on execution errors, 2 for incorrect usage. Zero matches is a success. Check `data.truncated` for additional matches.
 
-The first graph records file-to-definition relationships. Tree-sitter extracts named Rust items, including methods and trait signatures. Results may include inactive conditional code. It does not expand macros, resolve calls or verify types.
+```sh
+codebot index --lang python,go
+codebot search Widget.render --kind method --json
+codebot search Widget --lang typescript,tsx --kind class,interface
+```
+
+`info` reports file and symbol totals by language. `index` also reports parse counts, cache hits and skipped binary or invalid UTF-8 files. Each search hit includes `language`, `kind`, `name`, `qualified_name`, `parent`, `path`, `start_line` and `end_line`. The graph records file-to-definition relationships and syntactic nesting. It does not expand macros, resolve calls or verify types.

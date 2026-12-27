@@ -8,7 +8,7 @@ export default defineConfig({
     customCss: ['./src/style.css'],
     sidebar: [
       { label: 'Get started', items: ['quickstart', 'skill'] },
-      { label: 'Reference', items: ['commands', 'storage'] },
+      { label: 'Reference', items: ['languages', 'commands', 'storage'] },
     ],
   })],
 });

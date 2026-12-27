@@ -1,6 +1,6 @@
 # codebot
 
-Local Rust definition search for Git worktrees. One Linux executable contains
+Local definition search for Git worktrees. One Linux executable contains
 the server, CLI and an optional [agent skill](skills/codebot/SKILL.md).
 
 ## Run from source
@@ -13,18 +13,22 @@ codebot start
 codebot skill install  # optional: ~/.agents/skills/codebot/SKILL.md
 ```
 
-From a Rust Git checkout:
+From any Git checkout:
 
 ```sh
 codebot add .
+codebot languages
 codebot index
 codebot search main --limit 5 --json
+codebot search render --lang python,typescript --kind method --json
 codebot worktree list
 codebot stop
 ```
 
 `add` discovers linked worktrees. Run `worktree sync` after adding or removing
-checkouts. Run `index` separately in each checkout and after changes. It reads
+checkouts. Run `index` separately in each checkout and after changes. All
+[53 language and format modes](docs/src/content/docs/languages.md) are built in.
+`index --lang rust,go` refreshes only the selected languages. Indexing reads
 working files and reuses parsed definitions by content hash. There is no file
 watcher, automatic cache eviction, type resolution or call graph yet.
 
@@ -44,6 +48,8 @@ install -Dm755 codebot "$HOME/.local/bin/codebot"
 
 Make sure `~/.local/bin` is on PATH. Stop any running server before upgrading.
 Afterwards, run `codebot start` and `codebot skill update` if using the skill.
+The 0.2 server upgrades 0.1 databases on startup. Run `codebot index` in each
+checkout to populate new languages and scopes.
 
 ## Development
 
@@ -51,6 +57,8 @@ Afterwards, run `codebot start` and `codebot skill update` if using the skill.
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+# Time a cold and cached pass over one small fixture per parsing mode:
+cargo test --release --locked --test cli all_modes_share_one_server -- --nocapture
 cd docs
 npx -y pnpm@10.34.10 install --frozen-lockfile
 npx -y pnpm@10.34.10 dev
