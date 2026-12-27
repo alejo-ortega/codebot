@@ -19,4 +19,8 @@ case $target in
     ;;
 esac
 cd "$out"
-shasum -a 256 "$name" > "$name.sha256"
+if command -v sha256sum >/dev/null; then
+  sha256sum "$name" > "$name.sha256"
+else
+  shasum -a 256 "$name" > "$name.sha256"
+fi
