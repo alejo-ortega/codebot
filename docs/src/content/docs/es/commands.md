@@ -1,0 +1,26 @@
+---
+title: Referencia de la CLI
+---
+| Comando | Efecto |
+| --- | --- |
+| `serve` / `start` | Inicia el servidor en primer / segundo plano |
+| `stop` / `status` | Detiene el servidor / muestra el estado del proceso y los recuentos |
+| `doctor` | Informa sobre la disponibilidad de Git, las rutas y la conectividad |
+| `add [path]` | Registra un repositorio de Git y detecta los árboles de trabajo vinculados |
+| `list` / `info` | Muestra los árboles de trabajo registrados / el árbol de trabajo actual |
+| `worktree list` / `worktree sync` | Consulta / actualiza las rutas registradas a partir de Git |
+| `languages` | Muestra los identificadores de lenguajes incorporados, sus extensiones y nombres de archivo especiales, incluso sin conexión |
+| `index [--lang IDS]` | Actualiza el índice del árbol de trabajo actual; se puede limitar a una lista de identificadores separados por comas |
+| `search NAME [--lang IDS] [--kind KINDS] [--limit N]` | Busca coincidencias parciales en nombres cualificados, distingue mayúsculas de minúsculas y muestra primero las coincidencias exactas. Devuelve hasta 20 resultados por defecto y admite un máximo de 200 |
+| `remove` | Elimina el registro del proyecto actual y todos sus índices vinculados, y luego limpia los objetos sin usar |
+| `skill show\|install\|status\|update\|uninstall` | Gestiona las instrucciones incluidas |
+
+Añade `--json` para recibir `{"ok":true,"data":...}` o `{"ok":false,"error":{"code":"...","message":"..."}}`. El código de salida es 0 si la ejecución fue correcta, 1 si hubo errores de ejecución y 2 si el uso del comando fue incorrecto. Obtener cero coincidencias no es un error. Consulta `data.truncated` para saber si hay más coincidencias.
+
+```sh
+codebot index --lang python,go
+codebot search Widget.render --kind method --json
+codebot search Widget --lang typescript,tsx --kind class,interface
+```
+
+`info` muestra el total de archivos y símbolos por lenguaje. `index` también muestra cuántos archivos se analizaron, los aciertos de caché y los archivos omitidos por ser binarios o contener UTF-8 no válido. Cada resultado de búsqueda incluye `language`, `kind`, `name`, `qualified_name`, `parent`, `path`, `start_line` y `end_line`. El grafo registra las relaciones entre archivos y definiciones, y el anidamiento sintáctico. No expande macros, resuelve llamadas ni comprueba tipos.

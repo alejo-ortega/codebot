@@ -1,0 +1,32 @@
+---
+title: codebot
+description: Un índice local y multilingüe de definiciones para los árboles de trabajo de Git.
+template: splash
+hero:
+  title: Encuentra la definición.
+  tagline: Busca en 53 lenguajes y formatos de archivo con un solo binario local. Reutiliza los archivos analizados entre árboles de trabajo. Mantén el índice fuera del repositorio.
+  actions:
+    - text: Inicio rápido
+      link: /es/quickstart/
+      icon: right-arrow
+    - text: Habilidad para agentes
+      link: /es/skill/
+      variant: secondary
+---
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+```sh
+codebot start
+codebot add .
+codebot index
+codebot search main --limit 5
+```
+
+<CardGrid>
+  <Card title="Un solo binario para Linux" icon="terminal">
+    La CLI se comunica con un servidor local a través de un socket Unix privado. Git es la única dependencia externa en tiempo de ejecución de los binarios estáticos.
+  </Card>
+  <Card title="Una habilidad para agentes" icon="document">
+    Instala un solo archivo Markdown. Los agentes pueden consultar el mismo índice que tú y recibir un número limitado de resultados en JSON.
+  </Card>
+</CardGrid>

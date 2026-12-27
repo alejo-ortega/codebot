@@ -1,0 +1,26 @@
+---
+title: CLI 参考
+---
+| 命令 | 用途 |
+| --- | --- |
+| `serve` / `start` | 在前台 / 后台启动服务器 |
+| `stop` / `status` | 停止服务器 / 查看进程状态和统计数量 |
+| `doctor` | 检查 Git 是否可用，并报告路径和连接状态 |
+| `add [path]` | 注册 Git 仓库并发现关联工作树 |
+| `list` / `info` | 显示已注册的工作树 / 当前工作树的信息 |
+| `worktree list` / `worktree sync` | 查看已注册的路径 / 从 Git 同步路径 |
+| `languages` | 显示内置语言标识符、扩展名和特殊文件名，离线时也可使用 |
+| `index [--lang IDS]` | 更新当前工作树的索引，可用逗号分隔的标识符列表限制范围 |
+| `search NAME [--lang IDS] [--kind KINDS] [--limit N]` | 在限定名中查找子字符串，区分大小写，完全匹配的名称优先显示。默认最多返回 20 条结果，上限为 200 条 |
+| `remove` | 注销当前项目并删除其关联的所有索引，然后清理未使用的对象 |
+| `skill show\|install\|status\|update\|uninstall` | 管理内置指令 |
+
+加上 `--json` 后，输出为 `{"ok":true,"data":...}` 或 `{"ok":false,"error":{"code":"...","message":"..."}}`。退出状态为 0 表示成功，1 表示执行错误，2 表示用法有误。没有匹配结果也视为成功。查看 `data.truncated` 可判断是否还有未返回的匹配项。
+
+```sh
+codebot index --lang python,go
+codebot search Widget.render --kind method --json
+codebot search Widget --lang typescript,tsx --kind class,interface
+```
+
+`info` 按语言显示文件和符号总数。`index` 还会报告解析次数、缓存命中次数，以及跳过的二进制文件或 UTF-8 编码无效的文件。每条搜索结果都包含 `language`、`kind`、`name`、`qualified_name`、`parent`、`path`、`start_line` 和 `end_line`。索引图记录文件与定义之间的关系以及语法上的嵌套关系。它不会展开宏、解析调用目标或检查类型。

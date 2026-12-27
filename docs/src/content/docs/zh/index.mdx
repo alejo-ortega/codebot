@@ -1,0 +1,32 @@
+---
+title: codebot
+description: 为 Git 工作树建立支持多种语言的本地定义索引。
+template: splash
+hero:
+  title: 找到定义。
+  tagline: 用一个本地可执行文件搜索 53 种语言和文件格式。在多个工作树之间复用解析结果，并将索引保存在仓库之外。
+  actions:
+    - text: 快速入门
+      link: /zh/quickstart/
+      icon: right-arrow
+    - text: 智能体技能
+      link: /zh/skill/
+      variant: secondary
+---
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+```sh
+codebot start
+codebot add .
+codebot index
+codebot search main --limit 5
+```
+
+<CardGrid>
+  <Card title="一个 Linux 可执行文件" icon="terminal">
+    CLI 通过私有 Unix 套接字与本地服务器通信。静态构建的版本运行时只需要 Git 这一项外部依赖。
+  </Card>
+  <Card title="一项智能体技能" icon="document">
+    只需安装一个 Markdown 文件。智能体可以查询与你共用的索引，并以 JSON 格式获取数量受限的结果。
+  </Card>
+</CardGrid>
