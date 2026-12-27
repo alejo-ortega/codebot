@@ -1,13 +1,21 @@
 ---
 title: Quickstart
 ---
-On Linux, install Git, stable Rust, a C compiler and Make. From the codebot source directory:
+On Linux (x86_64 or ARM64), install Git, then run:
 
 ```sh
-cargo install --locked --path .
+curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
 codebot doctor
 codebot start
 ```
+
+The [script](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) needs `curl`, `tar`, `xz` and `sha256sum`. It verifies the checksum and installs to `~/.local/bin`, which must be on your PATH. To choose a release or another directory, set `CODEBOT_VERSION` or `CODEBOT_INSTALL_DIR`:
+
+```sh
+curl -fsSL https://codebot-silk.vercel.app/install.sh | CODEBOT_VERSION=0.2.0 CODEBOT_INSTALL_DIR=~/bin bash
+```
+
+To build from source instead, install stable Rust, a C compiler and Make. From the codebot source directory, run `cargo install --locked --path .`.
 
 From any directory inside a Git checkout:
 

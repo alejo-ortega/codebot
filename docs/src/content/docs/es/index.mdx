@@ -13,7 +13,35 @@ hero:
       link: /es/skill/
       variant: secondary
 ---
-import { Card, CardGrid } from '@astrojs/starlight/components';
+import { Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
+
+<Tabs>
+<TabItem label="Script" icon="download">
+
+```sh wrap
+curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+```
+
+</TabItem>
+<TabItem label="Prompt" icon="star">
+
+```text wrap
+Instala codebot, un buscador local de definiciones para árboles de trabajo de Git, y configúralo para este repositorio.
+
+1. Ejecuta: curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+2. Ejecuta `codebot --version`. Si no se encuentra, usa ~/.local/bin/codebot y explícame cómo añadir ~/.local/bin a mi PATH.
+3. Ejecuta `codebot start`.
+4. Desde este repositorio, ejecuta `codebot add .` y después `codebot index`.
+5. Ejecuta `codebot skill install` para instalar la habilidad para agentes. Si eres Claude Code, añade `--dir ~/.claude/skills`.
+6. Ejecuta `codebot info` y resume el resultado.
+
+Si algún paso falla, detente y muéstrame el error. No uses sudo ni compiles desde el código fuente.
+```
+
+</TabItem>
+</Tabs>
+
+Binarios precompilados para Linux en x86_64 y ARM64. El [script](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) verifica la descarga e instala en `~/.local/bin`.
 
 ```sh
 codebot start
@@ -23,7 +51,7 @@ codebot search main --limit 5
 ```
 
 <CardGrid>
-  <Card title="Un solo binario para Linux" icon="terminal">
+  <Card title="Un solo binario para Linux" icon="linux">
     La CLI se comunica con un servidor local a través de un socket Unix privado. Git es la única dependencia externa en tiempo de ejecución de los binarios estáticos.
   </Card>
   <Card title="Una habilidad para agentes" icon="document">

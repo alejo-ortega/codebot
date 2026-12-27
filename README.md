@@ -3,15 +3,21 @@
 Local definition search for Git worktrees. One Linux executable contains
 the server, CLI and an optional [agent skill](skills/codebot/SKILL.md).
 
-## Run from source
+## Install
 
-Requires stable Rust, a C toolchain and Git. From this source directory:
+On Linux (x86_64 or ARM64) with Git:
 
 ```sh
-cargo install --locked --path .
+curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
 codebot start
 codebot skill install  # optional: ~/.agents/skills/codebot/SKILL.md
 ```
+
+The [script](docs/public/install.sh) verifies the checksum and installs to
+`~/.local/bin`, which must be on PATH. Set `CODEBOT_VERSION` or
+`CODEBOT_INSTALL_DIR` to change the release or destination. To build from
+source instead, install stable Rust and a C toolchain, then run
+`cargo install --locked --path .` from this directory.
 
 From any Git checkout:
 
@@ -35,21 +41,18 @@ watcher, automatic cache eviction, type resolution or call graph yet.
 Keep XDG paths and the skill directory outside managed repositories. See
 [storage](docs/src/content/docs/storage.md) and [CLI reference](docs/src/content/docs/commands.md).
 
-## Linux archives
+## Upgrade
 
-The release workflow builds x86_64 and ARM64 musl archives on `v*` tags.
-Download the matching archive and its `.sha256` file. For example:
-
-```sh
-sha256sum -c codebot-x86_64-unknown-linux-musl.tar.xz.sha256
-tar -xJf codebot-x86_64-unknown-linux-musl.tar.xz codebot
-install -Dm755 codebot "$HOME/.local/bin/codebot"
-```
-
-Make sure `~/.local/bin` is on PATH. Stop any running server before upgrading.
-Afterwards, run `codebot start` and `codebot skill update` if using the skill.
+Run the install script again, then restart the server with `codebot stop` and
+`codebot start`. Run `codebot skill update` if using the skill.
 The 0.2 server upgrades 0.1 databases on startup. Run `codebot index` in each
 checkout to populate new languages and scopes.
+
+## Linux archives
+
+The release workflow builds x86_64 and ARM64 musl archives on `v*` tags. To
+install one manually, download it with its `.sha256` file, run
+`sha256sum -c` on the latter and extract `codebot` to a directory on PATH.
 
 ## Development
 

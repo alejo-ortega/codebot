@@ -13,7 +13,35 @@ hero:
       link: /skill/
       variant: secondary
 ---
-import { Card, CardGrid } from '@astrojs/starlight/components';
+import { Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
+
+<Tabs>
+<TabItem label="Script" icon="download">
+
+```sh wrap
+curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+```
+
+</TabItem>
+<TabItem label="Prompt" icon="star">
+
+```text wrap
+Install codebot, a local definition search for Git worktrees, and set it up for this repository.
+
+1. Run: curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+2. Run `codebot --version`. If it is not found, use ~/.local/bin/codebot and tell me how to add ~/.local/bin to my PATH.
+3. Run `codebot start`.
+4. From this repository, run `codebot add .` and then `codebot index`.
+5. Run `codebot skill install` to install the agent skill. If you are Claude Code, add `--dir ~/.claude/skills`.
+6. Run `codebot info` and summarize the result.
+
+If a step fails, stop and show me the error. Do not use sudo or build from source.
+```
+
+</TabItem>
+</Tabs>
+
+Prebuilt for Linux on x86_64 and ARM64. The [script](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) verifies the download and installs to `~/.local/bin`.
 
 ```sh
 codebot start
@@ -23,7 +51,7 @@ codebot search main --limit 5
 ```
 
 <CardGrid>
-  <Card title="One Linux binary" icon="terminal">
+  <Card title="One Linux binary" icon="linux">
     The CLI talks to a local server over a private Unix socket. Git is the only external runtime requirement for static builds.
   </Card>
   <Card title="One agent skill" icon="document">
