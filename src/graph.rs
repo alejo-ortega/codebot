@@ -1,19 +1,29 @@
 use super::*;
+use crate::indexer;
 use anyhow::{Context, bail};
 use rusqlite::{Connection, OptionalExtension, params};
-use std::{fs, path::Path, process::Command as Git};
+use std::{path::Path, process::Command as Git};
 
 pub fn open(path: PathBuf) -> Result<Connection> {
-    let db = Connection::open(path)?;
-    ensure!(
-        db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? <= 1,
-        "Database requires newer codebot"
-    );
-    db.execute_batch(include_str!("schema.sql"))?;
+    let mut db = Connection::open(path)?;
+    db.execute_batch("PRAGMA foreign_keys=ON")?;
+    let tx = db.transaction()?;
+    let version = tx.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?;
+    ensure!(version <= 2, "Database requires newer codebot");
+    if version == 1 {
+        tx.execute_batch(
+            "ALTER TABLE files ADD COLUMN language TEXT NOT NULL DEFAULT 'rust';
+            ALTER TABLE files ADD COLUMN component TEXT;
+            ALTER TABLE files ADD COLUMN lines INTEGER;
+            ALTER TABLE symbols ADD COLUMN parent TEXT;",
+        )?;
+    }
+    tx.execute_batch(include_str!("schema.sql"))?;
+    tx.commit()?;
     Ok(db)
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String> {
+pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String> {
     let output = Git::new("git")
         .args(["--no-optional-locks", "-c", "core.fsmonitor=false", "-C"])
         .arg(dir)
@@ -119,18 +129,30 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
         .optional()?
         .context("WORKTREE_UNKNOWN: run codebot worktree sync")?;
     match cmd {
-        Command::Info => Ok(json!({"project":project,"root":root,"indexed_at":indexed})),
-        Command::Index => index(db, root),
-        Command::Search { symbol, limit } => {
+        Command::Info => Ok(
+            json!({"project":project,"root":root,"indexed_at":indexed,"languages":indexer::stats(db,root)?}),
+        ),
+        Command::Index { lang } => indexer::index(db, root, &lang),
+        Command::Search {
+            symbol,
+            limit,
+            lang,
+            kind,
+        } => {
+            languages::validate(&lang)?;
             ensure!(indexed.is_some(), "INDEX_MISSING: run codebot index");
             ensure!((1..=200).contains(&limit), "Invalid limit");
             let mut stmt = db.prepare(
-                "SELECT name,kind,path,start,end FROM files JOIN symbols USING(hash)
-                WHERE root=?1 AND instr(name,?2)>0 ORDER BY name=?2 DESC,name,path,start LIMIT ?3",
+                "SELECT name,kind,path,start,end,language,parent,qualified FROM definitions
+                WHERE root=?1 AND instr(qualified,?2)>0
+                AND (?4='[]' OR language IN (SELECT value FROM json_each(?4)))
+                AND (?5='[]' OR kind IN (SELECT value FROM json_each(?5)))
+                ORDER BY qualified=?2 DESC,name=?2 DESC,name,path,start LIMIT ?3",
             )?;
-            let mut hits=stmt.query_map(params![root,symbol,limit+1],|r|Ok(json!({
+            let mut hits=stmt.query_map(params![root,symbol,limit+1,serde_json::to_string(&lang)?,serde_json::to_string(&kind)?],|r|Ok(json!({
                 "name":r.get::<_,String>(0)?,"kind":r.get::<_,String>(1)?,"path":r.get::<_,String>(2)?,
-                "start_line":r.get::<_,u32>(3)?,"end_line":r.get::<_,u32>(4)?
+                "start_line":r.get::<_,u32>(3)?,"end_line":r.get::<_,u32>(4)?,
+                "language":r.get::<_,String>(5)?,"parent":r.get::<_,Option<String>>(6)?,"qualified_name":r.get::<_,String>(7)?
             })))?.collect::<rusqlite::Result<Vec<_>>>()?;
             let truncated = hits.len() > limit as usize;
             hits.truncate(limit as usize);
@@ -138,80 +160,4 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
         }
         _ => bail!("Invalid server command"),
     }
-}
-
-fn index(db: &mut Connection, root: &str) -> Result<Value> {
-    let base = Path::new(root);
-    let listing = git(
-        base,
-        &[
-            "ls-files",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "--deduplicate",
-            "-z",
-            "--",
-            "*.rs",
-        ],
-    )?;
-    let mut parser = tree_sitter::Parser::new();
-    parser.set_language(&tree_sitter_rust::LANGUAGE.into())?;
-    let tx = db.transaction()?;
-    tx.execute("DELETE FROM files WHERE root=?", [root])?;
-    let (mut parsed, mut hits) = (0, 0);
-    for path in listing.split_terminator('\0') {
-        let file = base.join(path);
-        if !file.try_exists()? || !file.is_file() || file.canonicalize()? != file {
-            continue;
-        }
-        let bytes = fs::read(&file).with_context(|| file.display().to_string())?;
-        let key = format!("rust-0.24.2-v1:{}", blake3::hash(&bytes));
-        if tx.execute("INSERT OR IGNORE INTO objects VALUES(?)", [&key])? == 1 {
-            let tree = parser.parse(&bytes, None).context("Rust parse failed")?;
-            let mut cursor = tree.walk();
-            let mut insert = tx.prepare_cached("INSERT INTO symbols VALUES(?,?,?,?,?)")?;
-            'walk: loop {
-                let node = cursor.node();
-                if matches!(
-                    node.kind(),
-                    "function_item"
-                        | "function_signature_item"
-                        | "struct_item"
-                        | "enum_item"
-                        | "trait_item"
-                        | "type_item"
-                        | "mod_item"
-                        | "const_item"
-                        | "static_item"
-                        | "union_item"
-                        | "macro_definition"
-                ) && let Some(name) = node.child_by_field_name("name")
-                {
-                    insert.execute(params![
-                        key,
-                        name.utf8_text(&bytes)?,
-                        node.kind().trim_end_matches("_item"),
-                        node.start_position().row + 1,
-                        node.end_position().row + 1
-                    ])?;
-                }
-                if cursor.goto_first_child() {
-                    continue;
-                }
-                while !cursor.goto_next_sibling() {
-                    if !cursor.goto_parent() {
-                        break 'walk;
-                    }
-                }
-            }
-            parsed += 1;
-        } else {
-            hits += 1;
-        }
-        tx.execute("INSERT INTO files VALUES(?,?,?)", params![root, path, key])?;
-    }
-    tx.execute("UPDATE trees SET indexed=unixepoch() WHERE root=?", [root])?;
-    tx.commit()?;
-    Ok(json!({"files":parsed+hits,"parsed":parsed,"cache_hits":hits}))
 }

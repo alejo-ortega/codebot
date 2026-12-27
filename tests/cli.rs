@@ -95,6 +95,144 @@ fn worktrees_share_parse_results_but_keep_separate_files() {
 }
 
 #[test]
+fn all_modes_share_one_server() {
+    let sandbox = Sandbox(tempfile::tempdir().unwrap());
+    let repo = sandbox.0.path().join("all");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    for line in include_str!("../fixtures/languages.tsv").lines() {
+        let (file, source) = line.split_once('\t').unwrap();
+        fs::write(
+            repo.join(file),
+            source.replace("\\n", "\n").replace("\\t", "\t"),
+        )
+        .unwrap();
+    }
+    let run = |args: &[&str]| sandbox.run(&repo, args, true);
+    let modes = run(&["languages"]);
+    let total = modes.as_array().unwrap().len();
+    run(&["start"]);
+    run(&["add"]);
+    let now = std::time::Instant::now();
+    let cold = run(&["index"]);
+    let cold_time = now.elapsed();
+    let now = std::time::Instant::now();
+    let warm = run(&["index"]);
+    let warm_time = now.elapsed();
+    // Erlang module atoms start with a lowercase letter.
+    let hits = run(&["search", "idget", "--limit", "200"]);
+    run(&["stop"]);
+    eprintln!("{total} fixtures: cold {cold_time:?}, cached {warm_time:?}");
+    assert_eq!(cold["parsed"], total);
+    assert_eq!(warm["cache_hits"], total);
+    for mode in modes.as_array().unwrap() {
+        let id = mode["id"].as_str().unwrap();
+        assert_eq!(warm["languages"][id]["files"], 1, "{id}");
+        assert!(
+            hits["results"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|s| s["language"] == id),
+            "{id}"
+        );
+    }
+}
+
+#[test]
+fn mixed_index_filters_and_cache_isolation() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("mixed");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    for name in ["app.ts", "app.js", "copy.js"] {
+        fs::write(repo.join(name), "class Demo { run() {} }").unwrap();
+    }
+    fs::write(
+        repo.join("cli"),
+        "#!/usr/bin/env -S python3 -u\ndef run(): pass\n",
+    )
+    .unwrap();
+    fs::write(repo.join("main.py"), [0xff, 0xff]).unwrap();
+    fs::write(repo.join("broken.rs"), "fn valid() {}\nfn incomplete(").unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    let first = run(&["index"]);
+    assert_eq!(first["parsed"], 4);
+    assert_eq!(first["cache_hits"], 1);
+    assert_eq!(first["skipped"], 1);
+    assert_eq!(first["languages"]["javascript"]["symbols"], 4);
+    assert_eq!(
+        run(&[
+            "search",
+            "Demo.run",
+            "--kind",
+            "method",
+            "--lang",
+            "typescript"
+        ])["results"][0]["path"],
+        "app.ts"
+    );
+    assert_eq!(
+        run(&["search", "run", "--kind", "function"])["results"][0]["language"],
+        "python"
+    );
+    assert_eq!(run(&["search", "valid"])["results"][0]["language"], "rust");
+    fs::remove_file(repo.join("app.ts")).unwrap();
+    fs::rename(repo.join("copy.js"), repo.join("moved.js")).unwrap();
+    let next = run(&["index", "--lang", "javascript,typescript"]);
+    assert_eq!(next["cache_hits"], 2);
+    assert_eq!(
+        run(&["search", "Demo.run"])["results"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(run(&["info"])["languages"]["python"]["files"], 1);
+    s.run(&repo, &["index", "--lang", "pytHon"], false);
+    assert_eq!(run(&["index"])["cache_hits"], 4);
+    run(&["stop"]);
+}
+
+#[test]
+fn migrates_rust_only_index() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("legacy");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    let dir = s.0.path().join(".local/share/codebot");
+    use std::os::unix::fs::DirBuilderExt;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)
+        .unwrap();
+    let db = rusqlite::Connection::open(dir.join("graph.sqlite")).unwrap();
+    db.execute_batch(
+        "PRAGMA user_version=1;
+      CREATE TABLE files(root TEXT,path TEXT,hash TEXT,PRIMARY KEY(root,path));
+      CREATE TABLE symbols(hash TEXT,name TEXT,kind TEXT,start INTEGER,end INTEGER);
+      INSERT INTO symbols VALUES('legacy','before','function',1,2);",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO files VALUES(?,'lib.rs','legacy')",
+        [repo.to_str().unwrap()],
+    )
+    .unwrap();
+    drop(db);
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    assert_eq!(run(&["info"])["languages"]["rust"]["symbols"], 1);
+    run(&["index"]);
+    assert_eq!(run(&["info"])["languages"], serde_json::json!({}));
+    run(&["stop"]);
+}
+
+#[test]
 fn skill_preserves_edits() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("repo");

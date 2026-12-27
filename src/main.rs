@@ -1,4 +1,7 @@
+mod extract;
 mod graph;
+mod indexer;
+mod languages;
 mod server;
 mod skill;
 
@@ -43,11 +46,20 @@ enum Command {
     /// Inspect or refresh linked checkout registrations
     #[command(subcommand)]
     Worktree(Worktree),
-    /// Refresh Rust definitions in the current checkout
-    Index,
+    /// List built-in language IDs and filename rules
+    Languages,
+    /// Refresh definitions in the current checkout
+    Index {
+        #[arg(long, value_delimiter = ',')]
+        lang: Vec<String>,
+    },
     /// Find definitions by name substring
     Search {
         symbol: String,
+        #[arg(long, value_delimiter = ',')]
+        lang: Vec<String>,
+        #[arg(long, value_delimiter = ',')]
+        kind: Vec<String>,
         #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u32).range(1..=200))]
         limit: u32,
     },
@@ -118,6 +130,7 @@ fn main() -> ExitCode {
         Err(e) => e.exit(),
     };
     let reply = match cli.command {
+        Command::Languages => response(Ok(json!(languages::ALL))),
         Command::Skill(opts) => response(skill::run(opts)),
         Command::Serve => response(server::serve()),
         Command::Start => response(server::start()),

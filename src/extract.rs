@@ -1,0 +1,486 @@
+use crate::languages::{self, Language};
+use anyhow::{Context, Result};
+use std::collections::HashMap;
+use tree_sitter::{Node, Parser};
+
+#[derive(Debug)]
+pub struct Symbol {
+    pub name: String,
+    pub kind: &'static str,
+    pub parent: Option<String>,
+    pub start: usize,
+    pub end: usize,
+}
+
+fn child<'a>(node: Node<'a>, kind: &str) -> Option<Node<'a>> {
+    let mut cursor = node.walk();
+    node.named_children(&mut cursor).find(|n| n.kind() == kind)
+}
+
+fn text<'a>(node: Node<'_>, src: &'a str) -> &'a str {
+    src.get(node.byte_range()).unwrap_or_default().trim()
+}
+
+fn declarator(mut node: Node) -> Option<Node> {
+    node = node.child_by_field_name("declarator")?;
+    while let Some(next) = node.child_by_field_name("declarator") {
+        node = next
+    }
+    Some(node)
+}
+
+fn is_vue_property(node: Node, src: &str) -> bool {
+    let Some(container) = node.parent().and_then(|n| n.parent()) else {
+        return false;
+    };
+    if container.kind() == "pair" {
+        return container
+            .child_by_field_name("key")
+            .is_some_and(|key| text(key, src) == "props");
+    }
+    container
+        .parent()
+        .and_then(|n| n.child_by_field_name("function"))
+        .is_some_and(|f| text(f, src) == "defineProps")
+}
+
+// Return only declarations. Identifier uses and anonymous expressions are intentionally absent.
+fn definition<'a>(
+    id: &str,
+    n: Node,
+    src: &'a str,
+    owner: Option<&str>,
+) -> Option<(&'static str, &'a str)> {
+    let k = n.kind();
+    let field = |key: &str| n.child_by_field_name(key);
+    let name = || field("name");
+    let first = || n.named_child(0);
+    let direct = |kind| child(n, kind);
+    let label = |node| text(node, src);
+    let method = if matches!(
+        owner,
+        Some("class" | "struct" | "trait" | "interface" | "contract" | "enum" | "impl" | "object")
+    ) {
+        "method"
+    } else {
+        "function"
+    };
+    let (kind, node) = match (id, k) {
+        ("r", "function" | "function_definition") => return None,
+        ("dart", "function_signature") if matches!(owner, Some("method" | "function")) => {
+            return None;
+        }
+        ("javascript" | "typescript" | "tsx", "call_expression")
+            if label(field("function")?) == "customElements.define" =>
+        {
+            let element = field("arguments")?.named_child(0)?;
+            if element.kind() != "string" {
+                return None;
+            }
+            ("component", element)
+        }
+        ("javascript" | "typescript" | "tsx", "pair" | "property_signature")
+            if is_vue_property(n, src) =>
+        {
+            ("property", field("key").or_else(name)?)
+        }
+        ("javascript" | "typescript" | "tsx", "variable_declarator")
+            if n.parent()?.parent()?.kind() == "export_statement"
+                && n.parent()?.child(0)?.kind() == "let" =>
+        {
+            ("variable", name()?)
+        }
+        ("rust", "impl_item") => ("impl", field("type")?),
+        ("rust", "mod_item") => ("module", name()?),
+        ("rust", "const_item" | "static_item") => ("constant", name()?),
+        ("rust", "macro_definition") => ("macro", name()?),
+        ("javascript" | "typescript" | "tsx", "variable_declarator") => {
+            let value = field("value")?;
+            let kind = match value.kind() {
+                "arrow_function" | "function_expression" | "generator_function" => "function",
+                "class" => "class",
+                _ if owner.is_none() && n.parent()?.child(0)?.kind() == "const" => "constant",
+                _ => return None,
+            };
+            let node = name()?;
+            if node.kind() != "identifier" {
+                return None;
+            }
+            (kind, node)
+        }
+        ("javascript" | "typescript" | "tsx", "public_field_definition" | "field_definition")
+            if matches!(
+                field("value")?.kind(),
+                "arrow_function" | "function_expression"
+            ) =>
+        {
+            ("method", name().or_else(|| field("property"))?)
+        }
+        ("go", "type_spec") => (
+            match field("type")?.kind() {
+                "struct_type" => "struct",
+                "interface_type" => "interface",
+                _ => "type_alias",
+            },
+            name()?,
+        ),
+        ("c" | "cpp" | "objc", "function_definition") => (method, declarator(n)?),
+        ("c" | "cpp" | "objc", "declaration" | "field_declaration")
+            if direct("function_declarator").is_some() =>
+        {
+            (method, declarator(n)?)
+        }
+        ("c" | "cpp" | "objc", "type_definition") => ("type_alias", declarator(n)?),
+        (_, "preproc_def" | "preproc_function_def") => ("macro", name()?),
+        ("swift", "class_declaration") => (
+            match field("declaration_kind")
+                .map(label)
+                .or_else(|| n.child(0).map(label))
+            {
+                Some("struct") => "struct",
+                Some("enum") => "enum",
+                Some("extension") => "impl",
+                _ => "class",
+            },
+            name()?,
+        ),
+        ("dart", "method_declaration" | "function_declaration") => {
+            let sig = field("signature")?;
+            (
+                method,
+                sig.child_by_field_name("name")
+                    .or_else(|| child(sig, "function_signature")?.child_by_field_name("name"))?,
+            )
+        }
+        ("zig", "variable_declaration") if owner != Some("function") && owner != Some("method") => {
+            let kind = if direct("struct_declaration").is_some() {
+                "struct"
+            } else if direct("enum_declaration").is_some() {
+                "enum"
+            } else if direct("union_declaration").is_some() {
+                "union"
+            } else {
+                "constant"
+            };
+            (kind, direct("identifier")?)
+        }
+        ("elixir", "call") => {
+            let a = direct("arguments")?.named_child(0)?;
+            match label(field("target")?) {
+                "defmodule" | "defprotocol" => ("module", a),
+                "def" | "defp" | "defmacro" | "defmacrop" => {
+                    let a = if a.kind() == "binary_operator" {
+                        a.named_child(0)?
+                    } else {
+                        a
+                    };
+                    ("function", a.child_by_field_name("target").unwrap_or(a))
+                }
+                _ => return None,
+            }
+        }
+        ("haskell", "header") => ("module", field("module")?),
+        ("haskell", "data_type" | "newtype") => ("type", name()?),
+        ("ocaml" | "ocaml-interface", "module_binding") => ("module", direct("module_name")?),
+        ("ocaml", "let_binding")
+            if direct("parameter").is_some() || owner.is_none() || owner == Some("module") =>
+        {
+            (
+                if direct("parameter").is_some() {
+                    "function"
+                } else {
+                    "constant"
+                },
+                field("pattern")?,
+            )
+        }
+        ("ocaml-interface", "value_specification") => ("function", direct("value_name")?),
+        ("erlang", "module_attribute") => ("module", name()?),
+        ("erlang", "fun_decl") => ("function", field("clause")?.child_by_field_name("name")?),
+        ("julia", "struct_definition") => ("struct", direct("type_head")?.named_child(0)?),
+        ("julia", "function_definition") => (
+            "function",
+            direct("signature")?.named_child(0)?.named_child(0)?,
+        ),
+        ("julia", "assignment") if first()?.kind() == "call_expression" => {
+            ("function", first()?.named_child(0)?)
+        }
+        ("r", "binary_operator") if field("rhs")?.kind() == "function_definition" => {
+            ("function", field("lhs")?)
+        }
+        ("objc", "class_interface" | "class_implementation") => ("class", direct("identifier")?),
+        ("objc", "method_definition" | "method_declaration") => ("method", direct("identifier")?),
+        ("powershell", "function_statement") => ("function", direct("function_name")?),
+        ("solidity", "contract_declaration" | "library_declaration") => ("contract", name()?),
+        ("clojure", "list_lit") => {
+            let kind = match label(first()?) {
+                "defn" | "defn-" => "function",
+                "defmacro" => "macro",
+                "def" => "constant",
+                "ns" => "namespace",
+                "defrecord" => "struct",
+                _ => return None,
+            };
+            (kind, n.named_child(1)?)
+        }
+        ("fsharp", "function_or_value_defn") => (
+            "function",
+            direct("function_declaration_left")?.named_child(0)?,
+        ),
+        ("perl", "package_statement") => ("module", direct("package_name")?),
+        ("gleam", "type_definition") => ("type", direct("type_name")?),
+        ("css" | "scss", "rule_set") => ("selector", direct("selectors")?),
+        ("css" | "scss", "declaration")
+            if label(first()?).starts_with('$') || label(first()?).starts_with("--") =>
+        {
+            ("variable", first()?)
+        }
+        ("scss", "mixin_statement") => ("mixin", name()?),
+        ("scss", "function_statement") => ("function", name()?),
+        ("css" | "scss", "keyframes_statement") => ("keyframes", direct("keyframes_name")?),
+        ("graphql", "operation_definition") => (
+            match label(first()?) {
+                "mutation" => "mutation",
+                "subscription" => "subscription",
+                _ => "query",
+            },
+            direct("name")?,
+        ),
+        ("graphql", "fragment_definition") => ("fragment", direct("fragment_name")?),
+        ("graphql", kind) if kind.ends_with("_type_definition") => ("type", direct("name")?),
+        (
+            "sql",
+            "create_table"
+            | "create_view"
+            | "create_function"
+            | "create_procedure"
+            | "create_materialized_view",
+        ) => (
+            match k {
+                "create_table" => "table",
+                "create_function" => "function",
+                "create_procedure" => "procedure",
+                _ => "view",
+            },
+            direct("object_reference")?,
+        ),
+        ("prisma", "model_declaration" | "enum_declaration" | "type_declaration") => (
+            match k {
+                "model_declaration" => "model",
+                "enum_declaration" => "enum",
+                _ => "type",
+            },
+            direct("identifier")?,
+        ),
+        ("protobuf", "message" | "enum" | "service" | "rpc") => (
+            match k {
+                "message" => "message",
+                "enum" => "enum",
+                "service" => "service",
+                _ => "method",
+            },
+            first()?,
+        ),
+        ("hcl", "block") => {
+            let kind = match label(first()?) {
+                "resource" => "resource",
+                "module" => "module",
+                "variable" => "variable",
+                "output" => "output",
+                "data" => "data",
+                "provider" => "provider",
+                _ => return None,
+            };
+            (kind, child(n, "block_start")?.prev_named_sibling()?)
+        }
+        ("dockerfile", "from_instruction") => ("stage", field("as")?),
+        ("dockerfile", "arg_pair") => ("variable", name()?),
+        ("make", "rule") => ("target", direct("targets")?),
+        ("yaml", "block_mapping_pair" | "flow_pair") if owner.is_none() => ("key", field("key")?),
+        ("json", "pair") if n.parent()?.parent()?.kind() == "document" => ("key", field("key")?),
+        ("toml", "table" | "table_array_element") => ("table", first()?),
+        ("toml", "pair") if owner.is_none() => ("key", first()?),
+        ("nix", "binding") if owner.is_none() => (
+            if field("expression")?.kind() == "function_expression" {
+                "function"
+            } else {
+                "key"
+            },
+            field("attrpath")?,
+        ),
+        ("cmake", "function_def" | "macro_def") => (
+            if k == "function_def" {
+                "function"
+            } else {
+                "macro"
+            },
+            child(first()?, "argument_list")?.named_child(0)?,
+        ),
+        ("markdown" | "mdx", "atx_heading" | "setext_heading") => (
+            "heading",
+            field("heading_content").or_else(|| direct("paragraph"))?,
+        ),
+        (
+            _,
+            "function_item"
+            | "function_signature_item"
+            | "function_declaration"
+            | "function_definition"
+            | "function"
+            | "generator_function_declaration"
+            | "function_signature",
+        ) => (method, name()?),
+        (
+            _,
+            "method_definition" | "method_declaration" | "method_signature" | "method"
+            | "singleton_method" | "method_elem",
+        ) => ("method", name()?),
+        (_, "constructor_declaration") => ("constructor", name()?),
+        (_, "property_declaration") => ("property", name()?),
+        (
+            _,
+            "class" | "class_declaration" | "class_definition" | "class_specifier"
+            | "record_declaration",
+        ) => ("class", name()?),
+        (_, "struct_item" | "struct_specifier" | "struct_declaration" | "struct_definition") => {
+            ("struct", name()?)
+        }
+        (_, "union_item" | "union_specifier") => ("union", name()?),
+        (_, "interface_declaration" | "protocol_declaration") => ("interface", name()?),
+        (_, "trait_item" | "trait_declaration" | "trait_definition") => ("trait", name()?),
+        (_, "enum_item" | "enum_specifier" | "enum_declaration" | "enum_definition") => {
+            ("enum", name()?)
+        }
+        (_, "type_item" | "type_alias_declaration" | "type_alias" | "alias_declaration") => {
+            ("type_alias", name()?)
+        }
+        (
+            _,
+            "namespace_definition"
+            | "namespace_declaration"
+            | "internal_module"
+            | "file_scoped_namespace_declaration",
+        ) => ("namespace", name()?),
+        (_, "module" | "named_module" | "module_definition") => ("module", name()?),
+        (_, "object_definition" | "object_declaration") => ("object", name()?),
+        _ => return None,
+    };
+    let name = label(node).trim_matches(['\'', '"']);
+    (!name.is_empty() && name.len() <= 512 && !name.contains('\n')).then_some((kind, name))
+}
+
+#[derive(Default)]
+pub struct Parsers(HashMap<&'static str, Parser>);
+
+impl Parsers {
+    pub fn extract(&mut self, lang: &'static Language, source: &str) -> Result<Vec<Symbol>> {
+        let mut out = Vec::new();
+        let mut body = source;
+        let mut offset = 0;
+        if lang.id == "astro" && source.lines().next() == Some("---") {
+            let mut lines = source.split_inclusive('\n');
+            let start = lines.next().unwrap().len();
+            let mut pos = start;
+            for line in lines {
+                if line.trim() == "---" {
+                    self.walk(
+                        languages::get("typescript").unwrap(),
+                        &source[start..pos],
+                        1,
+                        &mut out,
+                    )?;
+                    pos += line.len();
+                    offset = source[..pos].lines().count();
+                    body = &source[pos..];
+                    break;
+                }
+                pos += line.len();
+            }
+        }
+        self.walk(lang, body, offset, &mut out)?;
+        Ok(out)
+    }
+
+    fn walk(
+        &mut self,
+        lang: &'static Language,
+        src: &str,
+        offset: usize,
+        out: &mut Vec<Symbol>,
+    ) -> Result<()> {
+        let parser = self.0.entry(lang.id).or_default();
+        parser.set_language(&lang.grammar.into())?;
+        let tree = parser.parse(src, None).context("Parse cancelled")?;
+        let mut cursor = tree.walk();
+        let mut scopes: Vec<(usize, &str, String)> = Vec::new();
+        'walk: loop {
+            let n = cursor.node();
+            let depth = cursor.depth() as usize;
+            while scopes.last().is_some_and(|(d, _, _)| *d >= depth) {
+                scopes.pop();
+            }
+            if matches!(n.kind(), "script_element" | "style_element")
+                && let Some(raw) = child(n, "raw_text")
+            {
+                let tag = text(n.named_child(0).unwrap(), src);
+                let mode = if n.kind() == "style_element" {
+                    if tag.contains("scss") { "scss" } else { "css" }
+                } else if tag.contains("tsx") {
+                    "tsx"
+                } else if tag.contains("typescript")
+                    || tag.contains("\"ts\"")
+                    || tag.contains("'ts'")
+                {
+                    "typescript"
+                } else if tag.contains("json") {
+                    ""
+                } else {
+                    "javascript"
+                };
+                if let Some(embedded) = languages::get(mode) {
+                    self.walk(
+                        embedded,
+                        &src[raw.byte_range()],
+                        offset + raw.start_position().row,
+                        out,
+                    )?;
+                }
+            }
+            if let Some((kind, name)) = definition(lang.id, n, src, scopes.last().map(|s| s.1)) {
+                let mut parent = scopes.last().map(|s| s.2.clone());
+                if lang.id == "go"
+                    && let Some(receiver) = n.child_by_field_name("receiver")
+                    && let Some(ty) = receiver
+                        .named_child(0)
+                        .and_then(|p| p.child_by_field_name("type"))
+                {
+                    parent = Some(text(ty, src).trim_start_matches('*').to_owned());
+                }
+                let qualified = parent
+                    .as_ref()
+                    .map_or_else(|| name.to_owned(), |p| format!("{p}.{name}"));
+                if kind != "impl" {
+                    out.push(Symbol {
+                        name: name.to_owned(),
+                        kind,
+                        parent,
+                        start: offset + n.start_position().row + 1,
+                        end: offset + n.end_position().row + 1,
+                    });
+                }
+                if qualified.len() < 1024 && kind != "type_alias" {
+                    scopes.push((depth, kind, qualified));
+                }
+            }
+            if cursor.goto_first_child() {
+                continue;
+            }
+            while !cursor.goto_next_sibling() {
+                if !cursor.goto_parent() {
+                    break 'walk;
+                }
+            }
+        }
+        Ok(())
+    }
+}

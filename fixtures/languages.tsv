@@ -1,0 +1,53 @@
+sample.rs	struct Widget; impl Widget { fn render(&self) {} }
+sample.js	export class Widget { render() {} } const handle = () => 1;
+sample.ts	interface Widget { render(): void } type Color = string;
+sample.tsx	export const Widget = () => <div/>;
+sample.py	class Widget:\n    async def render(self): pass
+sample.go	package main\ntype Widget struct{}\nfunc (w *Widget) render() {}
+sample.java	class Widget { Widget() {} void render() {} }
+sample.c	typedef struct Widget { int value; } Alias;\nint render(int a) {return a;}
+sample.cpp	namespace ui { class Widget { void render() {} }; }
+sample.cs	namespace Ui { class Widget { public int Size {get; set;} public void Render() {} } }
+sample.php	<?php class Widget { public function render() {} }
+sample.rb	class Widget\n def render; end\nend
+sample.sh	Widget() { echo hello; }
+sample.kt	class Widget { fun render() {} }
+sample.swift	struct Widget { func render() {} }
+sample.dart	class Widget { void render() {} }
+sample.lua	function Widget() end
+sample.zig	pub const Widget = struct { pub fn render() void {} };
+sample.ex	defmodule Widget do\n def render(x), do: x\nend
+sample.scala	class Widget { def render(): Unit = {} }
+sample.hs	module Widget where\nrender x = x
+sample.ml	module Widget = struct let render x = x end
+sample.mli	module Widget : sig val render : int -> int end
+sample.erl	-module(widget).\nrender(X) -> X.
+sample.jl	struct Widget\n x::Int\nend\nfunction render(x)\n x\nend
+sample.R	Widget <- function(x) { x }
+sample.m	@interface Widget : NSObject\n- (void)render;\n@end
+sample.ps1	function Widget { Write-Host "hello" }
+sample.sol	contract Widget { function render() public {} }
+sample.clj	(ns ui)\n(defn Widget [x] x)
+sample.fs	module Widget\nlet render x = x
+sample.pl	package Widget;\nsub render { return 1; }
+sample.gleam	pub type Widget { Blue }\npub fn render() { 1 }
+sample.vue	<script setup lang="ts">\nfunction Widget() {}\n</script>
+sample.svelte	<script>export function Widget() {}</script>
+sample.astro	---\nconst Widget = () => true;\n---\n<div />
+sample.html	<script>class Widget {}</script>
+sample.css	.Widget { --color: blue; }
+sample.scss	@mixin Widget() { color: blue; }
+sample.graphql	type Widget { id: ID! }\nquery Fetch { widgets { id } }
+sample.sql	CREATE TABLE Widget (id INT);
+sample.prisma	model Widget {\n id Int @id\n}
+sample.proto	syntax = "proto3";\nmessage Widget { int32 id = 1; }
+sample.tf	resource "aws_instance" "Widget" {}
+Dockerfile	FROM alpine AS Widget\nARG VERSION=1
+Makefile	Widget: build\n\techo hello
+sample.yaml	Widget:\n  value: 1
+sample.toml	[Widget]\nvalue = 1
+sample.json	{"Widget": {"value": 1}}
+sample.nix	{ Widget = x: x; }
+CMakeLists.txt	function(Widget)\nendfunction()
+sample.md	# Widget\n\n## Subheading
+sample.mdx	# Widget\n\n<Component />
