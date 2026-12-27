@@ -45,6 +45,10 @@ may reflect host load. It does not measure agent performance.
 
 ## Strategy
 
+The [comparison guide](https://github.com/alejo-ortega/codebot/tree/main/benchmarks)
+includes a separate CLI runner for Trail (Graft), CodeGraph, Graphify, codebot
+and ripgrep, plus instructions to delegate a run to another agent.
+
 Start with a task all three tools can perform: given a bare name, return
 candidate definition locations. Measure time and check the answers together.
 Separate the cost of building an index from repeated lookups. For codebot,

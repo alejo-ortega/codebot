@@ -1,0 +1,169 @@
+# Run a code navigation benchmark
+
+Run these commands from the root of a clean codebot checkout. To delegate
+the work, copy the [agent brief](#agent-brief) into a fresh session.
+
+| Question | Command |
+|---|---|
+| What did the published pilot measure? | `python3 benchmarks/run.py --report benchmarks/pilot.json` (offline) |
+| Can I reproduce it with Ctags and ripgrep? | `python3 benchmarks/run.py` ([requirements and results](https://codebot-silk.vercel.app/benchmarks/)) |
+| What does each graph tool return for the same name? | `python3 benchmarks/compare.py --repo requests --tools codebot rg trail graphify codegraph` (setup below) |
+
+`compare.py` runs native CLIs without an agent or paid model. It measures
+setup and lookup separately and saves the responses for inspection. It uses
+one name per repository. Repeating a name gives timing samples, not new
+evidence about accuracy. Keep these results separate from `pilot.json`.
+
+## 1. Install only the tools you want
+
+Use Linux, Git, Python 3.11.5–3.14, stable Rust, a C toolchain and ripgrep.
+The runner builds codebot in release mode if selected. For a quick check:
+
+```sh
+python3 benchmarks/compare.py --repo requests --tools codebot rg
+```
+
+For [Trail (formerly Graft)](https://github.com/trailhq/Trail-Code) and
+[CodeGraph](https://github.com/colbymchenry/codegraph), use Node.js 24+
+and npm. These installs are local to `target/`. Trail and Graft share a
+codebase; use `trail` once. No agent installation or `trail init` is needed.
+
+```sh
+npm install --prefix target/bench-tools/graph --ignore-scripts --no-audit --no-fund \
+  @trailhq/trail-code@0.32.0 @colbymchenry/codegraph@1.6.7
+```
+
+For [Graphify](https://github.com/Graphify-Labs/graphify), enable Python's
+`venv` and `pip` first:
+
+```sh
+python3 -m venv target/bench-tools/graphify
+target/bench-tools/graphify/bin/python -m pip install graphifyy==0.9.136
+```
+
+The top-level versions are pinned. Transitive dependencies and host tools can
+vary. Keep the npm lockfile and `pip freeze` output with any formal experiment.
+The runner uses temporary homes and checkouts and passes no API keys. This
+is process configuration, not a security sandbox. Use a disposable environment
+for third-party packages. No global agent hooks or provider login are required.
+
+## 2. Choose a snapshot
+
+| `--repo` | Tag | Query | Reference declaration |
+|---|---|---|---|
+| `requests` | v2.32.3 | HTTPAdapter | [src/requests/adapters.py:167](https://github.com/psf/requests/blob/0e322af87745eff34caffe4df68456ebc20d9068/src/requests/adapters.py#L167) |
+| `ripgrep` | 14.1.1 | Searcher | [crates/searcher/src/searcher/mod.rs:577](https://github.com/BurntSushi/ripgrep/blob/4649aa9700619f94cf9c66876e9549d83420e16c/crates/searcher/src/searcher/mod.rs#L577) |
+| `gin` | v1.10.0 | ServeHTTP | [gin.go:583](https://github.com/gin-gonic/gin/blob/75ccf94d605a05fe24817fc2f166f6f2959d5cea/gin.go#L583) |
+| `vue` | v3.5.13 | reactive | [packages/reactivity/src/reactive.ts:92](https://github.com/vuejs/core/blob/6eb29d345aa73746207f80c89ee8b37ff7b949c9/packages/reactivity/src/reactive.ts#L92) |
+| `django` | 5.1 | QuerySet | [django/db/models/query.py:293](https://github.com/django/django/blob/373cb3037fe4e67adbac9ac43340391e859aa957/django/db/models/query.py#L293) |
+
+Start small. Check that each tool returns useful output before running larger
+repositories. Internet access is needed for cloning. Each invocation verifies
+the tag's full commit SHA and prints a new output directory.
+
+```sh
+python3 benchmarks/compare.py --repo requests \
+  --tools codebot rg trail graphify codegraph --trials 1 --lookups 2
+```
+
+For a repeatable series, run sequentially on an otherwise idle machine:
+
+```sh
+for repo in requests ripgrep gin vue django; do
+  python3 benchmarks/compare.py --repo "$repo" \
+    --tools codebot rg trail graphify codegraph --trials 5 --lookups 10 \
+    || break
+done
+```
+
+Each trial shuffles tool order with a seeded generator. Each tool gets a
+fresh clone and home. The OS filesystem cache remains shared. Each lookup
+starts a new CLI process; codebot's server stays up within its trial.
+The runner measures wall time through process exit, including output capture.
+
+| Tool | Build | Lookup |
+|---|---|---|
+| codebot | `index --json` after `start` and `add .` | `search NAME --limit 10 --json` |
+| rg | none | literal whole-word search, sorted by path, including mentions |
+| trail | `build` | `grep NAME --fixed --json` (grouped matches) |
+| graphify | `extract . --code-only` | `query NAME --budget 1500` (related nodes) |
+| codegraph | `init` | `query NAME --limit 10 --json` |
+
+This uses default repository coverage for each tool. The pilot instead
+restricted languages and gave `rg` a declaration regex. Graph construction
+also does additional work beyond finding definitions.
+
+## 3. Review and share
+
+Use the exact path printed at the start of the run:
+
+```sh
+python3 benchmarks/compare.py --report target/comparisons/requests-REPLACE_WITH_RUN_ID
+```
+
+- `run.json`: versions, revision, query and expected location.
+- `TRIAL-TOOL/events.jsonl`: command, elapsed milliseconds, stdout bytes and exit status.
+- `TRIAL-TOOL/*.out` and `*.err`: original output and diagnostics. Check
+  `build.err` and `lookup-0.out` first. A command failure stops that tool's
+  trial; the runner continues other trials and exits nonzero.
+- The Markdown summary counts successful commands against planned counts.
+  Medians exclude failed commands. `start`, `add` and `stop` are logged
+  separately. Add startup, registration, build and first lookup per trial
+  when comparing time to first answer.
+
+Review the **first response per trial** against the reference. Score `exact`
+if it identifies the declaration path and starting line, `file` if it
+identifies only the right file, `miss` otherwise, or `error` for failed
+commands. Flag truncation separately. For example, Graphify's Requests
+response can truncate at 1,500 estimated tokens. Check what was actually
+returned. Do not increase the budget for selected misses. A mention in a
+test or import is insufficient. Report counts, not just timing.
+
+Record machine/OS, tool versions, command, commit, repetitions, failures,
+score counts and limitations with the table. `target/` is ignored and
+`cargo clean` can erase it. Copy reviewed artifacts elsewhere before cleaning.
+Remove private paths and inspect logs before sharing. Keep published runs
+immutable and submit new findings in a separate change.
+
+To add a repository, extend `CASES` in [compare.py](compare.py) with a
+GitHub slug, tag, full commit SHA, bare name and manually verified
+`path:line`. For a new tool, add its executable, build and lookup arguments
+to `COMMANDS` and update version detection. Test with one trial first.
+
+## Agent brief
+
+Copy this into your preferred coding agent with the codebot checkout open.
+Change the repository list or tools as needed.
+
+```text
+Read benchmarks/README.md. Run the native CLI comparison on requests first,
+then gin, using codebot, rg, trail, graphify and codegraph. Use the documented
+local installs only. No global installs, agent hooks, API keys or paid models.
+First run one trial and two lookups on requests. Inspect stdout and stderr
+for every tool. If setup works, run five trials and ten lookups per tool per
+repository, sequentially. Preserve failures; report missing prerequisites.
+Do not change code, tool flags, the reference answers or published results.
+Use --report on each run directory. Review lookup-0.out for each trial
+against the reference and count exact/file/miss/error plus truncations.
+Return the commands, machine, versions, output directories, timing tables,
+scores, failures and caveats. Do not commit, push or publish.
+```
+
+## If the agent itself is being evaluated
+
+Use a separate operator to prepare a clean checkout at the pinned SHA and
+configure one tool per session. Keep this guide and answer key outside the
+agent workspace. `compare.py` deletes its temporary checkouts, so prepare
+these sessions independently. Use the same base tools (read, shell, rg),
+model, reasoning settings, budget and prompt for every configuration,
+including a baseline without an extra tool. Start fresh sessions in shuffled
+order, at least three per configuration. Example task for Requests:
+
+> Find the definition of HTTPAdapter and explain how its constructor sets up
+> connection pooling. Cite the relevant source paths and lines. Do not edit files.
+
+Verify citations and behavior against the pinned source. Record correctness,
+actual tool adoption, elapsed time, tool calls, cached and uncached input,
+output tokens and cost when available. Compare tools within each agent/model
+pair. Obtain a spending limit before paid runs. The CLI runner does not launch
+agents or measure model usage.
