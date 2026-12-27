@@ -2,15 +2,15 @@ use super::*;
 use anyhow::{Context, bail};
 use std::{
     fs::{self, File},
-    io::{Read, Write},
-    os::unix::{
-        fs::DirBuilderExt,
-        net::{UnixListener, UnixStream},
-        process::CommandExt,
-    },
+    io::{ErrorKind, Read, Write},
     process::{Command as Process, Stdio},
     time::Duration,
 };
+
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener, UnixStream};
+#[cfg(windows)]
+use uds_windows::{UnixListener, UnixStream};
 
 fn directory(key: &str, fallback: &str) -> Result<PathBuf> {
     let base = env::var_os(key)
@@ -25,22 +25,64 @@ fn runtime() -> Result<PathBuf> {
 fn data() -> Result<PathBuf> {
     directory("XDG_DATA_HOME", ".local/share")
 }
+#[cfg(unix)]
 fn private(dir: &PathBuf) -> Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     outside_checkout(dir)?;
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(dir)?;
-    use std::os::unix::fs::MetadataExt;
     let meta = dir.symlink_metadata()?;
     ensure!(
         meta.is_dir()
             && meta.mode() & 0o077 == 0
-            && meta.uid() == fs::metadata("/proc/self")?.uid(),
+            // SAFETY: geteuid has no preconditions and cannot fail.
+            && meta.uid() == unsafe { libc::geteuid() },
         "Expected private directory (0700): {}",
         dir.display()
     );
     Ok(())
+}
+// Windows has no mode bits. Directories in the user profile inherit an ACL that
+// excludes other unprivileged users.
+#[cfg(windows)]
+fn private(dir: &PathBuf) -> Result<()> {
+    outside_checkout(dir)?;
+    fs::create_dir_all(dir)?;
+    ensure!(
+        dir.symlink_metadata()?.is_dir(),
+        "Expected directory: {}",
+        dir.display()
+    );
+    Ok(())
+}
+
+/// Detach the server from the caller's terminal and output pipes.
+#[cfg(unix)]
+fn detach(server: &mut Process) {
+    use std::os::unix::process::CommandExt;
+    server.process_group(0);
+}
+#[cfg(windows)]
+fn detach(server: &mut Process) {
+    use std::os::windows::{io::AsRawHandle, process::CommandExt};
+    use windows_sys::Win32::{
+        Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation},
+        System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW},
+    };
+    // Child processes receive every inheritable handle, even with null stdio.
+    // Without this, a caller capturing our output waits until the server exits.
+    for handle in [
+        std::io::stdin().as_raw_handle(),
+        std::io::stdout().as_raw_handle(),
+        std::io::stderr().as_raw_handle(),
+    ] {
+        // SAFETY: these are our own standard handles. Failure for a missing or
+        // console handle is harmless.
+        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
+    }
+    server.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
 }
 
 #[derive(Serialize, Deserialize)]
@@ -80,14 +122,15 @@ pub fn start() -> Result<Value> {
     let state = directory("XDG_STATE_HOME", ".local/state")?;
     private(&state)?;
     let log = state.join("server.log");
-    let mut child = Process::new(env::current_exe()?)
+    let mut server = Process::new(env::current_exe()?);
+    server
         .arg("serve")
         .current_dir("/")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(File::options().create(true).append(true).open(&log)?)
-        .process_group(0)
-        .spawn()?;
+        .stderr(File::options().create(true).append(true).open(&log)?);
+    detach(&mut server);
+    let mut child = server.spawn()?;
     for _ in 0..100 {
         if child.try_wait()?.is_some() {
             break;
@@ -111,8 +154,10 @@ pub fn serve() -> Result<Value> {
     private(&data()?)?;
     let mut db = graph::open(data()?.join("graph.sqlite"))?;
     let path = dir.join("server.sock");
-    if path.exists() {
-        fs::remove_file(&path)?
+    // Remove unconditionally: exists() cannot follow a stale socket on Windows.
+    match fs::remove_file(&path) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(e.into()),
+        _ => (),
     }
     let listener = UnixListener::bind(&path)?;
     for connection in listener.incoming() {

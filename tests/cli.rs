@@ -8,6 +8,7 @@ impl Sandbox {
         let out = Command::new(env!("CARGO_BIN_EXE_codebot"))
             .current_dir(dir)
             .env("HOME", self.0.path())
+            .env("USERPROFILE", self.0.path())
             .env_remove("XDG_RUNTIME_DIR")
             .env_remove("XDG_DATA_HOME")
             .env_remove("XDG_STATE_HOME")
@@ -203,12 +204,12 @@ fn migrates_rust_only_index() {
     fs::create_dir(&repo).unwrap();
     git(&repo, &["init"]);
     let dir = s.0.path().join(".local/share/codebot");
-    use std::os::unix::fs::DirBuilderExt;
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&dir)
-        .unwrap();
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.recursive(true).create(&dir).unwrap();
+    // Git resolves symlinks such as /var on macOS and prints forward slashes.
+    let root = String::from_utf8(git(&repo, &["rev-parse", "--show-toplevel"])).unwrap();
     let db = rusqlite::Connection::open(dir.join("graph.sqlite")).unwrap();
     db.execute_batch(
         "PRAGMA user_version=1;
@@ -219,7 +220,7 @@ fn migrates_rust_only_index() {
     .unwrap();
     db.execute(
         "INSERT INTO files VALUES(?,'lib.rs','legacy')",
-        [repo.to_str().unwrap()],
+        [root.trim_end()],
     )
     .unwrap();
     drop(db);

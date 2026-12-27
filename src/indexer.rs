@@ -21,9 +21,10 @@ pub fn stats(db: &Connection, root: &str) -> Result<Value> {
 
 pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Value> {
     languages::validate(selected)?;
-    let base = Path::new(root);
+    // Resolve the root once so the symlink check below compares like with like.
+    let base = Path::new(root).canonicalize()?;
     let listing = git(
-        base,
+        Path::new(root),
         &[
             "ls-files",
             "--cached",

@@ -94,8 +94,8 @@ fn outside_checkout(path: &std::path::Path) -> Result<()> {
 }
 
 fn home() -> Result<PathBuf> {
-    let path = PathBuf::from(env::var_os("HOME").ok_or_else(|| anyhow::anyhow!("HOME missing"))?);
-    ensure!(path.is_absolute(), "HOME must be absolute");
+    let path = env::home_dir().ok_or_else(|| anyhow::anyhow!("Home directory missing"))?;
+    ensure!(path.is_absolute(), "Home directory must be absolute");
     Ok(path)
 }
 

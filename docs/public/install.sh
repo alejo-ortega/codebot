@@ -27,15 +27,32 @@ download() {
 }
 
 main() {
-  local arch target cmd url version dir archive installed upgrade=
-  [ "$(uname -s)" = Linux ] || fail "codebot supports Linux only, found $(uname -s)"
+  local arch target='' need sum cmd url version dir archive installed upgrade=''
   arch=$(uname -m)
-  case $arch in
-    x86_64 | amd64) target=x86_64-unknown-linux-musl ;;
-    aarch64 | arm64) target=aarch64-unknown-linux-musl ;;
-    *) fail "no prebuilt binary for $arch, build from source instead" ;;
+  case $(uname -s) in
+    Linux)
+      case $arch in
+        x86_64 | amd64) target=x86_64-unknown-linux-musl ;;
+        aarch64 | arm64) target=aarch64-unknown-linux-musl ;;
+      esac
+      need="curl tar xz sha256sum"
+      sum="sha256sum"
+      ;;
+    Darwin)
+      # A shell running under Rosetta reports x86_64 on Apple Silicon.
+      if [ "$arch" = arm64 ] || [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+        target=aarch64-apple-darwin
+      fi
+      # The system tar reads xz archives without a separate xz command.
+      need="curl tar shasum"
+      sum="shasum -a 256"
+      ;;
+    MINGW* | MSYS* | CYGWIN*)
+      fail "on Windows, run this in PowerShell: irm https://codebot-silk.vercel.app/install.ps1 | iex"
+      ;;
   esac
-  for cmd in curl tar xz sha256sum; do
+  [ -n "$target" ] || fail "no prebuilt binary for $(uname -s) $arch, build from source instead"
+  for cmd in $need; do
     command -v "$cmd" >/dev/null || fail "$cmd is required, install it and try again"
   done
 
@@ -53,7 +70,7 @@ main() {
   echo "Downloading codebot ($version, $target)"
   download "$url/$archive" "$tmp/$archive"
   download "$url/$archive.sha256" "$tmp/$archive.sha256"
-  (cd "$tmp" && sha256sum -c "$archive.sha256" >/dev/null) ||
+  (cd "$tmp" && $sum -c "$archive.sha256" >/dev/null) ||
     fail "checksum mismatch, nothing was installed"
   tar -xJf "$tmp/$archive" -C "$tmp" codebot
 
