@@ -1,0 +1,32 @@
+---
+title: codebot
+description: A local Rust definition index for Git worktrees.
+template: splash
+hero:
+  title: Find the definition.
+  tagline: Search Rust declarations across a Git checkout. Reuse parsed files across worktrees. Keep the index outside your repository.
+  actions:
+    - text: Quickstart
+      link: ./quickstart/
+      icon: right-arrow
+    - text: Agent skill
+      link: ./skill/
+      variant: secondary
+---
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+```sh
+codebot start
+codebot add .
+codebot index
+codebot search main --limit 5
+```
+
+<CardGrid>
+  <Card title="One Linux binary" icon="terminal">
+    The CLI talks to a local server over a private Unix socket. Git is the only external runtime requirement for static builds.
+  </Card>
+  <Card title="One agent skill" icon="document">
+    Install a single Markdown file. Agents can query the same index as you with bounded JSON results.
+  </Card>
+</CardGrid>

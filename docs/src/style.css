@@ -1,0 +1,10 @@
+:root {
+  --sl-color-accent-low: #13382e;
+  --sl-color-accent: #13815d;
+  --sl-color-accent-high: #8af6c7;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #d3f8e8;
+  --sl-color-accent-high: #006747;
+}
+.site-title, .hero h1 { font-family: var(--sl-font-mono); letter-spacing: -.05em; }
