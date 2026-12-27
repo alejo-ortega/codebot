@@ -40,6 +40,9 @@ fn git(dir: &Path, args: &[&str]) -> Vec<u8> {
             "commit.gpgsign=false",
             "-c",
             "core.hooksPath=/dev/null",
+            // Git for Windows would check out CRLF, giving linked copies other hashes.
+            "-c",
+            "core.autocrlf=false",
         ])
         .args(args)
         .output()
