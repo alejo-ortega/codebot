@@ -4,6 +4,7 @@ mod indexer;
 mod languages;
 mod server;
 mod skill;
+mod update;
 mod visualize;
 
 use anyhow::{Result, ensure};
@@ -33,6 +34,12 @@ enum Command {
     Status,
     /// Check Git, storage paths and server availability
     Doctor,
+    /// Check GitHub Releases and install a newer version in place
+    Update {
+        /// Report availability without installing
+        #[arg(long)]
+        check: bool,
+    },
     /// Register a Git checkout and its linked worktrees
     Add {
         #[arg(default_value = ".")]
@@ -147,6 +154,7 @@ fn main() -> ExitCode {
         Command::Serve => response(server::serve()),
         Command::Start => response(server::start()),
         Command::Doctor => response(server::doctor()),
+        Command::Update { check } => response(update::run(check, cli.json)),
         command => server::request(command).unwrap_or_else(|e| response(Err(e))),
     };
     let ok = reply["ok"] == true;

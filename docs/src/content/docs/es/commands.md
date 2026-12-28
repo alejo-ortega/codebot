@@ -6,6 +6,7 @@ title: Referencia de la CLI
 | `serve` / `start` | Inicia el servidor en primer / segundo plano |
 | `stop` / `status` | Detiene el servidor / muestra el estado del proceso y los recuentos |
 | `doctor` | Informa sobre la disponibilidad de Git, las rutas y la conectividad |
+| `update [--check]` | Instala una versión más reciente de GitHub o solo comprueba si hay una disponible |
 | `add [path]` | Registra un repositorio de Git y detecta los árboles de trabajo vinculados |
 | `list` / `info` | Muestra los árboles de trabajo registrados / el árbol de trabajo actual |
 | `worktree list` / `worktree sync` | Consulta / actualiza las rutas registradas a partir de Git |
@@ -25,3 +26,11 @@ codebot search Widget --lang typescript,tsx --kind class,interface
 ```
 
 `info` muestra el total de archivos y símbolos por lenguaje. `index` también muestra cuántos archivos se analizaron, los aciertos de caché y los archivos omitidos por ser binarios o contener UTF-8 no válido. Cada resultado de búsqueda incluye `language`, `kind`, `name`, `qualified_name`, `parent`, `path`, `start_line` y `end_line`. El grafo registra las relaciones entre archivos y definiciones, y el anidamiento sintáctico. No expande macros, resuelve llamadas ni comprueba tipos.
+
+## Actualiza la CLI
+
+Ejecuta `codebot update --check` desde cualquier directorio, incluso con el servidor detenido. Usa `curl` para consultar GitHub Releases. Con `--json`, `data.current` indica la versión inicial, `data.latest` la última publicada, `data.available` si había una versión más reciente y `data.updated` si se instaló.
+
+`codebot update` usa el instalador incluido de Bash o PowerShell para verificar la suma SHA-256 y reemplazar el ejecutable en su ubicación actual. Si el servidor estaba activo, ejecuta `codebot stop` y luego `codebot start`. Para actualizar las instrucciones del agente, usa `codebot skill update` por separado.
+
+Si tu versión es anterior a la 0.5.1, vuelve a ejecutar el instalador una vez. Si instalaste con Cargo, actualiza tu copia del repositorio y ejecuta `cargo install --locked --path .`.

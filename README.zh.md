@@ -90,7 +90,9 @@ codebot 可以解析已索引文件之间的 JavaScript、TypeScript 和 TSX 静
 
 ## 升级
 
-先运行 `codebot stop` 停止服务，重新运行安装脚本，再运行 `codebot start`。在每个工作树中运行不带筛选条件的 `codebot index`，更新定义和导入关系。如果安装了智能体技能，请运行 `codebot skill update` 更新使用说明。
+运行 `codebot update --check` 查看 GitHub 上是否有新版本。运行 `codebot update` 会校验下载文件并在原位置替换可执行文件。如果当前版本低于 0.5.1，请先重新运行一次安装脚本。如果是从源码安装的，请更新本地源码并运行 `cargo install --locked --path .`。
+
+如果服务正在运行，请依次运行 `codebot stop` 和 `codebot start` 重启服务。在每个工作树中运行不带筛选条件的 `codebot index`，更新定义和导入关系。如果安装了智能体技能，请运行 `codebot skill update` 更新使用说明。
 
 ## 开发
 
