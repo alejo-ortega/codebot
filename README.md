@@ -3,9 +3,10 @@
 **English** · [Español](README.es.md) · [简体中文](README.zh.md)
 
 When a function appears in dozens of files, which one defines it? Give
-codebot the name and it shows you the file and line where the definition starts.
-For example, in this repository, `codebot search main --lang rust` takes you to
-[`src/main.rs`, line 128](https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128).
+codebot the name, or ask where a behavior is implemented, and it shows you the
+file and line where each promising definition starts. For example, in this
+repository, `codebot search main --lang rust` takes you to
+[`src/main.rs`, line 159](https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159).
 
 codebot searches locally across [53 languages and file formats](https://codebot.alejo-ortega.xyz/languages/).
 One executable includes the command line, a background server, a browser
@@ -64,6 +65,20 @@ In each search result, open `path` relative to the repository root and go to
 **Run `codebot index` again after editing files or switching branches.**
 Searches use the last completed index. When you’re done, run `codebot stop`.
 Your index stays on disk for the next `codebot start`.
+
+## Ask a plain-language question
+
+When you do not know the exact name, ask where a behavior lives:
+
+```sh
+codebot ask "where are responses cached" --limit 5
+```
+
+`ask` (alias `query`) matches the words of the question against names, qualified
+names, paths, documentation, signatures, and leading source text. It is local,
+deterministic lexical retrieval — not semantic understanding — so open and
+verify the top results. When you already know a name, use `search` for a
+sharper exact lookup.
 
 ## Narrow a search
 

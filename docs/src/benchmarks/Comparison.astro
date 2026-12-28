@@ -40,7 +40,7 @@ const views: View[] = [
     columns: [['cold', 'Cold build', ms], ['response', 'First response', ms],
       ['ram', 'Peak RAM', n => `${n.toFixed(1)} MiB`], ['disk', 'Index size', disk]],
     ticks: [10, 100, 1000, 10000, 100000],
-    note: 'First response adds startup and registration, if needed, to the cold build and first bare lookup. It can include wrong answers. Peak RAM covers the build. ripgrep scans files directly.',
+    note: 'First response adds startup and registration, if needed, to the cold build and first bare lookup. It can include wrong answers. Peak RAM combines the cold build with the measured post-query server high-water mark when a tool has one. ripgrep scans files directly.',
   },
   {
     name: 'Updates',

@@ -3,9 +3,10 @@
 [English](README.md) · **Español** · [简体中文](README.zh.md)
 
 Si una función aparece en decenas de archivos, ¿en cuál se define?
-Escribe su nombre y codebot te dirá en qué archivo y en qué línea empieza
-la definición. Por ejemplo, en este repositorio, `codebot search main --lang rust`
-te lleva a la [línea 128 de `src/main.rs`](https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128).
+Escribe su nombre, o pregunta dónde se implementa un comportamiento, y codebot
+te dirá en qué archivo y en qué línea empieza cada definición prometedora. Por
+ejemplo, en este repositorio, `codebot search main --lang rust` te lleva a la
+[línea 159 de `src/main.rs`](https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159).
 
 codebot busca en tu equipo y admite [53 lenguajes y formatos de archivo](https://codebot.alejo-ortega.xyz/es/languages/).
 Un solo ejecutable incluye la interfaz de línea de comandos, un servidor en
@@ -67,6 +68,21 @@ se cuentan desde 1.
 Las búsquedas usan el último índice que se generó correctamente. Cuando termines,
 ejecuta `codebot stop`. El índice se conserva en el disco para la próxima vez
 que ejecutes `codebot start`.
+
+## Pregunta en lenguaje natural
+
+Cuando no sepas el nombre exacto, pregunta dónde se encuentra un comportamiento:
+
+```sh
+codebot ask "where are responses cached" --limit 5
+```
+
+`ask` (también se puede escribir `query`) compara las palabras de la pregunta
+con nombres, nombres cualificados, rutas, documentación, firmas y texto inicial
+del código. Es recuperación léxica local y determinista —no comprensión
+semántica—, así que abre y verifica los primeros resultados. Las preguntas
+rinden mejor en inglés, porque es el idioma de la mayoría de los identificadores.
+Cuando ya conoces el nombre, usa `search` para una búsqueda exacta más precisa.
 
 ## Acota la búsqueda
 
