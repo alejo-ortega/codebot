@@ -73,10 +73,10 @@ justified for cases like this; this benchmark does not use either.
 
 Interface and stub methods create a different failure mode: their documents
 often describe the desired behavior, but they are not implementations. The
-current ranker therefore indexes leading evidence while applying a small
-deterministic stub penalty and rewarding broader query coverage. These are
-retrieval heuristics, not semantic proof. Always open and verify the returned
-source.
+ranker cannot reliably prove placeholder semantics across 53 grammars, so it
+does not guess. It relies on broader query coverage, definition kind, path and
+same-file corroboration instead. These are retrieval heuristics, not semantic
+proof. Always open and verify the returned source.
 
 ## Reproduce the results
 

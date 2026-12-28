@@ -504,7 +504,6 @@ struct AskCandidate {
     end_line: i64,
     // Lowercase alphanumeric name, for exact whole-identifier matches.
     whole: String,
-    stub: bool,
     depth: usize,
     penalty: f64,
     tokens: Vec<(Arc<str>, f64)>,
@@ -617,21 +616,11 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
                                 .or_insert(weight);
                         }
                     }
-                    let mut stub = false;
-                    weighted.retain(|token, _| {
-                        if token == "@stub" {
-                            stub = true;
-                            false
-                        } else {
-                            true
-                        }
-                    });
                     let whole: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
                     AskCandidate {
                         depth: path.matches('/').count(),
                         penalty: ask_path_penalty(&path),
                         whole: stem(&whole.to_lowercase()),
-                        stub,
                         tokens: weighted
                             .into_iter()
                             .map(|(token, weight)| {
@@ -884,8 +873,7 @@ fn ask_results(
             } else {
                 1.0
             };
-            let implementation = if candidate.stub { 0.65 } else { 1.0 };
-            score *= (0.35 + coverage) * precision * candidate.penalty * visibility * implementation;
+            score *= (0.35 + coverage) * precision * candidate.penalty * visibility;
             ranked.push((score, candidate, matched));
         }
         // Independent matches clustered in one file corroborate each other: a
