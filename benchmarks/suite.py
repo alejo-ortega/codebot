@@ -171,52 +171,16 @@ REPOS = {
 MISSING_QUERIES = ["NonExistentBenchSymbolAlpha", "MissingBenchTargetBeta99"]
 MARKER = "bench_edit_marker_fn"
 
+def load_task_corpus():
+    data = json.loads((ROOT / "benchmarks/tasks.json").read_text())
+    return data["repos"]
+
+
 # Realistic task-style questions with manually verified acceptable answers. Every
-# listed path:line is a definition a reviewer agrees answers the question; tools
-# are scored on the first exact target hit and the first hit in a target file.
-TASK_QUERIES = {
-    "requests": [
-        ("how are outgoing HTTP requests prepared before sending",
-         ["src/requests/sessions.py:457", "src/requests/models.py:295",
-          "src/requests/models.py:313", "src/requests/models.py:351"]),
-        ("where is connection pooling and reuse of HTTP connections implemented",
-         ["src/requests/adapters.py:167", "src/requests/adapters.py:240",
-          "src/requests/adapters.py:396", "src/requests/adapters.py:446",
-          "src/requests/adapters.py:495"]),
-    ],
-    "gin": [
-        ("how are incoming HTTP requests routed to the right handler",
-         ["gin.go:605", "gin.go:583", "tree.go:423"]),
-        ("how does the framework recover from panics in request handlers",
-         ["recovery.go:33", "recovery.go:43", "recovery.go:51", "recovery.go:106"]),
-    ],
-    "ripgrep": [
-        ("how is the parallel recursive directory walker constructed and configured",
-         ["crates/ignore/src/walk.rs:483", "crates/ignore/src/walk.rs:595",
-          "crates/ignore/src/walk.rs:1189"]),
-        ("how are gitignore patterns matched when walking the directory tree",
-         ["crates/ignore/src/gitignore.rs:81", "crates/ignore/src/gitignore.rs:188",
-          "crates/ignore/src/gitignore.rs:220", "crates/ignore/src/gitignore.rs:245"]),
-    ],
-    "vue": [
-        ("how are reactive dependencies tracked when component state is read",
-         ["packages/reactivity/src/dep.ts:102", "packages/reactivity/src/dep.ts:256",
-          "packages/reactivity/src/effect.ts:86"]),
-        ("where are virtual DOM nodes created",
-         ["packages/runtime-core/src/vnode.ts:454", "packages/runtime-core/src/vnode.ts:542",
-          "packages/runtime-core/src/vnode.ts:546"]),
-    ],
-    "django": [
-        ("how are database querysets filtered and evaluated",
-         ["django/db/models/query.py:293", "django/db/models/query.py:385",
-          "django/db/models/query.py:526", "django/db/models/query.py:1470",
-          "django/db/models/query.py:1486", "django/db/models/query.py:1926"]),
-        ("where are incoming request URLs resolved to their view functions",
-         ["django/core/handlers/base.py:300", "django/urls/resolvers.py:412",
-          "django/urls/resolvers.py:461", "django/urls/resolvers.py:493",
-          "django/urls/resolvers.py:660"]),
-    ],
-}
+# target is a definition span a reviewer agrees answers the question. A returned
+# line inside the span is an exact hit; the span bounds the source an agent would
+# otherwise need to read.
+TASKS = load_task_corpus()
 
 # Tools with a native natural-language query interface. ctags and rg only match
 # literal symbols or text, so they are measured as unsupported rather than faked.
@@ -403,20 +367,142 @@ def parse_candidates(tool: str, stdout: str):
     return out
 
 
+def target_parts(target):
+    if isinstance(target, str):
+        path, line = target.rsplit(":", 1)
+        line = int(line)
+        return path, line, line
+    return target["path"], int(target["start_line"]), int(target["end_line"])
+
+
 def score_locations(locations, targets):
-    """Return exact_rank (1-based or None) and file_rank (1-based or None)."""
-    target_set = set(targets)
-    target_files = {t.split(":", 1)[0] for t in targets}
+    """Return exact target-span rank (1-based or None) and file_rank (1-based or None)."""
+    target_files = {target_parts(t)[0] for t in targets}
     exact_rank = None
     file_rank = None
     for idx, loc in enumerate(locations, 1):
-        if exact_rank is None and loc in target_set:
-            exact_rank = idx
-        if file_rank is None and loc.split(":", 1)[0] in target_files:
+        path, line = loc.rsplit(":", 1)
+        line = int(line)
+        if exact_rank is None:
+            for target in targets:
+                target_path, start, end = target_parts(target)
+                if path == target_path and start <= line <= end:
+                    exact_rank = idx
+                    break
+        if file_rank is None and path in target_files:
             file_rank = idx
         if exact_rank is not None and file_rank is not None:
             break
     return exact_rank, file_rank
+
+
+def target_for_location(loc, targets):
+    path, line = loc.rsplit(":", 1)
+    line = int(line)
+    best = None
+    best_lines = None
+    for target in targets:
+        target_path, start, end = target_parts(target)
+        span_lines = end - start + 1
+        if path == target_path and start <= line <= end and (best_lines is None or span_lines < best_lines):
+            best = target
+            best_lines = span_lines
+    return best
+
+
+def flatten_output_text(stdout: str) -> str:
+    try:
+        value = json.loads(stdout)
+    except json.JSONDecodeError:
+        return stdout
+    parts = []
+
+    def walk(node):
+        if isinstance(node, str):
+            parts.append(node)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+        elif isinstance(node, dict):
+            for item in node.values():
+                walk(item)
+
+    walk(value)
+    return "\n".join(parts)
+
+
+def whitespace_normalized(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+EVIDENCE_WINDOW_LINES = 80
+
+
+def target_source_window(work: Path, target):
+    path, start, end = target_parts(target)
+    end = min(end, start + EVIDENCE_WINDOW_LINES - 1)
+    try:
+        lines = (work / path).read_text(errors="replace").splitlines()
+    except OSError:
+        return []
+    if start < 1 or start > len(lines):
+        return []
+    return lines[start - 1:min(end, len(lines))]
+
+
+def target_read_bytes(lines) -> int:
+    return sum(len((line + "\n").encode()) for line in lines)
+
+
+def source_coverage(stdout: str, work: Path, target) -> float:
+    lines = target_source_window(work, target)
+    evidence = whitespace_normalized(flatten_output_text(stdout))
+    total = 0
+    covered = 0
+    for line in lines:
+        normalized = whitespace_normalized(line)
+        # Braces and one-word fragments are too weak to prove that source was returned.
+        if len(normalized) < 8 or not any(ch.isalnum() for ch in normalized):
+            continue
+        weight = max(1, len((line + "\n").encode()))
+        total += weight
+        if normalized in evidence:
+            covered += weight
+    return covered / total if total else 0.0
+
+
+def evidence_cost(stdout: str, work: Path, target, response_bytes: int):
+    """Approximate bytes an agent must ingest for the first correct answer.
+
+    The response always costs its own bytes. If the response does not contain the
+    complete target source window, add the bytes of that window as the follow-up
+    file read the agent still needs. Tokens use the same rough 4 bytes/token
+    estimate Graphify publishes; this is a comparative estimate, not billing data.
+    """
+    if target is None:
+        evidence_bytes = response_bytes
+        return dict(
+            response_tokens=math.ceil(response_bytes / 4),
+            evidence_bytes=evidence_bytes,
+            evidence_tokens=math.ceil(evidence_bytes / 4),
+            source_coverage=None,
+            source_complete=False,
+            followup_read_bytes=0,
+        )
+    lines = target_source_window(work, target)
+    read_bytes = target_read_bytes(lines)
+    coverage = source_coverage(stdout, work, target)
+    complete = coverage >= 0.98
+    followup = 0 if complete else read_bytes
+    evidence_bytes = response_bytes + followup
+    return dict(
+        response_tokens=math.ceil(response_bytes / 4),
+        evidence_bytes=evidence_bytes,
+        evidence_tokens=math.ceil(evidence_bytes / 4),
+        source_coverage=round(coverage, 4),
+        source_complete=complete,
+        followup_read_bytes=followup,
+    )
 
 
 def index_disk_bytes(tool: str, work: Path, tmp: Path) -> int:
@@ -472,13 +558,22 @@ def is_lookup_ok(tool: str, rc: int) -> bool:
     return False
 
 
-def task_cmd(tool: str, question: str):
+def task_cmd(tool: str, question: str, source: bool = False):
     """Native natural-language query command per tool, or None when unsupported."""
     if tool == "codebot":
-        return [BIN, "ask", question, "--limit", "10", "--json"]
+        cmd = [BIN, "ask", question, "--limit", "10"]
+        if source:
+            cmd += ["--source", "--budget", "1500"]
+        return cmd + ["--json"]
     if tool == "trail":
-        return [NODE / "trail", "ask", question, "--json", "--no-refresh"]
+        cmd = [NODE / "trail", "ask", question, "--json", "--no-refresh"]
+        if source:
+            cmd.append("--source")
+        return cmd
     if tool == "codegraph":
+        if source:
+            # explore is the same source-bearing interface exposed to MCP agents.
+            return [NODE / "codegraph", "explore", question]
         return [NODE / "codegraph", "context", question, "--format", "json"]
     if tool == "graphify":
         return [GRAPHIFY, "query", question, "--budget", "1500"]
@@ -526,7 +621,22 @@ def parse_task_candidates(tool: str, stdout: str):
                 for node in data.get(key, []):
                     add(node.get("filePath"), node.get("startLine"))
         except json.JSONDecodeError:
-            pass
+            # The source-bearing explore interface is markdown. Its blast-radius
+            # lines are direct symbol pointers, followed by line-numbered source
+            # grouped under file headings.
+            current_file = None
+            for line in stdout.splitlines():
+                blast = re.match(r"^- `[^`]+` \(([^()]+):(\d+)\)", line)
+                if blast:
+                    add(blast.group(1), blast.group(2))
+                    continue
+                heading = re.match(r"^\*\*`([^`]+)`\*\*", line)
+                if heading:
+                    current_file = heading.group(1)
+                    continue
+                numbered = re.match(r"^(\d+)\t", line)
+                if numbered and current_file:
+                    add(current_file, numbered.group(1))
     elif tool == "graphify":
         for line in stdout.splitlines():
             m = re.match(r"^NODE .*\[src=(\S*) loc=L(\d+)", line)
@@ -670,18 +780,30 @@ def run_tool_trial(repo_name: str, source: Path, tool: str, trial_idx: int,
 
             # 2b. Natural-language task queries: only tools with a native NL interface
             # run them. ctags/rg match literal symbols or text and stay unsupported.
+            # Compact mode uses each tool's default location-oriented interface;
+            # source mode uses its best native source-bearing interface when one exists.
             if tool in TASK_QUERY_TOOLS:
-                for task_index, (question, targets) in enumerate(TASK_QUERIES[repo_name], 1):
-                    res = run_measured(task_cmd(tool, question), work, env, timeout=task_timeout)
-                    ok = is_lookup_ok(tool, res["exit"])
-                    cands = parse_task_candidates(tool, res["stdout"]) if ok else []
-                    exact_rank, file_rank = score_locations(cands, targets)
-                    record("lookup_task", res, query=question, ok=ok, count=len(cands),
-                           exact_rank=exact_rank, file_rank=file_rank, task_index=task_index)
-                    if task_index == 1 and ok:
-                        build_ms = r_build["ms"] if r_build is not None else 0.0
-                        record("ttfa_task", dict(ms=overhead_ms + build_ms + res["ms"], exit=0,
-                                                 timed_out=False, bytes=0, rss_kb=0))
+                for source_mode in (False, True):
+                    phase = "lookup_task_src" if source_mode else "lookup_task"
+                    ttfa_phase = "ttfa_task_src" if source_mode else "ttfa_task"
+                    for task_index, task in enumerate(TASKS[repo_name], 1):
+                        question = task["question"]
+                        targets = task["targets"]
+                        res = run_measured(task_cmd(tool, question, source_mode), work, env, timeout=task_timeout)
+                        ok = is_lookup_ok(tool, res["exit"])
+                        cands = parse_task_candidates(tool, res["stdout"]) if ok else []
+                        exact_rank, file_rank = score_locations(cands, targets)
+                        hit_target = None
+                        if exact_rank is not None:
+                            hit_target = target_for_location(cands[exact_rank - 1], targets)
+                        cost = evidence_cost(res["stdout"], work, hit_target, res["bytes"])
+                        record(phase, res, query=question, ok=ok, count=len(cands),
+                               exact_rank=exact_rank, file_rank=file_rank, task_index=task_index,
+                               task_id=task["id"], source_mode=source_mode, **cost)
+                        if task_index == 1 and ok:
+                            build_ms = r_build["ms"] if r_build is not None else 0.0
+                            record(ttfa_phase, dict(ms=overhead_ms + build_ms + res["ms"], exit=0,
+                                                    timed_out=False, bytes=0, rss_kb=0))
                 if tool == "codebot" and server_pid is not None:
                     record("memory_after_tasks", dict(ms=0.0, exit=0, timed_out=False, bytes=0,
                                                        rss_kb=read_vmhwm_kb(server_pid)))
@@ -873,19 +995,33 @@ def report(data):
             print(f"| {repo} | {tool} | {fmt_ms(median(cold))} | {unc_ms} | {ed_ms} | {ed_ok} | {wt_ms} |")
 
     # Natural-language task queries: rendered only when this results file measured
-    # them, so reports from older suite-results.json stay unchanged.
+    # them, so reports from older suite-results.json stay readable.
+    task_phases = []
     if any(e["phase"] == "lookup_task" for e in events):
-        print("\n## 5. Natural-Language Task Queries (2 verified questions per repo)\n")
-        print("Each question has multiple acceptable, manually verified path:line answers. "
-              "Hit@1/Hit@5 count an exact target line within the top ranks; File@5 counts "
-              "any hit in a target file. Tools are invoked through their native "
-              "natural-language interfaces.\n")
-        print("| Repo | Tool | n | First | Warm Median | P95 | Hit@1 | Hit@5 | File@5 | Median Bytes |")
-        print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+        task_phases.append(("lookup_task", "Compact/Default Natural-Language Task Queries"))
+    if any(e["phase"] == "lookup_task_src" for e in events):
+        task_phases.append(("lookup_task_src", "Source-Bearing Natural-Language Task Queries"))
+
+    def response_tokens(event):
+        return event.get("response_tokens", math.ceil(event["bytes"] / 4))
+
+    def evidence_tokens(event):
+        return event.get("evidence_tokens", response_tokens(event))
+
+    def print_task_phase(phase, title, number):
+        print(f"\n## {number}. {title}\n")
+        print("Each question has multiple acceptable, manually verified definition spans. "
+              "A returned line inside a target span is an exact hit; Hit@1/Hit@5 count exact "
+              "target hits and File@5 counts any hit in a target file. Response tokens are "
+              "estimated at four bytes per token. Evidence tokens add the first 80 lines of "
+              "the target definition when the response does not already contain that source "
+              "window, approximating the follow-up file read an agent would otherwise pay.\n")
+        print("| Repo | Tool | n | First | Warm Median | P95 | Hit@1 | Hit@5 | File@5 | Median Resp Tok | Median Evidence Tok | Complete Src | Tok/Correct |")
+        print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for repo in repos:
             for tool in tools:
                 rows = [e for e in events if e["repo"] == repo and e["tool"] == tool
-                        and e["phase"] == "lookup_task" and e.get("ok")]
+                        and e["phase"] == phase and e.get("ok")]
                 if not rows:
                     continue
                 n = len(rows)
@@ -893,46 +1029,58 @@ def report(data):
                 h1 = sum((e["exact_rank"] or 999) <= 1 for e in rows) / n
                 h5 = sum((e["exact_rank"] or 999) <= 5 for e in rows) / n
                 f5 = sum((e["file_rank"] or 999) <= 5 for e in rows) / n
-                sz = round(median(e["bytes"] for e in rows))
+                resp = round(median(response_tokens(e) for e in rows))
+                evidence = round(median(evidence_tokens(e) for e in rows))
+                complete = sum(1 for e in rows if e.get("source_complete")) / n
+                correct = [e for e in rows if e.get("exact_rank") is not None and e["exact_rank"] <= 5]
+                cost_correct = sum(evidence_tokens(e) for e in rows) / len(correct) if correct else None
+                cost = f"{cost_correct:,.0f}" if cost_correct is not None else "∞"
                 first = [e["ms"] for e in rows if e.get("task_index") == 1]
                 warm = [e["ms"] for e in rows if e.get("task_index", 2) > 1]
                 first_ms = fmt_ms(median(first)) if first else "—"
                 warm_ms = fmt_ms(median(warm)) if warm else "—"
-                print(f"| {repo} | {tool} | {n} | {first_ms} | {warm_ms} | {fmt_ms(p95(ms_list))} | {h1:.0%} | {h5:.0%} | {f5:.0%} | {sz:,} |")
+                print(f"| {repo} | {tool} | {n} | {first_ms} | {warm_ms} | {fmt_ms(p95(ms_list))} | "
+                      f"{h1:.0%} | {h5:.0%} | {f5:.0%} | {resp:,} | {evidence:,} | {complete:.0%} | {cost} |")
 
-        print("\n### Aggregate Across All Repositories (Natural-Language Tasks)\n")
-        print("| Tool | Task Hit@1 | Task Hit@5 | Task File@5 | First | Warm Median | Median Bytes |")
-        print("|---|---:|---:|---:|---:|---:|---:|")
+        print(f"\n### Aggregate Across All Repositories ({title})\n")
+        print("| Tool | Task Hit@1 | Task Hit@5 | Task File@5 | First | Warm Median | Median Resp Tok | Median Evidence Tok | Complete Src | Tok/Correct |")
+        print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
         for tool in tools:
             if tool not in TASK_QUERY_TOOLS:
-                print(f"| {tool} | unsupported | — | — | — | — | — |")
+                print(f"| {tool} | unsupported | — | — | — | — | — | — | — | — |")
                 continue
-            rows = [e for e in events if e["tool"] == tool and e["phase"] == "lookup_task" and e.get("ok")]
+            rows = [e for e in events if e["tool"] == tool and e["phase"] == phase and e.get("ok")]
             if not rows:
                 continue
             h1 = sum((e["exact_rank"] or 999) <= 1 for e in rows) / len(rows)
             h5 = sum((e["exact_rank"] or 999) <= 5 for e in rows) / len(rows)
             f5 = sum((e["file_rank"] or 999) <= 5 for e in rows) / len(rows)
-            sz = round(median(e["bytes"] for e in rows))
+            resp = round(median(response_tokens(e) for e in rows))
+            evidence = round(median(evidence_tokens(e) for e in rows))
+            complete = sum(1 for e in rows if e.get("source_complete")) / len(rows)
+            correct = [e for e in rows if e.get("exact_rank") is not None and e["exact_rank"] <= 5]
+            cost_correct = sum(evidence_tokens(e) for e in rows) / len(correct) if correct else None
+            cost = f"{cost_correct:,.0f}" if cost_correct is not None else "∞"
             first = [e["ms"] for e in rows if e.get("task_index") == 1]
             warm = [e["ms"] for e in rows if e.get("task_index", 2) > 1]
             first_ms = fmt_ms(median(first)) if first else "—"
             warm_ms = fmt_ms(median(warm)) if warm else "—"
-            print(f"| {tool} | {h1:.1%} | {h5:.1%} | {f5:.1%} | {first_ms} | {warm_ms} | {sz:,} |")
+            print(f"| {tool} | {h1:.1%} | {h5:.1%} | {f5:.1%} | {first_ms} | {warm_ms} | "
+                  f"{resp:,} | {evidence:,} | {complete:.0%} | {cost} |")
 
-        print("\n### Automatic Failure Classification (Natural-Language Tasks)\n")
+        print(f"\n### Automatic Failure Classification ({title})\n")
         print("Classification is based only on returned ranks, not on guessed intent: "
-              "`file-only` means an acceptable file but not an acceptable line was "
-              "returned in the results; `ranked >5` means an acceptable line was "
-              "returned below rank five; `unrelated` means results were returned but "
-              "none named an acceptable file; `empty/failed` means no usable results.\n")
+              "`file-only` means an acceptable file but not an acceptable target span was "
+              "returned in the results; `ranked >5` means an acceptable target was returned "
+              "below rank five; `unrelated` means results were returned but none named an "
+              "acceptable file; `empty/failed` means no usable results.\n")
         print("| Tool | Hit@5 | File-only | Ranked >5 | Unrelated | Empty/failed |")
         print("|---|---:|---:|---:|---:|---:|")
         for tool in tools:
             if tool not in TASK_QUERY_TOOLS:
                 print(f"| {tool} | unsupported | — | — | — | — |")
                 continue
-            rows = [e for e in events if e["tool"] == tool and e["phase"] == "lookup_task"]
+            rows = [e for e in events if e["tool"] == tool and e["phase"] == phase]
             if not rows:
                 continue
             hit = file_only = ranked_late = unrelated = failed = 0
@@ -953,12 +1101,20 @@ def report(data):
             print(f"| {tool} | {hit/total:.1%} | {file_only/total:.1%} | "
                   f"{ranked_late/total:.1%} | {unrelated/total:.1%} | {failed/total:.1%} |")
 
+    for number, (phase, title) in enumerate(task_phases, 5):
+        print_task_phase(phase, title, number)
+
+    if task_phases:
         unsupported = [t for t in tools if t not in TASK_QUERY_TOOLS]
         if unsupported:
             names = " and ".join(unsupported)
             print(f"\n{names} {'have' if len(unsupported) > 1 else 'has'} no native "
                   "natural-language query command and are marked unsupported rather than "
                   "approximated with literal text search.")
+        if any(phase == "lookup_task_src" for phase, _ in task_phases):
+            print("\nSource-bearing interfaces measured: `codebot ask --source --budget 1500`, "
+                  "`trail ask --source`, `codegraph explore` (the same interface exposed to MCP "
+                  "agents), and `graphify query` (Graphify has no source-inlining mode).")
 
 
 def detect_versions(tools):
@@ -1032,6 +1188,8 @@ def main():
         lookup_timeout=args.lookup_timeout,
         task_timeout=args.task_timeout,
         task_query_tools=[t for t in args.tools if t in TASK_QUERY_TOOLS],
+        task_corpus_version=json.loads((ROOT / "benchmarks/tasks.json").read_text()).get("version"),
+        task_count=sum(len(TASKS[repo]) for repo in args.repos),
         events=all_events,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)

@@ -734,6 +734,16 @@ fn ask_results(
     let compounds = identifier_compounds(question);
     let compound_terms: HashSet<String> = compounds.iter().map(|token| stem(token)).collect();
     let mut raw_tokens = split_lexical(question);
+    let aliases: Vec<&str> = raw_tokens
+        .windows(2)
+        .filter_map(|pair| match (pair[0].as_str(), pair[1].as_str()) {
+            ("regular", "expression") => Some("regex"),
+            ("command", "line") => Some("cli"),
+            ("environment", "variable") => Some("env"),
+            _ => None,
+        })
+        .collect();
+    raw_tokens.extend(aliases.into_iter().map(str::to_owned));
     raw_tokens.extend(compounds);
     // Without a parser, a nearby non-filler noun before an inflected verb is
     // a useful approximation of the verb's object: "nodes created", "state is
@@ -990,18 +1000,27 @@ fn ask_results(
                 deduped.push(entry);
             }
         }
-        let mut file_leaders = Vec::new();
-        let mut siblings = Vec::new();
-        let mut leader_paths = HashSet::new();
-        for entry in deduped {
-            if leader_paths.insert(entry.1.path.clone()) {
-                file_leaders.push(entry);
-            } else {
-                siblings.push(entry);
+        let head = deduped.len().min(100);
+        let tail = deduped.split_off(head);
+        let mut remaining = deduped;
+        let mut deduped = Vec::with_capacity(head + tail.len());
+        let mut file_counts: HashMap<&str, usize> = HashMap::new();
+        while !remaining.is_empty() {
+            let mut best_index = 0;
+            let mut best_adjusted = f64::NEG_INFINITY;
+            for (index, (score, candidate, _)) in remaining.iter().enumerate() {
+                let repeats = file_counts.get(candidate.path.as_str()).copied().unwrap_or(0);
+                let adjusted = score * 0.65f64.powi(repeats as i32);
+                if adjusted > best_adjusted {
+                    best_adjusted = adjusted;
+                    best_index = index;
+                }
             }
+            let entry = remaining.remove(best_index);
+            *file_counts.entry(entry.1.path.as_str()).or_insert(0) += 1;
+            deduped.push(entry);
         }
-        let mut deduped = file_leaders;
-        deduped.extend(siblings);
+        deduped.extend(tail);
         let truncated = deduped.len() > limit as usize;
         deduped.truncate(limit as usize);
         let mut results: Vec<Value> = deduped

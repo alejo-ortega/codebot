@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use std::{env, path::PathBuf, process::ExitCode};
 
 // Bump when extracted evidence changes; object keys must not reuse incompatible parses.
-const INDEX_EXTRACTION_VERSION: u32 = 10;
+const INDEX_EXTRACTION_VERSION: u32 = 12;
 
 #[derive(Parser)]
 #[command(version, about)]

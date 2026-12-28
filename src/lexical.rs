@@ -1,11 +1,19 @@
 pub(crate) fn token_match(query: &str, candidate: &str) -> f64 {
     if query == candidate {
-        1.0
-    } else if query.len().min(candidate.len()) >= 4
-        && query.len().abs_diff(candidate.len()) <= 2
-        && (query.starts_with(candidate) || candidate.starts_with(query))
-    {
+        return 1.0;
+    }
+    let minimum = query.len().min(candidate.len());
+    let difference = query.len().abs_diff(candidate.len());
+    let prefixed = query.starts_with(candidate) || candidate.starts_with(query);
+    if !prefixed {
+        0.0
+    } else if minimum >= 4 && difference <= 2 {
         0.85
+    } else if minimum >= 6 && difference <= 4 {
+        // Inflection often crosses parts of speech: migration/migrate,
+        // watcher/watch, selection/select, authentication/authenticate.
+        // Require a substantial shared stem so this does not become substring search.
+        0.7
     } else {
         0.0
     }
@@ -13,7 +21,10 @@ pub(crate) fn token_match(query: &str, candidate: &str) -> f64 {
 
 pub(crate) fn stem(token: &str) -> String {
     let mut token = token.to_string();
-    if token.len() > 5 && token.ends_with("ies") {
+    if token.len() > 4 && token.ends_with("ied") {
+        token.truncate(token.len() - 3);
+        token.push('y');
+    } else if token.len() > 5 && token.ends_with("ies") {
         token.truncate(token.len() - 3);
         token.push('y');
     } else if token.len() >= 5 && token.ends_with("ing") {
@@ -34,6 +45,11 @@ pub(crate) fn stem(token: &str) -> String {
         "sent" => "send".into(),
         "built" => "build".into(),
         "made" => "make".into(),
+        "configuration" | "configur" => "config".into(),
+        "authentication" | "authenticat" | "authenticator" => "auth".into(),
+        "initialization" | "initializ" => "init".into(),
+        "parameter" => "param".into(),
+        "argument" => "arg".into(),
         _ => token,
     }
 }
@@ -138,7 +154,7 @@ pub(crate) fn lexical_tokens(text: &str) -> Vec<String> {
     let mut raw = split_lexical(text);
     raw.extend(identifier_compounds(text));
     let mut tokens: Vec<String> = raw.iter().map(|token| stem(token)).collect();
-    tokens.retain(|token| token.chars().any(|c| c.is_alphabetic()) && token.len() > 1);
+    tokens.retain(|token| token.len() > 1);
     tokens.dedup();
     tokens
 }
@@ -281,7 +297,7 @@ pub(crate) fn evidence_lexical_tokens(text: &str) -> Vec<String> {
         .filter(|token| !natural_stopword(token) && !PROGRAM_STOPWORDS.contains(&token.as_str()))
         .map(|token| stem(token))
         .collect();
-    tokens.retain(|token| token.len() > 2 && token.chars().any(|c| c.is_alphabetic()));
+    tokens.retain(|token| token.len() > 2);
     tokens.dedup();
     tokens
 }

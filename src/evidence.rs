@@ -95,8 +95,8 @@ fn focused_windows(
         }
         if score > 0.0 {
             windows.push((
-                line_no.saturating_sub(2).max(target_start),
-                (line_no + 2).min(target_end),
+                line_no.saturating_sub(1).max(target_start),
+                (line_no + 1).min(target_end),
                 score,
             ));
         }
@@ -190,13 +190,14 @@ pub(crate) fn evidence_allowances(weights: &[f64], budget_bytes: usize) -> Vec<u
     if count == 0 {
         return Vec::new();
     }
-    let reserve = 192 + count * 64;
+    let evidence_count = count.min(5);
+    let reserve = 192 + evidence_count * 64;
     let pool = budget_bytes.saturating_sub(reserve);
     if pool < 160 {
         return vec![0; count];
     }
     let minimum = 320usize;
-    let affordable = (pool / minimum).max(1).min(count);
+    let affordable = (pool / minimum).max(1).min(evidence_count);
     let floor_total = (minimum * affordable).min(pool);
     let shared_floor = floor_total / affordable;
     let remainder = pool.saturating_sub(shared_floor * affordable);
