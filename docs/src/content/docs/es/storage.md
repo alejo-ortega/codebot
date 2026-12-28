@@ -7,7 +7,9 @@ El directorio común de Git identifica un repositorio. Cada raíz de un árbol d
 
 Una transacción aplica conjuntamente las altas, modificaciones y eliminaciones de archivos de los lenguajes seleccionados. Si una actualización falla, conserva los mapas anteriores. El servidor procesa una solicitud a la vez. `indexed_at` indica la última actualización, aunque haya sido parcial. Después de cambiar de rama o mover archivos de un lenguaje a otro, ejecuta `codebot index` sin filtros.
 
-Al iniciarse, la versión 0.2 actualiza las bases de datos de la versión 0.1 y conserva los registros de proyectos y los resultados anteriores de Rust. Detén el servidor antiguo antes de actualizar y vuelve a indexar cada árbol de trabajo para obtener nombres cualificados y resultados de varios lenguajes. La actualización del esquema es irreversible.
+Para la recuperación en lenguaje natural, cada definición también guarda una proyección acotada de vocabulario ponderado procedente de la documentación cercana, la firma y el texto inicial del código. Son tokens léxicos con pesos, no el contenido completo de los archivos. Permanecen en la base SQLite local y solo se reutilizan mientras la revisión del extractor siga vigente.
+
+La versión 0.6 usa el esquema 5. Al iniciarse, migra las versiones de esquema 1 a 4 cuando es posible y conserva los registros de proyectos y los resultados de análisis compatibles. Las filas sin metadatos vigentes o sin la revisión actual del extractor se leen una vez y después se reutilizan. Detén el servidor antiguo antes de actualizar y ejecuta `codebot index` completo en cada árbol de trabajo. Las migraciones del esquema son irreversibles.
 
 | Ubicación | Contenido |
 | --- | --- |
