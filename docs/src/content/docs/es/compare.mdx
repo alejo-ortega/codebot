@@ -1,0 +1,38 @@
+---
+title: Comparación de herramientas
+description: Comparación de capacidades entre codebot, Universal Ctags, ripgrep, Trail, CodeGraph y Graphify para localizar definiciones de código.
+---
+
+import DocLink from '../../../DocLink.astro';
+
+Estas seis herramientas se solapan, pero están optimizadas para trabajos distintos. Esta página compara lo que cada una puede hacer; las <DocLink page="benchmarks">pruebas de rendimiento</DocLink> miden con qué rapidez y precisión lo hacen. Las capacidades cambian con frecuencia, así que consulta la documentación de cada herramienta antes de decidir.
+
+## Matriz de capacidades
+
+| Capacidad | codebot | Universal Ctags | ripgrep | Trail | CodeGraph | Graphify |
+| --- | --- | --- | --- | --- | --- | --- |
+| Búsqueda exacta de símbolos | Sí — `search` muestra primero los nombres exactos | Sí — etiquetas y `readtags` | Parcial — coincidencias de texto, sin distinguir definiciones | Parcial — resultados ordenados, sin coincidencia exacta | Sí — `query` busca símbolos por nombre | Sí — `def` imprime `archivo:línea` exactos |
+| Consultas de tareas en lenguaje natural | Sí — `ask` ordena definiciones comparando palabras | No | No | Sí — `ask` ordena nodos con archivo y línea | Sí — `explore` responde con código fuente y rutas de llamada | Parcial — `query` compara palabras de las etiquetas, no frases |
+| Relaciones de llamadas e importaciones | Parcial — relaciones archivo-definición, anidamiento sintáctico e importaciones estáticas de JS/TS | No | No | Sí — llamantes, referencias y radio de impacto | Sí — grafo de llamadas y análisis de impacto | Sí — llamadas, importaciones y herencia |
+| Actualización incremental | Sí — reutiliza los archivos sin cambios | No — el archivo de etiquetas se regenera | Sin índice — cada búsqueda recorre los archivos actuales | Sí — se actualiza cuando el árbol de trabajo cambia | Sí — observador de archivos con sincronización incremental | Sí — `update` y `watch` |
+| Compatibilidad con árboles vinculados | Sí — detecta los árboles de trabajo y comparte el análisis | No | No | No | No | No |
+| Sin conexión y determinista | Sí | Sí | Sí | Sí — el mapa principal; existen extras opcionales con LLM | Sí | Sí para el código — LLM opcional para documentos y medios |
+| Requiere clave de API o modelo de pago | No | No | No | No — funciones principales | No | No — para grafos de código |
+| Salida compacta y legible por máquina | Sí — `--json` con formato de solo ubicaciones | Sí — etiquetas, `readtags`, líneas JSON | Sí — salida por líneas, `--json` | Sí — `--json` | Sí — `--json` | Parcial — líneas breves de `archivo:línea` y códigos de salida programables |
+
+## Qué significa aquí "lenguaje natural"
+
+Ninguna herramienta de esta tabla ejecuta un modelo de lenguaje al hacer la consulta. Las preguntas se comparan de forma léxica —tus palabras contra las palabras de identificadores, rutas o etiquetas— así que una pregunta solo obtiene buenos resultados cuando coincide con el vocabulario que usa el propio código. Preguntar por "authentication" no encontrará una función llamada `login` si esas palabras no se cruzan en algún nombre o ruta. Las preguntas rinden mejor en inglés, el idioma de la mayoría de los identificadores.
+
+La verdadera diferencia está en lo que recibes. codebot devuelve una lista compacta de ubicaciones de definiciones y nada más. Trail, CodeGraph y Graphify envuelven sus coincidencias en un contexto más rico: fragmentos de código, rutas de llamada, radio de impacto o un subgrafo limitado por tokens. Si la pregunta es "¿qué se rompe si cambio esto?", usa una de las herramientas de grafos: codebot, deliberadamente, no resuelve llamadas.
+
+## Para qué destaca cada herramienta
+
+- **codebot** — búsqueda de definiciones barata y determinista en repositorios Git multilenguaje. Pensada para agentes de programación que necesitan archivo y línea rápidamente con pocos bytes de salida, y para trabajar con árboles de trabajo vinculados. Necesita un servidor local en ejecución.
+- **Universal Ctags** — búsqueda exacta de etiquetas e integración con editores, con un indexado inicial muy rápido. Sin servidor; el archivo de etiquetas se regenera en lugar de actualizarse.
+- **ripgrep** — búsqueda de texto sin preparación en un repositorio recién clonado. Cubre comentarios, cadenas de texto y archivos que no son código, y nunca queda desactualizado porque no hay índice. No sabe distinguir una definición de una mención.
+- **Trail** — flujos de trabajo con agentes que quieren resultados ordenados por relevancia junto con llamantes y radio de impacto, y equipos que adoptan su memoria compartida de decisiones pasadas.
+- **CodeGraph** — agentes que necesitan contexto consciente de las rutas de llamada, análisis de impacto y un índice que se mantiene actualizado por MCP.
+- **Graphify** — respuestas en forma de subgrafo limitadas por tokens, cadenas de llamadas y rastreo de importadores o pruebas, con archivos de grafo inspeccionables que puedes versionar o comparar.
+
+Para mediciones de velocidad, precisión, coste de indexado y tamaño de salida en cinco repositorios fijados, consulta las <DocLink page="benchmarks">pruebas de rendimiento</DocLink>.

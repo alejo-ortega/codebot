@@ -4,7 +4,7 @@ description: 在本地查找 Git 仓库中函数、类或方法的定义，支�
 template: splash
 hero:
   title: main 在哪里定义？
-  tagline: 输入函数、类或方法的名称，codebot 就会在本地搜索你的 Git 仓库，告诉你定义在哪个文件、从哪一行开始。
+  tagline: 输入函数、类或方法的名称，或者用自然语言提问。codebot 会在本地搜索你的 Git 仓库，告诉你每个定义在哪个文件、从哪一行开始。
   image:
     html: |
       <figure class="lookup">
@@ -35,8 +35,8 @@ import DocLink from '../../../DocLink.astro';
 ```text wrap
 请在当前 Git 仓库中配置 codebot。先确认系统已安装 Git，再根据我的操作系统选择相应的命令：
 
-Linux 或 macOS：curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
-Windows PowerShell：irm https://codebot-silk.vercel.app/install.ps1 | iex
+Linux 或 macOS：curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+Windows PowerShell：irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. 运行 `codebot --version`。如果找不到命令，请使用 ~/.local/bin 下的可执行文件，并告诉我如何将该目录加入 PATH。
 2. 依次运行 `codebot start`、`codebot add .` 和 `codebot index`。
@@ -65,6 +65,9 @@ codebot search main --limit 5
 查看每条结果中的 `path`（文件路径）和 `start_line`（起始行号）。同一份索引支持 <DocLink page="languages">53 种语言和文件格式</DocLink>。修改文件或切换分支后，请重新运行 `codebot index`。
 
 <CardGrid>
+  <Card title="用自然语言提问" icon="magnifier">
+    不知道确切名称？运行 `codebot ask "where are responses cached"`，再打开排名靠前的结果。排序是把问题中的单词与名称和路径做确定性匹配——不用模型、不需要密钥、不联网。
+  </Card>
   <Card title="了解陌生项目的结构" icon="laptop">
     运行 `codebot visualize` 在浏览器中打开项目结构图。选择文件就能查看其中的定义。对于 JavaScript 和 TypeScript 文件，还可以沿着导入关系浏览代码。
   </Card>

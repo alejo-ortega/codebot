@@ -6,6 +6,13 @@ Measures:
   3. Qualified name lookups (2 verified Type.method targets per repo): Hit@1, Hit@5, median ms, median stdout bytes.
   4. Negative / missing symbol lookups (2 nonexistent names per repo): zero false positives and median ms.
   5. Incremental developer workflow: unchanged re-index, 1-file edit refresh (+ verification), and linked Git worktree indexing.
+  6. Natural-language task queries (2 verified questions per repo): exact/file rank of acceptable
+     answers, latency and stdout bytes. Only tools with a native natural-language interface run it
+     (codebot ask, trail ask, codegraph context, graphify query); ctags and rg are unsupported.
+
+Scoring for task queries: each tool's native output is parsed into an ordered path:line list.
+exact_rank is the 1-based position of the first line matching any manually verified acceptable
+target; file_rank is the first position hitting any target's file. Both feed Hit@1/Hit@5/File@5.
 
 Run:
   python3 benchmarks/suite.py --repos requests gin ripgrep vue django --trials 3
@@ -163,6 +170,48 @@ REPOS = {
 
 MISSING_QUERIES = ["NonExistentBenchSymbolAlpha", "MissingBenchTargetBeta99"]
 MARKER = "bench_edit_marker_fn"
+
+# Realistic task-style questions with manually verified acceptable answers. Every
+# listed path:line is a definition a reviewer agrees answers the question; tools
+# are scored on the first exact target hit and the first hit in a target file.
+TASK_QUERIES = {
+    "requests": [
+        ("how are outgoing HTTP requests prepared before sending",
+         ["src/requests/sessions.py:457", "src/requests/models.py:313"]),
+        ("where is connection pooling and reuse of HTTP connections implemented",
+         ["src/requests/adapters.py:167", "src/requests/adapters.py:495",
+          "src/requests/adapters.py:446", "src/requests/adapters.py:240"]),
+    ],
+    "gin": [
+        ("how are incoming HTTP requests routed to the right handler",
+         ["gin.go:605", "gin.go:583"]),
+        ("how does the framework recover from panics in request handlers",
+         ["recovery.go:33", "recovery.go:43", "recovery.go:106"]),
+    ],
+    "ripgrep": [
+        ("how is the parallel recursive directory walker constructed and configured",
+         ["crates/ignore/src/walk.rs:1189", "crates/ignore/src/walk.rs:483"]),
+        ("how are gitignore patterns matched when walking the directory tree",
+         ["crates/ignore/src/gitignore.rs:81", "crates/ignore/src/gitignore.rs:306",
+          "crates/ignore/src/gitignore.rs:188"]),
+    ],
+    "vue": [
+        ("how are reactive dependencies tracked when component state is read",
+         ["packages/reactivity/src/dep.ts:256", "packages/reactivity/src/effect.ts:86"]),
+        ("where are virtual DOM nodes created",
+         ["packages/runtime-core/src/vnode.ts:546", "packages/runtime-core/src/vnode.ts:454"]),
+    ],
+    "django": [
+        ("how are database querysets filtered and evaluated",
+         ["django/db/models/query.py:1470", "django/db/models/query.py:293"]),
+        ("where are incoming request URLs resolved to their view functions",
+         ["django/urls/resolvers.py:660", "django/urls/resolvers.py:493"]),
+    ],
+}
+
+# Tools with a native natural-language query interface. ctags and rg only match
+# literal symbols or text, so they are measured as unsupported rather than faked.
+TASK_QUERY_TOOLS = ("codebot", "trail", "codegraph", "graphify")
 
 
 def output(*cmd, cwd=ROOT):
@@ -390,7 +439,7 @@ def ensure_repo(name: str) -> Path:
 
 def lookup_cmd(tool: str, query: str, tags_path: Path):
     if tool == "codebot":
-        return [BIN, "search", query, "--limit", "10", "--json"]
+        return [BIN, "search", query, "--limit", "10", "--format", "locations", "--json"]
     if tool == "ctags":
         return [CTAGS / "readtags", "-t", tags_path, "-", query]
     if tool == "rg":
@@ -414,8 +463,72 @@ def is_lookup_ok(tool: str, rc: int) -> bool:
     return False
 
 
+def task_cmd(tool: str, question: str):
+    """Native natural-language query command per tool, or None when unsupported."""
+    if tool == "codebot":
+        return [BIN, "ask", question, "--limit", "10", "--json"]
+    if tool == "trail":
+        return [NODE / "trail", "ask", question, "--json", "--no-refresh"]
+    if tool == "codegraph":
+        return [NODE / "codegraph", "context", question, "--format", "json"]
+    if tool == "graphify":
+        return [GRAPHIFY, "query", question, "--budget", "1500"]
+    return None
+
+
+def parse_task_candidates(tool: str, stdout: str):
+    """Ordered 'relpath:line' hits parsed from each tool's native task-query output."""
+    out = []
+    seen = set()
+
+    def add(path, line):
+        if not path or line is None:
+            return
+        norm = str(path).replace("\\", "/").lstrip("./")
+        try:
+            loc = f"{norm}:{int(line)}"
+        except (TypeError, ValueError):
+            return
+        if loc not in seen:
+            seen.add(loc)
+            out.append(loc)
+
+    if tool == "codebot":
+        try:
+            data = json.loads(stdout)
+            for r in data.get("data", {}).get("results", []):
+                add(r.get("path"), r.get("start_line"))
+        except json.JSONDecodeError:
+            pass
+    elif tool == "trail":
+        try:
+            data = json.loads(stdout)
+            for hit in data.get("hits", []):
+                m = re.match(r"(.+?):L(\d+)", hit.get("pointer", ""))
+                if m:
+                    add(m.group(1), m.group(2))
+        except json.JSONDecodeError:
+            pass
+    elif tool == "codegraph":
+        try:
+            data = json.loads(stdout)
+            # Entry points lead the ranking; the remaining nodes follow in order.
+            for key in ("entryPoints", "nodes"):
+                for node in data.get(key, []):
+                    add(node.get("filePath"), node.get("startLine"))
+        except json.JSONDecodeError:
+            pass
+    elif tool == "graphify":
+        for line in stdout.splitlines():
+            m = re.match(r"^NODE .*\[src=(\S*) loc=L(\d+)", line)
+            if m and m.group(1):
+                add(m.group(1), m.group(2))
+    return out
+
+
 def run_tool_trial(repo_name: str, source: Path, tool: str, trial_idx: int,
-                   build_timeout: int, lookup_timeout: int, rng: random.Random):
+                   build_timeout: int, lookup_timeout: int, task_timeout: int,
+                   rng: random.Random):
     spec = REPOS[repo_name]
     events = []
     with tempfile.TemporaryDirectory() as tmp_str:
@@ -545,6 +658,17 @@ def run_tool_trial(repo_name: str, source: Path, tool: str, trial_idx: int,
                 build_ms = r_build["ms"] if r_build is not None else 0.0
                 ttfa = overhead_ms + build_ms + first_bare_ms
                 record("ttfa", dict(ms=ttfa, exit=0, timed_out=False, bytes=0, rss_kb=0))
+
+            # 2b. Natural-language task queries: only tools with a native NL interface
+            # run them. ctags/rg match literal symbols or text and stay unsupported.
+            if tool in TASK_QUERY_TOOLS:
+                for question, targets in TASK_QUERIES[repo_name]:
+                    res = run_measured(task_cmd(tool, question), work, env, timeout=task_timeout)
+                    ok = is_lookup_ok(tool, res["exit"])
+                    cands = parse_task_candidates(tool, res["stdout"]) if ok else []
+                    exact_rank, file_rank = score_locations(cands, targets)
+                    record("lookup_task", res, query=question, ok=ok, count=len(cands),
+                           exact_rank=exact_rank, file_rank=file_rank)
 
             # 3. Incremental: unchanged re-index
             if tool == "codebot":
@@ -721,6 +845,52 @@ def report(data):
             unc_ms = fmt_ms(median(unc)) if unc else "—"
             print(f"| {repo} | {tool} | {fmt_ms(median(cold))} | {unc_ms} | {ed_ms} | {ed_ok} | {wt_ms} |")
 
+    # Natural-language task queries: rendered only when this results file measured
+    # them, so reports from older suite-results.json stay unchanged.
+    if any(e["phase"] == "lookup_task" for e in events):
+        print("\n## 5. Natural-Language Task Queries (2 verified questions per repo)\n")
+        print("Each question has multiple acceptable, manually verified path:line answers. "
+              "Hit@1/Hit@5 count an exact target line within the top ranks; File@5 counts "
+              "any hit in a target file. Tools are invoked through their native "
+              "natural-language interfaces.\n")
+        print("| Repo | Tool | n | Median | P95 | Hit@1 | Hit@5 | File@5 | Median Bytes |")
+        print("|---|---|---:|---:|---:|---:|---:|---:|---:|")
+        for repo in repos:
+            for tool in tools:
+                rows = [e for e in events if e["repo"] == repo and e["tool"] == tool
+                        and e["phase"] == "lookup_task" and e.get("ok")]
+                if not rows:
+                    continue
+                n = len(rows)
+                ms_list = [e["ms"] for e in rows]
+                h1 = sum((e["exact_rank"] or 999) <= 1 for e in rows) / n
+                h5 = sum((e["exact_rank"] or 999) <= 5 for e in rows) / n
+                f5 = sum((e["file_rank"] or 999) <= 5 for e in rows) / n
+                sz = round(median(e["bytes"] for e in rows))
+                print(f"| {repo} | {tool} | {n} | {fmt_ms(median(ms_list))} | {fmt_ms(p95(ms_list))} | {h1:.0%} | {h5:.0%} | {f5:.0%} | {sz:,} |")
+
+        print("\n### Aggregate Across All Repositories (Natural-Language Tasks)\n")
+        print("| Tool | Task Hit@1 | Task Hit@5 | Task File@5 | Median | Median Bytes |")
+        print("|---|---:|---:|---:|---:|---:|")
+        for tool in tools:
+            if tool not in TASK_QUERY_TOOLS:
+                print(f"| {tool} | unsupported | — | — | — | — |")
+                continue
+            rows = [e for e in events if e["tool"] == tool and e["phase"] == "lookup_task" and e.get("ok")]
+            if not rows:
+                continue
+            h1 = sum((e["exact_rank"] or 999) <= 1 for e in rows) / len(rows)
+            h5 = sum((e["exact_rank"] or 999) <= 5 for e in rows) / len(rows)
+            f5 = sum((e["file_rank"] or 999) <= 5 for e in rows) / len(rows)
+            sz = round(median(e["bytes"] for e in rows))
+            print(f"| {tool} | {h1:.1%} | {h5:.1%} | {f5:.1%} | {fmt_ms(median(e['ms'] for e in rows))} | {sz:,} |")
+        unsupported = [t for t in tools if t not in TASK_QUERY_TOOLS]
+        if unsupported:
+            names = " and ".join(unsupported)
+            print(f"\n{names} {'have' if len(unsupported) > 1 else 'has'} no native "
+                  "natural-language query command and are marked unsupported rather than "
+                  "approximated with literal text search.")
+
 
 def detect_versions(tools):
     versions = {}
@@ -749,6 +919,7 @@ def main():
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--build-timeout", type=int, default=180)
     parser.add_argument("--lookup-timeout", type=int, default=30)
+    parser.add_argument("--task-timeout", type=int, default=60)
     parser.add_argument("--out", type=Path, default=ROOT / "target/suite-results.json")
     args = parser.parse_args()
 
@@ -775,7 +946,7 @@ def main():
             for tool in order:
                 ev = run_tool_trial(
                     repo_name, sources[repo_name], tool, t,
-                    args.build_timeout, args.lookup_timeout, rng,
+                    args.build_timeout, args.lookup_timeout, args.task_timeout, rng,
                 )
                 all_events.extend(ev)
 
@@ -790,6 +961,8 @@ def main():
         trials=args.trials,
         build_timeout=args.build_timeout,
         lookup_timeout=args.lookup_timeout,
+        task_timeout=args.task_timeout,
+        task_query_tools=[t for t in args.tools if t in TASK_QUERY_TOOLS],
         events=all_events,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)

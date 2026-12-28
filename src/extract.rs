@@ -44,6 +44,29 @@ fn is_vue_property(node: Node, src: &str) -> bool {
         .is_some_and(|f| text(f, src) == "defineProps")
 }
 
+fn inside_function(mut node: Node) -> bool {
+    while let Some(parent) = node.parent() {
+        if matches!(
+            parent.kind(),
+            "function"
+                | "function_declaration"
+                | "function_definition"
+                | "function_expression"
+                | "generator_function"
+                | "generator_function_declaration"
+                | "arrow_function"
+                | "method"
+                | "method_definition"
+                | "method_declaration"
+                | "constructor_declaration"
+        ) {
+            return true;
+        }
+        node = parent;
+    }
+    false
+}
+
 // Return only declarations. Identifier uses and anonymous expressions are intentionally absent.
 fn definition<'a>(
     id: &str,
@@ -95,6 +118,9 @@ fn definition<'a>(
         ("rust", "const_item" | "static_item") => ("constant", name()?),
         ("rust", "macro_definition") => ("macro", name()?),
         ("javascript" | "typescript" | "tsx", "variable_declarator") => {
+            if inside_function(n) {
+                return None;
+            }
             let value = field("value")?;
             let kind = match value.kind() {
                 "arrow_function" | "function_expression" | "generator_function" => "function",
@@ -412,8 +438,12 @@ impl Parsers {
         offset: usize,
         out: &mut Vec<Symbol>,
     ) -> Result<()> {
-        let parser = self.languages.entry(lang.id).or_default();
-        parser.set_language(&lang.grammar.into())?;
+        if !self.languages.contains_key(lang.id) {
+            let mut parser = Parser::default();
+            parser.set_language(&lang.grammar.into())?;
+            self.languages.insert(lang.id, parser);
+        }
+        let parser = self.languages.get_mut(lang.id).unwrap();
         let tree = parser.parse(src, None).context("Parse cancelled")?;
         let mut cursor = tree.walk();
         let mut scopes: Vec<(usize, &str, String)> = Vec::new();

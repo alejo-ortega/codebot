@@ -4,7 +4,7 @@ description: Find where a function, class, or method is defined in your Git repo
 template: splash
 hero:
   title: Where is main defined?
-  tagline: Give codebot the name of a function, class, or method. It searches your Git repository locally and shows you the file and line where the definition starts.
+  tagline: Give codebot the name of a function, class, or method — or ask a plain-language question. It searches your Git repository locally and shows you the file and line where each definition starts.
   image:
     html: |
       <figure class="lookup">
@@ -35,8 +35,8 @@ You’ll need Git and a terminal (PowerShell on Windows). Choose your platform, 
 ```text wrap
 Set up codebot in this Git repository. Check that Git is installed, then use the command for my platform:
 
-Linux or macOS: curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
-Windows PowerShell: irm https://codebot-silk.vercel.app/install.ps1 | iex
+Linux or macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+Windows PowerShell: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. Check `codebot --version`. If needed, use the executable in ~/.local/bin and tell me how to add that directory to PATH.
 2. Run `codebot start`, `codebot add .` and `codebot index` in order.
@@ -65,6 +65,9 @@ codebot search main --limit 5
 Look for `path` and `start_line` in each result. The same index covers <DocLink page="languages">53 languages and file formats</DocLink>. Run `codebot index` again after editing files or switching branches.
 
 <CardGrid>
+  <Card title="Ask in plain language" icon="magnifier">
+    Don’t know the exact name? Run `codebot ask "where are responses cached"` and open the top results. Ranking is deterministic word matching against names and paths — no model, no key, no network.
+  </Card>
   <Card title="Explore an unfamiliar project" icon="laptop">
     Run `codebot visualize` to open a map in your browser. Pick a file to see what it defines or follow imports in JavaScript and TypeScript.
   </Card>

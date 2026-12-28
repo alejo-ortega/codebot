@@ -77,7 +77,9 @@ fn worktrees_share_parse_results_but_keep_separate_files() {
         "INDEX_MISSING"
     );
     assert_eq!(run(&["index"])["parsed"], 1);
-    assert_eq!(run(&["index"])["cache_hits"], 1);
+    // An unchanged refresh neither re-reads nor re-parses the file.
+    assert_eq!(run(&["index"])["unchanged"], 1);
+    // The linked worktree reads the file but reuses the shared parsed object.
     assert_eq!(s.run(&linked, &["index"], true)["cache_hits"], 1);
     fs::write(linked.join("api.rs"), "fn new_one() {}\nfn new_two() {}").unwrap();
     s.run(&linked, &["index"], true);
@@ -133,7 +135,7 @@ fn all_modes_share_one_server() {
     run(&["stop"]);
     eprintln!("{total} fixtures: cold {cold_time:?}, cached {warm_time:?}");
     assert_eq!(cold["parsed"], total);
-    assert_eq!(warm["cache_hits"], total);
+    assert_eq!(warm["unchanged"], total);
     for mode in modes.as_array().unwrap() {
         let id = mode["id"].as_str().unwrap();
         assert_eq!(warm["languages"][id]["files"], 1, "{id}");
@@ -191,7 +193,10 @@ fn mixed_index_filters_and_cache_isolation() {
     fs::remove_file(repo.join("app.ts")).unwrap();
     fs::rename(repo.join("copy.js"), repo.join("moved.js")).unwrap();
     let next = run(&["index", "--lang", "javascript,typescript"]);
-    assert_eq!(next["cache_hits"], 2);
+    // moved.js reuses the content object of copy.js; app.js is not even read.
+    assert_eq!(next["cache_hits"], 1);
+    assert_eq!(next["unchanged"], 1);
+    assert_eq!(next["removed"], 2);
     assert_eq!(
         run(&["search", "Demo.run"])["results"]
             .as_array()
@@ -201,7 +206,9 @@ fn mixed_index_filters_and_cache_isolation() {
     );
     assert_eq!(run(&["info"])["languages"]["python"]["files"], 1);
     s.run(&repo, &["index", "--lang", "pytHon"], false);
-    assert_eq!(run(&["index"])["cache_hits"], 4);
+    let full = run(&["index"]);
+    assert_eq!(full["unchanged"], 4);
+    assert_eq!(full["cache_hits"], 0);
     run(&["stop"]);
 }
 
@@ -238,6 +245,246 @@ fn migrates_rust_only_index() {
     assert_eq!(run(&["info"])["languages"]["rust"]["symbols"], 1);
     run(&["index"]);
     assert_eq!(run(&["info"])["languages"], serde_json::json!({}));
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_ranks_relevant_definitions_without_overmatching() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("askrepo");
+    fs::create_dir_all(repo.join("db")).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("db/query.py"),
+        "class QuerySet:\n    def filter(self):\n        pass\n\ndef get_queryset():\n    pass\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("db/text.py"),
+        "def repr_row():\n    pass\n\nclass Represented:\n    pass\n\ndef evaluate_expression():\n    pass\n\ndef eval_string():\n    pass\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("db/test_query.py"),
+        "def test_queryset_filtering():\n    pass\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    assert_eq!(
+        s.run(&repo, &["ask", "how are querysets constructed"], false)["code"],
+        "INDEX_MISSING"
+    );
+    run(&["index"]);
+
+    // The class whose whole identifier is the term outranks partial matches.
+    let hits = run(&["ask", "how are querysets constructed"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["name"], "QuerySet", "{results:?}");
+
+    // Compact output: exactly these keys, no scoring internals.
+    let mut keys: Vec<_> = results[0].as_object().unwrap().keys().collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        ["end_line", "kind", "name", "path", "start_line"],
+        "{keys:?}"
+    );
+    // Results carry source lines an agent can open directly.
+    assert!(results[0]["start_line"].as_u64().unwrap() > 0);
+    assert!(results[0]["end_line"].as_u64().unwrap() >= results[0]["start_line"].as_u64().unwrap());
+
+    // repr must not match Represented; eval must not match evaluate.
+    let hits = run(&["ask", "where is repr computed for rows"]);
+    let names: Vec<_> = hits["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| hit["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"repr_row"), "{names:?}");
+    assert!(!names.contains(&"Represented"), "{names:?}");
+    let hits = run(&["ask", "how are expressions evaluated"]);
+    let names: Vec<_> = hits["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| hit["name"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"evaluate_expression"), "{names:?}");
+    assert!(!names.contains(&"eval_string"), "{names:?}");
+
+    // Test files lose to the definition they exercise.
+    let hits = run(&["ask", "how is queryset filtering implemented"]);
+    let results = hits["results"].as_array().unwrap();
+    assert!(
+        !results[0]["path"].as_str().unwrap().contains("test_"),
+        "{results:?}"
+    );
+
+    // Answers are deterministic across repeated queries.
+    let first = run(&["ask", "how are querysets constructed"]);
+    let second = run(&["ask", "how are querysets constructed"]);
+    assert_eq!(
+        serde_json::to_string(&first).unwrap(),
+        serde_json::to_string(&second).unwrap()
+    );
+
+    // Kind and language filters narrow the candidate set.
+    let hits = run(&["ask", "how are querysets constructed", "--kind", "class"]);
+    assert!(
+        hits["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|hit| hit["kind"] == "class")
+    );
+    let hits = run(&["ask", "how are querysets constructed", "--lang", "rust"]);
+    assert_eq!(hits["results"], serde_json::json!([]));
+
+    // Questions without searchable words are rejected.
+    assert_eq!(
+        s.run(&repo, &["ask", "?!"], false)["message"]
+            .as_str()
+            .unwrap(),
+        "Question has no searchable words"
+    );
+    // The query alias resolves to the same command.
+    assert_eq!(
+        run(&["query", "how are querysets constructed"])["results"][0]["name"],
+        "QuerySet"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_reflects_edits_after_reindexing() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("fresh");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(repo.join("api.rs"), "fn alpha_handler() {}\n").unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    assert_eq!(
+        run(&["ask", "how are alpha requests handled"])["results"][0]["name"],
+        "alpha_handler"
+    );
+    // Reindexing within the same second must still refresh cached parse data.
+    fs::write(repo.join("api.rs"), "fn beta_processor() {}\n").unwrap();
+    run(&["index"]);
+    assert_eq!(
+        run(&["ask", "how are alpha requests handled"])["results"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        run(&["ask", "where is beta processing"])["results"][0]["name"],
+        "beta_processor"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn migrates_v3_index_and_backfills_file_metadata() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("v3repo");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(repo.join("lib.rs"), "fn migrated() {}\n").unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    run(&["stop"]);
+    // Downgrade the database to schema 3: no file metadata columns.
+    let db =
+        rusqlite::Connection::open(s.0.path().join(".local/share/codebot/graph.sqlite")).unwrap();
+    db.execute_batch(
+        "ALTER TABLE files DROP COLUMN size;
+        ALTER TABLE files DROP COLUMN mtime;
+        PRAGMA user_version=3;",
+    )
+    .unwrap();
+    drop(db);
+    run(&["start"]);
+    // The migrated index answers queries before any refresh.
+    assert_eq!(
+        run(&["search", "migrated", "--format", "locations"])["results"][0]["path"],
+        "lib.rs"
+    );
+    // Rows without metadata are re-read once, then skipped while unchanged.
+    let first = run(&["index"]);
+    assert_eq!(first["unchanged"], 0);
+    assert_eq!(first["cache_hits"], 1);
+    let second = run(&["index"]);
+    assert_eq!(second["unchanged"], 1);
+    assert_eq!(second["cache_hits"], 0);
+    assert_eq!(
+        run(&["ask", "what has been migrated"])["results"][0]["name"],
+        "migrated"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn migrates_v2_hash_index() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("legacy2");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    let dir = s.0.path().join(".local/share/codebot");
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.recursive(true).create(&dir).unwrap();
+    let root = String::from_utf8(git(&repo, &["rev-parse", "--show-toplevel"])).unwrap();
+    let db = rusqlite::Connection::open(dir.join("graph.sqlite")).unwrap();
+    // Schema 2: content hashes instead of object ids, no qualified names.
+    db.execute_batch(
+        "PRAGMA user_version=2;
+      CREATE TABLE files(root TEXT,path TEXT,hash TEXT,language TEXT NOT NULL,component TEXT,lines INTEGER,PRIMARY KEY(root,path));
+      CREATE TABLE symbols(hash TEXT,name TEXT,kind TEXT,start INTEGER,end INTEGER,parent TEXT);
+      INSERT INTO symbols VALUES('legacy','before','function',1,2,'Mod');",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO files VALUES(?,'lib.rs','legacy','rust',NULL,2)",
+        [root.trim_end()],
+    )
+    .unwrap();
+    // A registered tree makes the migrated rows searchable without reindexing.
+    let project = format!("{}/.git", root.trim_end());
+    db.execute_batch(
+        "CREATE TABLE projects(id TEXT PRIMARY KEY);
+        CREATE TABLE trees(root TEXT PRIMARY KEY,project TEXT NOT NULL,indexed INTEGER);",
+    )
+    .unwrap();
+    db.execute("INSERT INTO projects VALUES(?)", [&project])
+        .unwrap();
+    db.execute(
+        "INSERT INTO trees VALUES(?,?,1)",
+        [root.trim_end().to_owned(), project],
+    )
+    .unwrap();
+    drop(db);
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    // The converted row keeps its qualified name and answers detailed searches.
+    let hits = run(&["search", "Mod.before"]);
+    assert_eq!(hits["results"][0]["qualified_name"], "Mod.before");
+    assert_eq!(run(&["info"])["languages"]["rust"]["symbols"], 1);
+    // Refreshing replaces the legacy row and backfills metadata in schema 4.
+    fs::write(repo.join("lib.rs"), "fn present() {}\n").unwrap();
+    run(&["index"]);
+    assert_eq!(
+        run(&["search", "present", "--format", "locations"])["results"][0]["path"],
+        "lib.rs"
+    );
+    assert_eq!(run(&["index"])["unchanged"], 1);
     run(&["stop"]);
 }
 

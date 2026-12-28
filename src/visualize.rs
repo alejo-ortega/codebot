@@ -140,7 +140,7 @@ pub fn snapshot(db: &Connection, root: &str, indexed: i64) -> Result<Value> {
     };
     let mut edges = BTreeSet::new();
     let mut stmt =
-        db.prepare("SELECT path,specifier FROM files JOIN imports USING(hash) WHERE root=?")?;
+        db.prepare("SELECT path,specifier FROM files JOIN imports USING(object) WHERE root=?")?;
     let mut rows = stmt.query([root])?;
     while let Some(r) = rows.next()? {
         let from: String = r.get(0)?;

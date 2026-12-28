@@ -6,13 +6,14 @@ tableOfContents: false
 
 import Overview from '../../benchmarks/Overview.astro';
 import Comparison from '../../benchmarks/Comparison.astro';
+import DocLink from '../../DocLink.astro';
 import { rankingCases } from '../../benchmarks/results';
 
 <Overview />
 
 <Comparison />
 
-[Choosing a tool](#choosing-a-tool) · [Optimization priorities](#optimization-priorities) · [Reproduce the results](#reproduce-the-results)
+[Choosing a tool](#choosing-a-tool) · [Measuring the right job](#measuring-the-right-job) · [Optimization priorities](#optimization-priorities) · [Reproduce the results](#reproduce-the-results)
 
 ## Choosing a tool
 
@@ -31,6 +32,11 @@ import { rankingCases } from '../../benchmarks/results';
   scores only definition locations. CodeGraph led on first-result accuracy
   (85%); Graphify returned the smallest median output (73 bytes) among tools
   with perfect top-five coverage.
+- **When you only have a task description:** this page has no measured
+  numbers yet. The <DocLink page="compare">feature matrix</DocLink> shows
+  which tools accept question-shaped input at all — codebot `ask`, Trail
+  `ask`, CodeGraph `explore` and Graphify `query` do; Ctags and ripgrep
+  do not.
 
 :::tip[When does indexing pay off?]
 On Django, Ctags led at the first response (0.73 s vs 3.89 s). After **seven
@@ -40,6 +46,28 @@ vs 5.61 s for Ctags**. Both found all eight targets in the top five.
 This estimate adds the median first response to seven times the sum of
 median refresh and lookup times. It assumes one refresh per edit and a
 running codebot server. The suite timed the steps separately.
+:::
+
+## Measuring the right job
+
+The published numbers answer a narrow question: **given an exact symbol
+name, how quickly and accurately does each tool return the definition's
+file and line?** Lookup time and output bytes stand in for agent cost —
+every millisecond is time the agent waits, and every byte is context it
+pays to read.
+
+Real tasks rarely start with an exact name. They start with questions
+like "where does the client retry failed requests?" The next revision of
+this suite scores realistic task-style questions: whether a relevant
+definition reaches the top of the output, and at what cost in time and
+bytes. For codebot that means `codebot ask`; other tools use their
+documented task-query interfaces where those exist. Exact-name lookup
+stays in the suite as a shared baseline.
+
+:::caution[Task-question results are not yet published]
+The question set, per-tool commands and scoring are still being reviewed.
+Every lookup measured on this page started from an exact symbol name. Do
+not cite task-question numbers until a reviewed run appears here.
 :::
 
 ## Optimization priorities
@@ -55,8 +83,10 @@ checks clean.
 | Correct first result | 32/40 | **34/40** | CodeGraph: 34/40 |
 | Django cold build | 3.83 s | **Under 2 s** | Ctags: 0.72 s |
 
-1. **Shrink responses.** Try a locations-only response and compare `--limit 5`
-   with `--limit 10`. Check whether callers need more follow-up reads.
+1. **Shrink responses.** A locations-only format (`search --format locations`)
+   is now implemented and the next published run measures it. Compare
+   `--limit 5` with `--limit 10` and check whether callers need more
+   follow-up reads.
 2. **Speed up large-repository lookups.** Profile process launch and the
    [SQLite search](https://github.com/alejo-ortega/codebot/blob/fe4540d/src/graph.rs#L136-L160)
    separately. Test an indexed exact-name path with substring fallback,

@@ -8,8 +8,9 @@ the work, copy the [agent brief](#agent-brief) into a fresh session.
 | What did the 6-tool, 5-repo suite measure? | `python3 benchmarks/suite.py --report benchmarks/suite-results.json` (offline) |
 | Can I reproduce the full 6-tool suite? | `python3 benchmarks/suite.py --repos requests gin ripgrep vue django --trials 3` (setup below) |
 | What did the original pilot measure? | `python3 benchmarks/run.py --report benchmarks/pilot.json` (offline) |
-| Can I reproduce the pilot with Ctags and ripgrep? | `python3 benchmarks/run.py` ([requirements and results](https://codebot-silk.vercel.app/benchmarks/)) |
+| Can I reproduce the pilot with Ctags and ripgrep? | `python3 benchmarks/run.py` ([requirements and results](https://codebot.alejo-ortega.xyz/benchmarks/)) |
 | What raw output does each graph tool return for one name? | `python3 benchmarks/compare.py --repo requests --tools codebot rg trail graphify codegraph` (setup below) |
+| How will task-style questions be benchmarked? | See [Task-style questions](#task-style-questions-in-preparation) — in preparation, no published results |
 
 `compare.py` runs native CLIs without an agent or paid model. It measures
 setup and lookup separately and saves the responses for inspection. It uses
@@ -57,7 +58,7 @@ before and after on the same host. Use `--out target/before.json` and
 `--out target/after.json` to retain both runs. Compare the same targets and
 check edit verification, qualified lookups and missing names alongside timings.
 
-The [benchmark page](https://codebot-silk.vercel.app/benchmarks/) reads
+The [benchmark page](https://codebot.alejo-ortega.xyz/benchmarks/) reads
 `benchmarks/suite-results.json` at build time. When publishing a reviewed
 six-tool run, archive the previous observations and update the snapshot,
 date, examples, versions and proposed goals in `docs/src/content/docs/benchmarks.mdx`
@@ -105,7 +106,7 @@ The runner measures wall time through process exit, including output capture.
 
 | Tool | Build | Lookup |
 |---|---|---|
-| codebot | `index --json` after `start` and `add .` | `search NAME --limit 10 --json` |
+| codebot | `index --json` after `start` and `add .` | `search NAME --limit 10 --format locations --json` |
 | rg | none | literal whole-word search, sorted by path, including mentions |
 | trail | `build` | `grep NAME --fixed --json` (grouped matches) |
 | graphify | `extract . --code-only` | `query NAME --budget 1500` (related nodes) |
@@ -151,6 +152,32 @@ To add a repository, extend `CASES` in [compare.py](compare.py) with a
 GitHub slug, tag, full commit SHA, bare name and manually verified
 `path:line`. For a new tool, add its executable, build and lookup arguments
 to `COMMANDS` and update version detection. Test with one trial first.
+
+## Task-style questions (in preparation)
+
+Exact-name lookup is only part of the job agents do. Real tasks start with
+questions like "where does the client retry failed requests?", not with a
+symbol. A task-question phase is being prepared for the suite: realistic
+questions per repository, scored on whether a relevant definition reaches
+the top of the output, with elapsed milliseconds and stdout bytes as cost
+proxies alongside the exact-name baseline. **No task-question results have
+been published.** Do not cite numbers until a reviewed run lands in
+`benchmarks/suite-results.json` and on the benchmark page.
+
+To probe manually on an indexed checkout, compare outputs yourself:
+
+```sh
+codebot ask "where are redirects resolved" --limit 5 --json
+```
+
+`ask` (alias `query`) is deterministic and offline: it ranks definitions by
+matching the question's words against names, qualified names and paths. It
+returns locations only — no prose answer and no call graph. Score hits by
+the expected path and line, as with exact-name lookups. Trail (`trail ask`),
+CodeGraph (`codegraph explore`) and Graphify (`graphify query`) accept
+question-shaped input with richer context; Ctags and ripgrep have no such
+interface, so treat them as text-search baselines rather than task-query
+tools.
 
 ## Agent brief
 

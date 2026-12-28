@@ -4,7 +4,7 @@ description: Encuentra la definición de una función, clase o método en tu rep
 template: splash
 hero:
   title: ¿Dónde se define main?
-  tagline: Escribe el nombre de una función, clase o método. codebot busca en tu repositorio Git local y te indica en qué archivo y en qué línea empieza la definición.
+  tagline: Escribe el nombre de una función, clase o método —o haz una pregunta en lenguaje natural—. codebot busca en tu repositorio Git local y te indica en qué archivo y en qué línea empieza cada definición.
   image:
     html: |
       <figure class="lookup">
@@ -35,8 +35,8 @@ Necesitas Git y una terminal (PowerShell en Windows). Elige tu sistema operativo
 ```text wrap
 Configura codebot en este repositorio Git. Comprueba que Git esté instalado y ejecuta el comando que corresponda a mi sistema:
 
-Linux o macOS: curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
-PowerShell en Windows: irm https://codebot-silk.vercel.app/install.ps1 | iex
+Linux o macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+PowerShell en Windows: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. Ejecuta `codebot --version`. Si hace falta, usa el ejecutable de ~/.local/bin y explícame cómo añadir ese directorio al PATH.
 2. Ejecuta `codebot start`, `codebot add .` y `codebot index`, en ese orden.
@@ -65,6 +65,9 @@ codebot search main --limit 5
 En cada resultado, fíjate en `path` (archivo) y `start_line` (línea inicial). El mismo índice admite <DocLink page="languages">53 lenguajes y formatos</DocLink>. Vuelve a ejecutar `codebot index` cuando edites archivos o cambies de rama.
 
 <CardGrid>
+  <Card title="Pregunta en lenguaje natural" icon="magnifier">
+    ¿No recuerdas el nombre exacto? Ejecuta `codebot ask "where are responses cached"` y abre los primeros resultados. El orden es una comparación determinista de palabras contra nombres y rutas: sin modelo, sin clave y sin red.
+  </Card>
   <Card title="Explora un proyecto nuevo" icon="laptop">
     Ejecuta `codebot visualize` para abrir un mapa en el navegador. Elige un archivo para ver qué define. En JavaScript y TypeScript también puedes seguir las importaciones.
   </Card>

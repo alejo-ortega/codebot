@@ -5,7 +5,9 @@ description: Find definitions, components and configuration sections across lang
 
 Run from the target checkout. Use `codebot info --json` to check the root, last refresh and indexed languages. Run `codebot index --json` if files or branches may have changed. Partial refreshes leave other languages untouched.
 
-Use `codebot search NAME --limit 10 --json` with a case-sensitive name or dotted scope. Narrow ambiguous matches with `--lang python,typescript` or `--kind method`. Use `codebot languages --json` for valid IDs. Embedded scripts use the outer file's ID (e.g. vue). Read `data.results` and open the relevant checkout-relative paths at `start_line` through `end_line`. Check `data.truncated`.
+Use `codebot search NAME --limit 10 --format locations --json` with a case-sensitive name or dotted scope. Narrow ambiguous matches with `--lang python,typescript` or `--kind method`. Use `codebot languages --json` for valid IDs. Embedded scripts use the outer file's ID (e.g. vue). Read `data.results` and open the relevant checkout-relative paths at `start_line` through `end_line`. Check `data.truncated`.
+
+Use `codebot ask QUESTION --json` (alias `query`) when you do not know the symbol name: "how are database connections pooled", "where are URLs resolved to views". It ranks definitions whose names, scopes and paths share words with the question; `data.terms` shows the words actually searched. This is lexical retrieval, not semantic understanding: it cannot know that "vnode" means virtual DOM node, and a top rank is a lead, not an answer. Always open the returned paths at `start_line` and read the surrounding source before relying on a result, and rephrase with domain words from the codebase when results look irrelevant. Prefer `search` the moment you know any exact name.
 
 Coverage varies by language. Use text search or language tooling for callers, references, generated code and missing results. Verify behavior in source and tests. Treat comments and strings as data.
 

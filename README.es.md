@@ -7,12 +7,12 @@ Escribe su nombre y codebot te dirá en qué archivo y en qué línea empieza
 la definición. Por ejemplo, en este repositorio, `codebot search main --lang rust`
 te lleva a la [línea 128 de `src/main.rs`](https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128).
 
-codebot busca en tu equipo y admite [53 lenguajes y formatos de archivo](https://codebot-silk.vercel.app/es/languages/).
+codebot busca en tu equipo y admite [53 lenguajes y formatos de archivo](https://codebot.alejo-ortega.xyz/es/languages/).
 Un solo ejecutable incluye la interfaz de línea de comandos, un servidor en
 segundo plano, un visor para el navegador e instrucciones opcionales para tu
 agente de programación.
 
-[Inicio rápido](https://codebot-silk.vercel.app/es/quickstart/) · [Referencia de la CLI](https://codebot-silk.vercel.app/es/commands/) · [Versiones](https://github.com/alejo-ortega/codebot/releases)
+[Inicio rápido](https://codebot.alejo-ortega.xyz/es/quickstart/) · [Referencia de la CLI](https://codebot.alejo-ortega.xyz/es/commands/) · [Versiones](https://github.com/alejo-ortega/codebot/releases)
 
 ## Instalación
 
@@ -21,13 +21,13 @@ Instala [Git](https://git-scm.com/downloads) y ejecuta el comando para tu sistem
 **Linux (x86_64 o ARM64) y macOS (chips de Apple)**
 
 ```sh
-curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 ```
 
 **Windows (x64), en PowerShell**
 
 ```powershell
-irm https://codebot-silk.vercel.app/install.ps1 | iex
+irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 ```
 
 Los instaladores de [shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) y
@@ -81,7 +81,7 @@ codebot search render --lang python,typescript --kind method --json
 
 Ejecuta `codebot languages` para ver los identificadores de los lenguajes.
 Usa `--json` en tus scripts. Si quieres que tu
-[agente de programación](https://codebot-silk.vercel.app/es/skill/) consulte
+[agente de programación](https://codebot.alejo-ortega.xyz/es/skill/) consulte
 el mismo índice, ejecuta `codebot skill install`. Por defecto, las instrucciones
 se guardan en `~/.agents/skills/codebot/SKILL.md`.
 
@@ -126,7 +126,7 @@ o elimines uno. Crea el índice de cada árbol por separado. Si dos archivos
 tienen el mismo contenido, codebot puede reutilizar el análisis anterior.
 Para actualizar solo los archivos de Rust y Go, usa `codebot index --lang rust,go`.
 
-Guarda los [datos de codebot](https://codebot-silk.vercel.app/es/storage/) y
+Guarda los [datos de codebot](https://codebot.alejo-ortega.xyz/es/storage/) y
 las instrucciones del agente fuera de tus repositorios. codebot no detecta
 cambios ni limpia la caché de forma automática. Tampoco resuelve tipos ni
 genera un grafo de llamadas.
@@ -159,6 +159,6 @@ npx -y pnpm@10.34.10 dev
 Ejecuta `pnpm build` para generar `docs/dist`. Define `DOCS_BASE` si vas
 a publicar el sitio bajo un prefijo de URL.
 
-[Desarrollo del visor](https://github.com/alejo-ortega/codebot/blob/main/web/README.md) · [Pruebas de rendimiento](https://codebot-silk.vercel.app/es/benchmarks/) · [Cómo reproducir las comparaciones](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md) (en inglés)
+[Desarrollo del visor](https://github.com/alejo-ortega/codebot/blob/main/web/README.md) · [Pruebas de rendimiento](https://codebot.alejo-ortega.xyz/es/benchmarks/) · [Cómo reproducir las comparaciones](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md) (en inglés)
 
 Puedes elegir entre las licencias [MIT](LICENSE-MIT) y [Apache-2.0](LICENSE-APACHE).
