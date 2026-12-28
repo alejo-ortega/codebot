@@ -1529,6 +1529,7 @@ fn ask_results(
         deduped.truncate(limit as usize);
         let top_keys: HashSet<(&str, &str, &str)> = deduped
             .iter()
+            .take(2)
             .map(|(_, candidate, _)| {
                 (
                     candidate.path.as_str(),
@@ -1654,6 +1655,12 @@ fn ask_results(
                     candidate.kind.as_str(),
                     "struct" | "trait" | "interface" | "impl"
                 ) || remaining_bytes < 320
+                    || deduped.iter().take(2).any(|(_, child, _)| {
+                        child.qualified != candidate.qualified
+                            && child.parent.as_deref().is_some_and(|parent| {
+                                parent == candidate.name || parent == candidate.qualified
+                            })
+                    })
                 {
                     continue;
                 }

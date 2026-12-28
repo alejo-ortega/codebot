@@ -433,14 +433,17 @@ fn ask_ranks_relevant_definitions_without_overmatching() {
     let results = hits["results"].as_array().unwrap();
     assert_eq!(results[0]["name"], "QuerySet", "{results:?}");
 
-    // Compact output: exactly these keys, no scoring internals.
+    // Compact output: exactly these keys, no scoring internals. Container
+    // results may include structural implementation pointers as additive
+    // context.
     let mut keys: Vec<_> = results[0].as_object().unwrap().keys().collect();
     keys.sort();
     assert_eq!(
         keys,
-        ["end_line", "kind", "name", "path", "start_line"],
+        ["end_line", "kind", "name", "path", "related", "start_line"],
         "{keys:?}"
     );
+    assert_eq!(results[0]["related"][0]["name"], "filter", "{results:?}");
     // Results carry source lines an agent can open directly.
     assert!(results[0]["start_line"].as_u64().unwrap() > 0);
     assert!(results[0]["end_line"].as_u64().unwrap() >= results[0]["start_line"].as_u64().unwrap());
