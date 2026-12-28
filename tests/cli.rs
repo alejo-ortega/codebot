@@ -925,3 +925,142 @@ fn visualize_imports_are_resolved_in_each_worktree() {
     );
     s.run(&root, &["stop"], true);
 }
+
+#[test]
+fn ask_source_inlines_bounded_line_numbered_evidence() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("sourceevidence");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("pipeline.py"),
+        "def prepare_request():\n    \"\"\"Construct the outgoing HTTP request payload.\"\"\"\n    return {'ready': True}\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "how are outgoing HTTP requests prepared",
+        "--source",
+        "--budget",
+        "800",
+    ]);
+    let first = &hits["results"][0];
+    assert_eq!(first["name"], "prepare_request");
+    let evidence = &first["evidence"];
+    assert_eq!(evidence["complete"], true, "{hits:?}");
+    assert!(
+        evidence["text"]
+            .as_str()
+            .unwrap()
+            .contains("1\tdef prepare_request"),
+        "{evidence:?}"
+    );
+    assert!(
+        evidence["text"].as_str().unwrap().contains("2\t"),
+        "{evidence:?}"
+    );
+    assert_eq!(hits["source"]["mode"], "focused");
+    assert_eq!(hits["source"]["budget_tokens"], 800);
+    assert!(hits["source"]["evidence_bytes"].as_u64().unwrap() > 0);
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_source_focuses_matching_lines_in_large_definitions() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("focusedevidence");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    let mut body = String::from(
+        "def rotate_pipeline():\n    \"\"\"Rotate credentials in a long running pipeline.\"\"\"\n",
+    );
+    for index in 0..28 {
+        body.push_str(&format!("    value_{index} = {index}\n"));
+    }
+    body.push_str(
+        "    return rotate_credentials()\n\ndef rotate_credentials():\n    return 'rotated'\n",
+    );
+    fs::write(repo.join("pipeline.py"), body).unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "pipeline credential rotation",
+        "--source",
+        "--budget",
+        "256",
+    ]);
+    let evidence = &hits["results"][0]["evidence"];
+    let text = evidence["text"].as_str().unwrap();
+    assert!(text.contains("rotate_credentials()"), "{text}");
+    assert!(text.contains("omitted"), "{text}");
+    assert_eq!(evidence["complete"], false);
+    assert_eq!(evidence["truncated"], true);
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_uses_qualified_compound_identifiers() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("compoundquery");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("client.py"),
+        "class Session:\n    def send(self):\n        return 'session'\n\nclass Other:\n    def send(self):\n        return 'other'\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "how does Session.send work"]);
+    assert_eq!(hits["results"][0]["path"], "client.py");
+    assert_eq!(hits["results"][0]["start_line"], 2, "{hits:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_test_intent_relaxes_test_path_demotion() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("testintent");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(repo.join("cache.py"), "def clear_cache():\n    pass\n").unwrap();
+    fs::write(
+        repo.join("test_cache.py"),
+        "def test_clear_cache():\n    assert True\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let implementation = run(&["ask", "where is cache clearing implemented"]);
+    assert_eq!(implementation["results"][0]["path"], "cache.py");
+    let tests = run(&["ask", "where are the cache clearing tests"]);
+    assert_eq!(tests["results"][0]["path"], "test_cache.py", "{tests:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_matches_cjk_bigrams() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("cjkquery");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(repo.join("auth.py"), "def 凭证轮换():\n    pass\n").unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where is 凭证 handled"]);
+    assert_eq!(hits["results"][0]["name"], "凭证轮换", "{hits:?}");
+    run(&["stop"]);
+}

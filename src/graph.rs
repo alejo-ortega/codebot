@@ -1,6 +1,9 @@
 use super::*;
+use crate::evidence::{definition_evidence, evidence_allowances};
 use crate::indexer;
-use crate::lexical::{lexical_tokens, natural_stopword, split_lexical, stem};
+use crate::lexical::{
+    identifier_compounds, lexical_tokens, natural_stopword, split_lexical, stem, token_match,
+};
 use anyhow::{Context, bail};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
@@ -286,11 +289,28 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
             lang,
             kind,
             limit,
+            source,
+            full,
+            budget,
         } => {
             languages::validate(&lang)?;
             let indexed = indexed.context("INDEX_MISSING: run codebot index")?;
             ensure!((1..=50).contains(&limit), "Invalid limit");
-            ask_results(db, root, &question, &lang, &kind, limit, indexed)
+            ensure!((256..=50000).contains(&budget), "Invalid budget");
+            ask_results(
+                db,
+                root,
+                &question,
+                &lang,
+                &kind,
+                indexed,
+                AskOptions {
+                    limit,
+                    source,
+                    full,
+                    budget,
+                },
+            )
         }
         Command::Search {
             symbol,
@@ -443,24 +463,17 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
     }
 }
 
-fn token_match(query: &str, candidate: &str) -> f64 {
-    if query == candidate {
-        1.0
-    } else if query.len().min(candidate.len()) >= 4
-        && query.len().abs_diff(candidate.len()) <= 2
-        && (query.starts_with(candidate) || candidate.starts_with(query))
-    {
-        0.85
-    } else {
-        0.0
-    }
-}
+const PATH_TEST: u8 = 1;
+const PATH_EXAMPLE: u8 = 2;
+const PATH_DOC: u8 = 4;
 
-fn ask_path_penalty(path: &str) -> f64 {
+fn ask_path_class(path: &str) -> u8 {
     let flat = path.to_lowercase().replace('\\', "/");
     let name = flat.rsplit('/').next().unwrap_or_default();
     let lower = format!("/{flat}/");
-    let directory_test = [
+    let has = |parts: &[&str]| parts.iter().any(|part| lower.contains(part));
+    let mut class = 0;
+    if has(&[
         "/test/",
         "/tests/",
         "/testing/",
@@ -468,29 +481,48 @@ fn ask_path_penalty(path: &str) -> f64 {
         "/testdata/",
         "/fixture/",
         "/fixtures/",
-        "/example/",
-        "/examples/",
-        "/sample/",
-        "/samples/",
         "/bench/",
         "/benches/",
         "/benchmark/",
         "/benchmarks/",
         "/__benchmarks__/",
-        "/docs/",
-    ]
-    .iter()
-    .any(|part| lower.contains(part));
-    // Non-component file name conventions such as x_test.go, x.test.ts and test_x.py.
-    let file_test = name.starts_with("test_")
+    ]) || name.starts_with("test_")
         || name.contains("_test.")
         || name.contains(".test.")
         || name.contains(".spec.")
-        || name.contains("testutil");
-    if directory_test || file_test {
-        0.12
-    } else {
+        || name.contains("testutil")
+    {
+        class |= PATH_TEST;
+    }
+    if has(&["/example/", "/examples/", "/sample/", "/samples/"]) {
+        class |= PATH_EXAMPLE;
+    }
+    if has(&["/docs/", "/documentation/"]) {
+        class |= PATH_DOC;
+    }
+    class
+}
+
+fn query_path_class(terms: &[String]) -> u8 {
+    let mut class = 0;
+    for term in terms {
+        match term.as_str() {
+            "test" | "spec" | "fixture" | "benchmark" => class |= PATH_TEST,
+            "example" | "sample" => class |= PATH_EXAMPLE,
+            "doc" | "document" | "documentation" | "guide" => class |= PATH_DOC,
+            _ => (),
+        }
+    }
+    class
+}
+
+fn ask_path_penalty(path_class: u8, query_class: u8) -> f64 {
+    if path_class == 0 {
         1.0
+    } else if path_class & query_class != 0 {
+        0.9
+    } else {
+        0.12
     }
 }
 
@@ -504,8 +536,9 @@ struct AskCandidate {
     end_line: i64,
     // Lowercase alphanumeric name, for exact whole-identifier matches.
     whole: String,
+    qualified_whole: String,
     depth: usize,
-    penalty: f64,
+    path_class: u8,
     tokens: Vec<(Arc<str>, f64)>,
 }
 
@@ -620,10 +653,13 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
                         }
                     }
                     let whole: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
+                    let qualified_whole: String =
+                        qualified.chars().filter(|c| c.is_alphanumeric()).collect();
                     AskCandidate {
                         depth: path.matches('/').count(),
-                        penalty: ask_path_penalty(&path),
+                        path_class: ask_path_class(&path),
                         whole: stem(&whole.to_lowercase()),
+                        qualified_whole: stem(&qualified_whole.to_lowercase()),
                         tokens: weighted
                             .into_iter()
                             .map(|(token, weight)| {
@@ -659,15 +695,28 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
     })
 }
 
+struct AskOptions {
+    limit: u32,
+    source: bool,
+    full: bool,
+    budget: u32,
+}
+
 fn ask_results(
     db: &Connection,
     root: &str,
     question: &str,
     lang: &[String],
     kind: &[String],
-    limit: u32,
     indexed: i64,
+    options: AskOptions,
 ) -> Result<Value> {
+    let AskOptions {
+        limit,
+        source,
+        full,
+        budget,
+    } = options;
     let filter_terms = |tokens: Vec<(String, f64)>| {
         tokens.into_iter().fold(
             Vec::new(),
@@ -682,7 +731,10 @@ fn ask_results(
             },
         )
     };
-    let raw_tokens = split_lexical(question);
+    let compounds = identifier_compounds(question);
+    let compound_terms: HashSet<String> = compounds.iter().map(|token| stem(token)).collect();
+    let mut raw_tokens = split_lexical(question);
+    raw_tokens.extend(compounds);
     // Without a parser, a nearby non-filler noun before an inflected verb is
     // a useful approximation of the verb's object: "nodes created", "state is
     // read". Give that head noun a small boost without removing the modifier.
@@ -726,6 +778,9 @@ fn ask_results(
             if object_heads.contains(&index) {
                 importance *= 1.2;
             }
+            if compound_terms.contains(&stem(token)) {
+                importance *= 1.8;
+            }
             Some((token.clone(), importance))
         })
         .collect();
@@ -754,6 +809,7 @@ fn ask_results(
         .map(|(_, importance)| *importance)
         .collect();
     let terms: Vec<String> = positioned.into_iter().map(|(term, _)| term).collect();
+    let query_class = query_path_class(&terms);
 
     let stale = ASK_CACHE.with(|cache| {
         cache
@@ -819,6 +875,10 @@ fn ask_results(
                         // _get_queryset) is the strongest evidence of relevance.
                         if !candidate.whole.is_empty() && *term == candidate.whole {
                             best = best.max(16.0);
+                        } else if !candidate.qualified_whole.is_empty()
+                            && *term == candidate.qualified_whole
+                        {
+                            best = best.max(10.0);
                         }
                         best
                     })
@@ -876,7 +936,7 @@ fn ask_results(
             } else {
                 1.0
             };
-            score *= (0.35 + coverage) * precision * candidate.penalty * visibility;
+            score *= (0.35 + coverage) * precision * ask_path_penalty(candidate.path_class, query_class) * visibility;
             ranked.push((score, candidate, matched));
         }
         // Independent matches clustered in one file corroborate each other: a
@@ -930,9 +990,21 @@ fn ask_results(
                 deduped.push(entry);
             }
         }
+        let mut file_leaders = Vec::new();
+        let mut siblings = Vec::new();
+        let mut leader_paths = HashSet::new();
+        for entry in deduped {
+            if leader_paths.insert(entry.1.path.clone()) {
+                file_leaders.push(entry);
+            } else {
+                siblings.push(entry);
+            }
+        }
+        let mut deduped = file_leaders;
+        deduped.extend(siblings);
         let truncated = deduped.len() > limit as usize;
         deduped.truncate(limit as usize);
-        let results: Vec<Value> = deduped
+        let mut results: Vec<Value> = deduped
             .iter()
             .map(|(score, candidate, matched)| {
                 let mut hit =
@@ -944,7 +1016,48 @@ fn ask_results(
                 hit
             })
             .collect();
+        let mut source_summary = None;
+        if source {
+            let budget_bytes = (budget as usize).saturating_mul(4);
+            let weights: Vec<f64> = deduped
+                .iter()
+                .map(|(score, _, _)| score.max(0.0).sqrt() + 0.05)
+                .collect();
+            let allowances = evidence_allowances(&weights, budget_bytes);
+            let mut evidence_bytes = 0usize;
+            let mut with_evidence = 0usize;
+            let mut truncated_evidence = false;
+            for (index, hit) in results.iter_mut().enumerate() {
+                let (_, candidate, _) = deduped[index];
+                if let Some(evidence) = definition_evidence(
+                    root,
+                    &candidate.path,
+                    candidate.start_line,
+                    candidate.end_line,
+                    &terms,
+                    allowances[index],
+                    full,
+                ) {
+                    evidence_bytes += evidence.bytes;
+                    with_evidence += 1;
+                    truncated_evidence |= evidence.truncated;
+                    hit["evidence"] = evidence.json();
+                }
+            }
+            source_summary = Some(json!({
+                "mode": if full { "full" } else { "focused" },
+                "budget_tokens": budget,
+                "budget_bytes": budget_bytes,
+                "evidence_bytes": evidence_bytes,
+                "estimated_evidence_tokens": evidence_bytes.div_ceil(4),
+                "results_with_evidence": with_evidence,
+                "truncated": truncated_evidence || with_evidence < results.len(),
+            }));
+        }
         let mut reply = json!({"results":results,"truncated":truncated,"terms":terms});
+        if let Some(summary) = source_summary {
+            reply["source"] = summary;
+        }
         if debug {
             let idf: serde_json::Map<String, Value> = terms
                 .iter()

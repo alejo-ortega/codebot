@@ -1,3 +1,4 @@
+mod evidence;
 mod extract;
 mod graph;
 mod indexer;
@@ -15,7 +16,7 @@ use serde_json::{Value, json};
 use std::{env, path::PathBuf, process::ExitCode};
 
 // Bump when extracted evidence changes; object keys must not reuse incompatible parses.
-const INDEX_EXTRACTION_VERSION: u32 = 9;
+const INDEX_EXTRACTION_VERSION: u32 = 10;
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -75,6 +76,15 @@ enum Command {
         kind: Vec<String>,
         #[arg(long,default_value_t=5,value_parser=clap::value_parser!(u32).range(1..=50))]
         limit: u32,
+        /// Inline line-numbered source evidence, bounded by the token budget
+        #[arg(long)]
+        source: bool,
+        /// Prefer whole definition spans instead of focused excerpts
+        #[arg(long, requires = "source")]
+        full: bool,
+        /// Approximate token budget for source-bearing output
+        #[arg(long,default_value_t=1500,value_parser=clap::value_parser!(u32).range(256..=50000))]
+        budget: u32,
     },
     /// Find definitions by name substring
     Search {

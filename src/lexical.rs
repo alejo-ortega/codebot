@@ -1,3 +1,16 @@
+pub(crate) fn token_match(query: &str, candidate: &str) -> f64 {
+    if query == candidate {
+        1.0
+    } else if query.len().min(candidate.len()) >= 4
+        && query.len().abs_diff(candidate.len()) <= 2
+        && (query.starts_with(candidate) || candidate.starts_with(query))
+    {
+        0.85
+    } else {
+        0.0
+    }
+}
+
 pub(crate) fn stem(token: &str) -> String {
     let mut token = token.to_string();
     if token.len() > 5 && token.ends_with("ies") {
@@ -23,6 +36,63 @@ pub(crate) fn stem(token: &str) -> String {
         "made" => "make".into(),
         _ => token,
     }
+}
+
+fn cjk(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{3040}'..='\u{30ff}'
+            | '\u{3400}'..='\u{4dbf}'
+            | '\u{4e00}'..='\u{9fff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{20000}'..='\u{2a6df}'
+    )
+}
+
+fn add_cjk_bigrams(tokens: &mut Vec<String>) {
+    let mut additions = Vec::new();
+    for token in tokens.iter() {
+        let mut run = String::new();
+        for ch in token.chars().chain(std::iter::once('\0')) {
+            if cjk(ch) {
+                run.push(ch);
+            } else {
+                let chars: Vec<char> = run.chars().collect();
+                for pair in chars.windows(2) {
+                    additions.push(pair.iter().collect());
+                }
+                run.clear();
+            }
+        }
+    }
+    tokens.extend(additions);
+}
+
+pub(crate) fn identifier_compounds(text: &str) -> Vec<String> {
+    let mut compounds = Vec::new();
+    for word in text.split_whitespace() {
+        let word = word
+            .trim_matches(|ch: char| !ch.is_alphanumeric() && ch != '_' && ch != '.' && ch != ':');
+        if !word.chars().any(|ch| matches!(ch, '_' | '.' | ':'))
+            || !word.chars().any(|ch| ch.is_alphabetic())
+            || !word
+                .chars()
+                .all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '.' | ':'))
+        {
+            continue;
+        }
+        let pieces: Vec<String> = word
+            .split(['_', '.', ':'])
+            .filter(|piece| !piece.is_empty())
+            .map(|piece| piece.to_lowercase())
+            .collect();
+        if pieces.len() > 1 {
+            compounds.push(pieces.concat());
+        }
+    }
+    compounds.sort();
+    compounds.dedup();
+    compounds
 }
 
 pub(crate) fn split_lexical(text: &str) -> Vec<String> {
@@ -59,15 +129,15 @@ pub(crate) fn split_lexical(text: &str) -> Vec<String> {
     if !whole.is_empty() {
         tokens.push(whole);
     }
+    add_cjk_bigrams(&mut tokens);
     tokens.dedup();
     tokens
 }
 
 pub(crate) fn lexical_tokens(text: &str) -> Vec<String> {
-    let mut tokens: Vec<String> = split_lexical(text)
-        .iter()
-        .map(|token| stem(token))
-        .collect();
+    let mut raw = split_lexical(text);
+    raw.extend(identifier_compounds(text));
+    let mut tokens: Vec<String> = raw.iter().map(|token| stem(token)).collect();
     tokens.retain(|token| token.chars().any(|c| c.is_alphabetic()) && token.len() > 1);
     tokens.dedup();
     tokens
