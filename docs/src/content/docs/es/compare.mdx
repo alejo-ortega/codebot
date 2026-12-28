@@ -11,8 +11,8 @@ Estas seis herramientas se solapan, pero están optimizadas para trabajos distin
 
 | Capacidad | codebot | Universal Ctags | ripgrep | Trail | CodeGraph | Graphify |
 | --- | --- | --- | --- | --- | --- | --- |
-| Búsqueda exacta de símbolos | Sí — `search` muestra primero los nombres exactos | Sí — etiquetas y `readtags` | Parcial — coincidencias de texto, sin distinguir definiciones | Parcial — resultados ordenados, sin coincidencia exacta | Sí — `query` busca símbolos por nombre | Sí — `def` imprime `archivo:línea` exactos |
 | Consultas de tareas en lenguaje natural | Sí — `ask` ordena definiciones con evidencia léxica ponderada | No | No | Sí — `ask` ordena nodos con archivo y línea | Sí — `context` reúne código fuente y relaciones relevantes para la tarea | Parcial — `query` compara palabras de las etiquetas, no frases |
+| Búsqueda exacta de símbolos | Sí — `search` muestra primero los nombres exactos | Sí — etiquetas y `readtags` | Parcial — coincidencias de texto, sin distinguir definiciones | Parcial — resultados ordenados, sin coincidencia exacta | Sí — `query` busca símbolos por nombre | Sí — `def` imprime `archivo:línea` exactos |
 | Relaciones de llamadas e importaciones | Parcial — relaciones archivo-definición, anidamiento sintáctico e importaciones estáticas de JS/TS | No | No | Sí — llamantes, referencias y radio de impacto | Sí — grafo de llamadas y análisis de impacto | Sí — llamadas, importaciones y herencia |
 | Actualización incremental | Sí — reutiliza los archivos sin cambios | No — el archivo de etiquetas se regenera | Sin índice — cada búsqueda recorre los archivos actuales | Sí — se actualiza cuando el árbol de trabajo cambia | Sí — observador de archivos con sincronización incremental | Sí — `update` y `watch` |
 | Compatibilidad con árboles vinculados | Sí — detecta los árboles de trabajo y comparte el análisis | No | No | No | No | No |
@@ -28,7 +28,7 @@ La verdadera diferencia está en lo que recibes. codebot devuelve una lista comp
 
 ## Para qué destaca cada herramienta
 
-- **codebot** — búsqueda de definiciones barata y determinista en repositorios Git multilenguaje. Pensada para agentes de programación que necesitan archivo y línea rápidamente con pocos bytes de salida, y para trabajar con árboles de trabajo vinculados. Necesita un servidor local en ejecución.
+- **codebot** — recuperación en lenguaje natural y búsqueda de definiciones baratas y deterministas en repositorios Git multilenguaje. Pensada para agentes de programación que necesitan archivo y línea rápidamente con pocos bytes de salida, y para trabajar con árboles de trabajo vinculados. Necesita un servidor local en ejecución.
 - **Universal Ctags** — búsqueda exacta de etiquetas e integración con editores, con un indexado inicial muy rápido. Sin servidor; el archivo de etiquetas se regenera en lugar de actualizarse.
 - **ripgrep** — búsqueda de texto sin preparación en un repositorio recién clonado. Cubre comentarios, cadenas de texto y archivos que no son código, y nunca queda desactualizado porque no hay índice. No sabe distinguir una definición de una mención.
 - **Trail** — flujos de trabajo con agentes que quieren resultados ordenados por relevancia junto con llamantes y radio de impacto, y equipos que adoptan su memoria compartida de decisiones pasadas.

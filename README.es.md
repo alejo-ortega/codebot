@@ -2,11 +2,14 @@
 
 [English](README.md) · **Español** · [简体中文](README.zh.md)
 
-Si una función aparece en decenas de archivos, ¿en cuál se define?
-Escribe su nombre, o pregunta dónde se implementa un comportamiento, y codebot
-te dirá en qué archivo y en qué línea empieza cada definición prometedora. Por
-ejemplo, en este repositorio, `codebot search main --lang rust` te lleva a la
-[línea 159 de `src/main.rs`](https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159).
+Cuando no sepas dónde se implementa un comportamiento, pregúntalo en lenguaje
+natural. codebot convierte las palabras en una consulta léxica local y
+determinista sobre nombres de definiciones, rutas, documentación, firmas y texto
+inicial del código, y luego muestra las ubicaciones por donde conviene empezar
+a leer. Por ejemplo, en el repositorio `requests`, `codebot ask "how are outgoing HTTP requests prepared before sending"`
+sitúa en primer lugar la [línea 351 de `src/requests/models.py`](https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351),
+donde empieza `PreparedRequest.prepare`. Si ya conoces el nombre exacto,
+`search` ofrece una búsqueda más precisa.
 
 codebot busca en tu equipo y admite [53 lenguajes y formatos de archivo](https://codebot.alejo-ortega.xyz/es/languages/).
 Un solo ejecutable incluye la interfaz de línea de comandos, un servidor en
@@ -46,43 +49,45 @@ para añadir ese directorio al `PATH` y abre otra terminal.
 
 </details>
 
-## Busca tu primera definición
+## Haz tu primera pregunta
 
-Abre una terminal en el repositorio Git donde quieras buscar. Sustituye
-`main` por el nombre de una función, clase o método que conozcas.
+Abre una terminal en el repositorio Git que quieras entender. Piensa en un
+comportamiento cuya ubicación desconozcas y pregunta dónde o cómo se implementa:
 
 ```sh
 codebot start
 codebot add .
 codebot index
-codebot search main --limit 5
+codebot ask "where are responses cached" --limit 5
 ```
 
 `start` inicia el servidor local. `add .` registra tu repositorio.
 `index` lee los archivos del disco, incluidos los cambios que hayas guardado
-sin hacer un *commit*. En cada resultado, `path` indica la ruta desde la raíz
-del repositorio y `start_line` la línea donde empieza la definición. Las líneas
-se cuentan desde 1.
+sin hacer un *commit*. En cada resultado de `ask`, `path` indica la ruta desde
+la raíz del repositorio y `start_line` la línea donde empieza la definición.
+Las líneas se cuentan desde 1.
+
+Usa sustantivos y verbos que puedan aparecer en identificadores, rutas o
+documentación. Las preguntas rinden mejor en inglés, porque es el idioma de la
+mayoría de los identificadores. `ask` (también se puede escribir `query`) es
+recuperación léxica local y determinista —no comprensión semántica—, así que
+trata el orden como una lista preliminar: abre las primeras coincidencias y, si
+no son relevantes, reformula la pregunta con palabras del dominio del proyecto.
+Añade `--json` en scripts para ver los `terms` que realmente se buscaron.
 
 **Vuelve a ejecutar `codebot index` cuando edites archivos o cambies de rama.**
-Las búsquedas usan el último índice que se generó correctamente. Cuando termines,
-ejecuta `codebot stop`. El índice se conserva en el disco para la próxima vez
-que ejecutes `codebot start`.
+Las preguntas y búsquedas usan el último índice que se generó correctamente.
+Cuando termines, ejecuta `codebot stop`. El índice se conserva en el disco para
+la próxima vez que ejecutes `codebot start`.
 
-## Pregunta en lenguaje natural
+## Busca un nombre conocido
 
-Cuando no sepas el nombre exacto, pregunta dónde se encuentra un comportamiento:
+Cuando ya sepas el nombre de una función, clase o método, usa `search` para una
+búsqueda exacta más precisa:
 
 ```sh
-codebot ask "where are responses cached" --limit 5
+codebot search main --limit 5
 ```
-
-`ask` (también se puede escribir `query`) compara las palabras de la pregunta
-con nombres, nombres cualificados, rutas, documentación, firmas y texto inicial
-del código. Es recuperación léxica local y determinista —no comprensión
-semántica—, así que abre y verifica los primeros resultados. Las preguntas
-rinden mejor en inglés, porque es el idioma de la mayoría de los identificadores.
-Cuando ya conoces el nombre, usa `search` para una búsqueda exacta más precisa.
 
 ## Acota la búsqueda
 

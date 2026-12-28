@@ -2,11 +2,14 @@
 
 **English** · [Español](README.es.md) · [简体中文](README.zh.md)
 
-When a function appears in dozens of files, which one defines it? Give
-codebot the name, or ask where a behavior is implemented, and it shows you the
-file and line where each promising definition starts. For example, in this
-repository, `codebot search main --lang rust` takes you to
-[`src/main.rs`, line 159](https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159).
+When you do not know where a behavior lives, ask the question in plain
+language. codebot turns the words into a deterministic local lexical query over
+definition names, paths, documentation, signatures, and leading source text,
+then shows the files and lines to read first. For example, in the `requests`
+repository, `codebot ask "how are outgoing HTTP requests prepared before sending"`
+ranks [`src/requests/models.py`, line 351](https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351),
+where `PreparedRequest.prepare` starts. If you already know the exact name,
+`search` gives a sharper exact lookup.
 
 codebot searches locally across [53 languages and file formats](https://codebot.alejo-ortega.xyz/languages/).
 One executable includes the command line, a background server, a browser
@@ -45,40 +48,42 @@ to add that directory to `PATH`, then open a new terminal.
 
 </details>
 
-## Find your first definition
+## Ask your first question
 
-Open a terminal in the Git repository you want to search. Replace `main`
-with a function, class, or method you know.
+Open a terminal in the Git repository you want to understand. Think of a
+behavior whose location you do not know, then ask where or how it is implemented:
 
 ```sh
 codebot start
 codebot add .
 codebot index
-codebot search main --limit 5
+codebot ask "where are responses cached" --limit 5
 ```
 
 `start` launches the local server. `add .` registers your repository.
 `index` reads the files on disk, including saved changes you haven’t committed.
-In each search result, open `path` relative to the repository root and go to
+In each `ask` result, open `path` relative to the repository root and go to
 `start_line`. Line numbers start at 1.
 
+Use nouns and verbs likely to appear in identifiers, paths, or documentation.
+Questions work best in English, the language of most identifiers. `ask` (alias
+`query`) is local, deterministic lexical retrieval — not semantic understanding —
+so treat the ranking as a shortlist, open the top hits, and rephrase with domain
+words from the codebase when they look irrelevant. Add `--json` in scripts to
+see the exact `terms` that were searched.
+
 **Run `codebot index` again after editing files or switching branches.**
-Searches use the last completed index. When you’re done, run `codebot stop`.
-Your index stays on disk for the next `codebot start`.
+Questions and searches use the last completed index. When you’re done, run
+`codebot stop`. Your index stays on disk for the next `codebot start`.
 
-## Ask a plain-language question
+## Look up a name you know
 
-When you do not know the exact name, ask where a behavior lives:
+When you already know a function, class, or method name, use `search` for a
+sharper exact lookup:
 
 ```sh
-codebot ask "where are responses cached" --limit 5
+codebot search main --limit 5
 ```
-
-`ask` (alias `query`) matches the words of the question against names, qualified
-names, paths, documentation, signatures, and leading source text. It is local,
-deterministic lexical retrieval — not semantic understanding — so open and
-verify the top results. When you already know a name, use `search` for a
-sharper exact lookup.
 
 ## Narrow a search
 

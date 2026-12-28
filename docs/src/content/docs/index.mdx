@@ -1,20 +1,20 @@
 ---
 title: codebot
-description: Find where a function, class, or method is defined in your Git repository. Search locally across 53 languages and file formats.
+description: Ask plain-language questions about a Git repository and open the most relevant definitions locally across 53 languages and file formats.
 template: splash
 hero:
-  title: Where is main defined?
-  tagline: Give codebot the name of a function, class, or method — or ask a plain-language question. It searches your Git repository locally and shows you the file and line where each definition starts.
+  title: Where does this behavior live?
+  tagline: Ask codebot a plain-language question about your Git repository. It uses deterministic local lexical evidence to rank definitions and show the files and lines to read first — no model, no key, no network.
   image:
     html: |
       <figure class="lookup">
-        <figcaption>In codebot’s own repository</figcaption>
-        <code>codebot search main --lang rust</code>
-        <a href="https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159">src/main.rs:159</a>
-        <code>fn main() -&gt; ExitCode {</code>
+        <figcaption>In the Python requests repository</figcaption>
+        <code>codebot ask "how are outgoing HTTP requests prepared"</code>
+        <a href="https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351">src/requests/models.py:351</a>
+        <code>def prepare(</code>
       </figure>
   actions:
-    - text: Run your first search
+    - text: Ask your first question
       link: /quickstart/
       icon: right-arrow
     - text: Set up your coding agent
@@ -53,20 +53,20 @@ The [shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/instal
 
 ## Try it in your repository
 
-Open a terminal in your project. Replace `main` with a name you recognize from your code.
+Open a terminal in your project, index it, and ask about a behavior whose location you do not know:
 
 ```sh
 codebot start
 codebot add .
 codebot index
-codebot search main --limit 5
+codebot ask "where are responses cached" --limit 5
 ```
 
-Look for `path` and `start_line` in each result. The same index covers <DocLink page="languages">53 languages and file formats</DocLink>. Run `codebot index` again after editing files or switching branches.
+Look for `path` and `start_line` in each result, then open those lines and verify the code. Use nouns and verbs likely to appear in identifiers or documentation. The same index covers <DocLink page="languages">53 languages and file formats</DocLink>. Run `codebot index` again after editing files or switching branches.
 
 <CardGrid>
-  <Card title="Ask in plain language" icon="magnifier">
-    Don’t know the exact name? Run `codebot ask "where are responses cached"` and open the top results. Ranking is deterministic lexical matching against names, paths, documentation and leading source evidence — no model, no key, no network.
+  <Card title="Know the exact name?" icon="magnifier">
+    Use `codebot search Widget.render` for a sharper name lookup. Exact matches rank first, and language or kind filters narrow ambiguous names.
   </Card>
   <Card title="Explore an unfamiliar project" icon="laptop">
     Run `codebot visualize` to open a map in your browser. Pick a file to see what it defines or follow imports in JavaScript and TypeScript.

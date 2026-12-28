@@ -12,8 +12,8 @@ title: CLI 参考
 | `worktree list` / `worktree sync` | 查看已注册的路径 / 从 Git 同步路径 |
 | `languages` | 显示内置语言标识符、扩展名和特殊文件名，离线时也可使用 |
 | `index [--lang IDS]` | 更新当前工作树的索引，可用逗号分隔的标识符列表限制范围 |
-| `search NAME [--lang IDS] [--kind KINDS] [--limit N] [--format detailed\|locations]` | 在限定名中查找子字符串，区分大小写，完全匹配的名称优先显示。默认最多返回 20 条结果，上限为 200 条。`locations` 只保留 `path`、`start_line` 和 `end_line` |
 | `ask QUESTION [--lang IDS] [--kind KINDS] [--limit N]` | 针对自然语言问题，使用来自名称、限定名、路径、文档、签名和源码开头证据的确定性词法信息为相关定义排序。别名 `query`。默认最多返回 5 条结果，上限为 50 条。不使用模型、不联网、不需要密钥 |
+| `search NAME [--lang IDS] [--kind KINDS] [--limit N] [--format detailed\|locations]` | 在限定名中查找子字符串，区分大小写，完全匹配的名称优先显示。默认最多返回 20 条结果，上限为 200 条。`locations` 只保留 `path`、`start_line` 和 `end_line` |
 | `visualize [--port PORT] [--no-open]` | 在本地浏览器中查看工作树索引的交互式快照。默认自动选择端口。按 Ctrl+C 停止查看器。 |
 | `remove` | 注销当前项目并删除其关联的所有索引，然后清理未使用的对象 |
 | `skill show\|install\|status\|update\|uninstall` | 管理内置指令 |
@@ -22,13 +22,13 @@ title: CLI 参考
 
 ```sh
 codebot index --lang python,go
+codebot ask "where are redirects resolved" --limit 5 --json
 codebot search Widget.render --kind method --json
 codebot search Widget --lang typescript,tsx --kind class,interface
 codebot search Widget.render --format locations --json
-codebot ask "where are redirects resolved" --limit 5 --json
 ```
 
-知道确切名称时用 `search`；只知道代码应该做什么时用 `ask`。`ask` 会忽略常见的英语虚词，对其余单词做简单的词干处理，再与标识符、路径，以及已索引的文档、签名和源码开头证据相匹配。它会提高主句相对于 `before` 或 `when` 等词之后上下文的重要性，给同一文件中聚集的证据少量加分，并降低测试、fixture 和示例文件中结果的排名。它并不理解语义——没有字面重合的近义词不会被匹配——因此请把结果当作候选清单，先读一读排名靠前的命中再作判断。每条 `ask` 结果包含 `name`、`kind`、`path`、`start_line` 和 `end_line`，响应中还会列出实际使用的 `terms`。它的目标是以低廉的成本确定性地给出一份优先阅读的位置清单，而不是一段文字回答或一张调用图。用英语提问效果更好，因为大多数标识符都是英文的。
+只知道代码应该做什么时用 `ask`；知道确切名称时用 `search`。`ask` 会忽略常见的英语虚词，对其余单词做简单的词干处理，再与标识符、路径，以及已索引的文档、签名和源码开头证据相匹配。它会提高主句相对于 `before` 或 `when` 等词之后上下文的重要性，给同一文件中聚集的证据少量加分，并降低测试、fixture 和示例文件中结果的排名。它并不理解语义——没有字面重合的近义词不会被匹配——因此请把结果当作候选清单，先读一读排名靠前的命中再作判断。每条 `ask` 结果包含 `name`、`kind`、`path`、`start_line` 和 `end_line`，响应中还会列出实际使用的 `terms`。它的目标是以低廉的成本确定性地给出一份优先阅读的位置清单，而不是一段文字回答或一张调用图。用英语提问效果更好，因为大多数标识符都是英文的。
 
 `info` 按语言显示文件和符号总数。`index` 还会报告解析次数、内容缓存命中次数、未更改文件的复用次数、删除的行数、清理的缓存对象数，以及跳过的二进制文件或 UTF-8 编码无效的文件数。每条详细的搜索结果都包含 `language`、`kind`、`name`、`qualified_name`、`parent`、`path`、`start_line` 和 `end_line`。索引图记录文件与定义之间的关系以及语法上的嵌套关系。它不会展开宏、解析调用目标或检查类型。
 

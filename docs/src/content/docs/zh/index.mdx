@@ -1,20 +1,20 @@
 ---
 title: codebot
-description: 在本地查找 Git 仓库中函数、类或方法的定义，支持 53 种编程语言和文件格式。
+description: 用自然语言询问 Git 仓库，在本地打开最相关的定义。支持 53 种编程语言和文件格式。
 template: splash
 hero:
-  title: main 在哪里定义？
-  tagline: 输入函数、类或方法的名称，或者用自然语言提问。codebot 会在本地搜索你的 Git 仓库，告诉你每个定义在哪个文件、从哪一行开始。
+  title: 这个行为在哪里实现？
+  tagline: 用自然语言向 codebot 询问你的 Git 仓库。它会使用本地、确定性的词法证据为定义排序，并给出值得优先阅读的文件和行号——不用模型、不需要密钥、不联网。
   image:
     html: |
       <figure class="lookup">
-        <figcaption>以 codebot 自己的仓库为例</figcaption>
-        <code>codebot search main --lang rust</code>
-        <a href="https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159">src/main.rs:159</a>
-        <code>fn main() -&gt; ExitCode {</code>
+        <figcaption>以 Python requests 仓库为例</figcaption>
+        <code>codebot ask "how are outgoing HTTP requests prepared"</code>
+        <a href="https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351">src/requests/models.py:351</a>
+        <code>def prepare(</code>
       </figure>
   actions:
-    - text: 开始第一次搜索
+    - text: 提出第一个问题
       link: /zh/quickstart/
       icon: right-arrow
     - text: 配置编程智能体
@@ -53,20 +53,20 @@ Windows PowerShell：irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 ## 在你的仓库里试一试
 
-在项目目录中打开终端。可以把下面的 `main` 换成项目里你熟悉的函数名。
+在项目目录中打开终端并建立索引，然后询问一个你不知道在哪里实现的行为：
 
 ```sh
 codebot start
 codebot add .
 codebot index
-codebot search main --limit 5
+codebot ask "where are responses cached" --limit 5
 ```
 
-查看每条结果中的 `path`（文件路径）和 `start_line`（起始行号）。同一份索引支持 <DocLink page="languages">53 种语言和文件格式</DocLink>。修改文件或切换分支后，请重新运行 `codebot index`。
+查看每条结果中的 `path`（文件路径）和 `start_line`（起始行号），再打开对应位置核实代码。尽量使用可能出现在标识符或文档中的名词和动词。同一份索引支持 <DocLink page="languages">53 种语言和文件格式</DocLink>。修改文件或切换分支后，请重新运行 `codebot index`。
 
 <CardGrid>
-  <Card title="用自然语言提问" icon="magnifier">
-    不知道确切名称？运行 `codebot ask "where are responses cached"`，再打开排名靠前的结果。排序是把问题中的单词与名称、路径、文档和源码开头证据做确定性词法匹配——不用模型、不需要密钥、不联网。
+  <Card title="知道确切名称？" icon="magnifier">
+    使用 `codebot search Widget.render` 进行更精准的名称查找。完全匹配会排在前面，还可以用语言和定义类型筛选重名结果。
   </Card>
   <Card title="了解陌生项目的结构" icon="laptop">
     运行 `codebot visualize` 在浏览器中打开项目结构图。选择文件就能查看其中的定义。对于 JavaScript 和 TypeScript 文件，还可以沿着导入关系浏览代码。

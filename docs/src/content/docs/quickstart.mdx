@@ -1,11 +1,11 @@
 ---
 title: Quickstart
-description: Install codebot, index a Git repository, and use your first search result to open the right line of code.
+description: Install codebot, index a Git repository, and ask a plain-language question to open the right line of code.
 ---
 import Install from '../../Install.astro';
 import DocLink from '../../DocLink.astro';
 
-Pick a function you know by name. You’ll use codebot to find the file and line where it’s defined. All you need is [Git](https://git-scm.com/downloads) and a repository on your computer.
+Pick a behavior in your project whose implementation you want to read. You’ll ask codebot where it lives, then open the most promising file and line. All you need is [Git](https://git-scm.com/downloads) and a repository on your computer.
 
 ## 1. Install codebot
 
@@ -21,7 +21,7 @@ The installer verifies the download and puts `codebot` in `~/.local/bin`. If you
 To choose a release or install directory, set `CODEBOT_VERSION` or `CODEBOT_INSTALL_DIR`. For example, in Bash:
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.0 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.1 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 On an Intel Mac, build from source. Install stable Rust, a C compiler, and Make, then run `cargo install --locked --path .` from the root of the [codebot repository](https://github.com/alejo-ortega/codebot).
@@ -42,43 +42,55 @@ codebot index
 
 Check the `files` count in the output. If it’s zero, run `codebot info` to check the project path and `codebot languages` to see which files codebot recognizes.
 
-## 3. Find a definition
+## 3. Ask a question
 
-Replace `main` with the name you picked. Search is case-sensitive and lists exact matches first.
-
-```sh
-codebot search main --limit 5
-```
-
-In codebot’s own repository, several scripts define `main`. To find the Rust entry point, narrow the search by language:
-
-```sh
-codebot search main --lang rust
-```
-
-Here are the fields to look for in the matching entry under `results`:
-
-```json
-{
-  "name": "main",
-  "path": "src/main.rs",
-  "start_line": 159,
-  "end_line": 204
-}
-```
-
-Open `path` relative to the repository root and go to `start_line`. Line numbers start at 1. In this example, that takes you to [the `main` function on line 159](https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159).
-
-- **No results?** Check the spelling and capitalization, or try part of the name. Search finds definitions, so a call to a function defined in an external library won’t appear.
-- **Too many results?** Try a name like `Widget.render` to specify the class, or use `--kind method`. See the <DocLink page="commands">search filters</DocLink> for more examples.
-
-**Don’t know the exact name?** Describe what the code should do in plain language:
+Describe the behavior using nouns and verbs likely to appear in identifiers, paths, or documentation:
 
 ```sh
 codebot ask "where are database connections pooled" --limit 5
 ```
 
-`ask` (alias `query`) ranks definitions using deterministic lexical evidence: the words of your question against names, qualified names, file paths, documentation, signatures and leading source text. It runs locally — no model, no key — and works best in English, the language of most identifiers. It does not understand meaning, so treat the ranking as a shortlist and read the top hits. When you do know the name, `search` is the sharper tool.
+For example, in the Python `requests` repository, this verified query ranks [`src/requests/models.py`, line 351](https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351) first:
+
+```sh
+codebot ask "how are outgoing HTTP requests prepared" --limit 5
+```
+
+The matching entry under `results` includes the definition’s name and location:
+
+```json
+{
+  "end_line": 377,
+  "kind": "method",
+  "name": "prepare",
+  "path": "src/requests/models.py",
+  "start_line": 351
+}
+```
+
+Open `path` relative to the repository root and go to `start_line`. Line numbers start at 1. In this example, that is where `PreparedRequest.prepare` starts.
+
+`ask` (alias `query`) ranks definitions using deterministic lexical evidence: the words of your question against names, qualified names, file paths, documentation, signatures and leading source text. It runs locally — no model, no key — and works best in English, the language of most identifiers. It does not understand meaning, so treat the ranking as a shortlist and read the top hits before relying on them.
+
+- **No useful results?** Rephrase with domain words used in the project. Run with `--json` and inspect `terms` to see which words were actually searched. Unrelated synonyms will not match.
+- **Results too broad?** Add the object, file format or operation you care about, or use `--lang` and `--kind`. See the <DocLink page="commands">command reference</DocLink> for examples.
+
+## 4. Look up a known name
+
+When you already know the name, use `search` instead. It is case-sensitive and lists exact matches first:
+
+```sh
+codebot search main --limit 5
+```
+
+If several classes define `render`, qualify the name or narrow the search by language and kind:
+
+```sh
+codebot search Widget.render
+codebot search render --lang python,typescript --kind method --json
+```
+
+Search finds definitions, not every use. A call to a function defined in an external library won’t appear.
 
 ## Keep results up to date
 

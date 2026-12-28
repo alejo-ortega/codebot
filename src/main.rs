@@ -65,6 +65,17 @@ enum Command {
         #[arg(long, value_delimiter = ',')]
         lang: Vec<String>,
     },
+    /// Rank definitions relevant to a plain-language code question
+    #[command(visible_alias = "query")]
+    Ask {
+        question: String,
+        #[arg(long, value_delimiter = ',')]
+        lang: Vec<String>,
+        #[arg(long, value_delimiter = ',')]
+        kind: Vec<String>,
+        #[arg(long,default_value_t=5,value_parser=clap::value_parser!(u32).range(1..=50))]
+        limit: u32,
+    },
     /// Find definitions by name substring
     Search {
         symbol: String,
@@ -76,17 +87,6 @@ enum Command {
         limit: u32,
         #[arg(long, value_enum, default_value = "detailed")]
         format: SearchFormat,
-    },
-    /// Rank definitions relevant to a plain-language code question
-    #[command(visible_alias = "query")]
-    Ask {
-        question: String,
-        #[arg(long, value_delimiter = ',')]
-        lang: Vec<String>,
-        #[arg(long, value_delimiter = ',')]
-        kind: Vec<String>,
-        #[arg(long,default_value_t=5,value_parser=clap::value_parser!(u32).range(1..=50))]
-        limit: u32,
     },
     /// Open a local interactive snapshot of the indexed checkout
     Visualize {

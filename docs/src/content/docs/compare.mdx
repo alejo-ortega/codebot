@@ -11,8 +11,8 @@ These six tools overlap, but they optimize for different jobs. This page compare
 
 | Capability | codebot | Universal Ctags | ripgrep | Trail | CodeGraph | Graphify |
 | --- | --- | --- | --- | --- | --- | --- |
-| Exact symbol lookup | Yes — `search` puts exact names first | Yes — tags plus `readtags` | Partial — text matches, no definition awareness | Partial — ranked retrieval, not exact matching | Yes — `query` finds symbols by name | Yes — `def` prints exact `file:line` |
 | Plain-language task queries | Yes — `ask` ranks definitions using weighted lexical evidence | No | No | Yes — `ask` ranks nodes with file and line | Yes — `context` assembles task-relevant source and relationships | Partial — `query` matches label words, not sentences |
+| Exact symbol lookup | Yes — `search` puts exact names first | Yes — tags plus `readtags` | Partial — text matches, no definition awareness | Partial — ranked retrieval, not exact matching | Yes — `query` finds symbols by name | Yes — `def` prints exact `file:line` |
 | Call and import relationships | Partial — file-to-definition links, syntactic nesting, static JS/TS imports | No | No | Yes — callers, references, blast radius | Yes — call graph and impact analysis | Yes — calls, imports, inheritance |
 | Incremental refresh | Yes — unchanged files are reused | No — the tags file is rebuilt | No index — every search scans live files | Yes — refreshes when the working tree moved | Yes — file watcher with incremental sync | Yes — `update` and `watch` |
 | Linked-worktree awareness | Yes — worktrees are discovered and share parsed results | No | No | No | No | No |
@@ -28,7 +28,7 @@ The real difference is what you get back. codebot returns a compact list of defi
 
 ## What each tool is best for
 
-- **codebot** — cheap, deterministic definition lookup in multilingual Git checkouts. Built for coding agents that need a file and line fast with few output bytes, and for work across linked worktrees. Needs a running local server.
+- **codebot** — cheap, deterministic plain-language retrieval and definition lookup in multilingual Git checkouts. Built for coding agents that need a file and line fast with few output bytes, and for work across linked worktrees. Needs a running local server.
 - **Universal Ctags** — exact tag lookup and editor integration with very fast cold indexing. No server; the tags file is rebuilt rather than refreshed.
 - **ripgrep** — zero-setup text search in a fresh checkout. Covers comments, strings and non-code files, and never goes stale because there is no index. It cannot tell a definition from a mention.
 - **Trail** — agent workflows that want ranked task retrieval plus caller and blast-radius context, and teams adopting its shared memory of past decisions.

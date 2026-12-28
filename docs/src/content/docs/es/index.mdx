@@ -1,20 +1,20 @@
 ---
 title: codebot
-description: Encuentra la definición de una función, clase o método en tu repositorio Git. Busca en 53 lenguajes y formatos de archivo sin salir de tu equipo.
+description: Haz preguntas en lenguaje natural sobre un repositorio Git y abre las definiciones más relevantes en local, con 53 lenguajes y formatos de archivo.
 template: splash
 hero:
-  title: ¿Dónde se define main?
-  tagline: Escribe el nombre de una función, clase o método —o haz una pregunta en lenguaje natural—. codebot busca en tu repositorio Git local y te indica en qué archivo y en qué línea empieza cada definición.
+  title: ¿Dónde se implementa este comportamiento?
+  tagline: Haz una pregunta en lenguaje natural sobre tu repositorio Git. codebot usa evidencia léxica local y determinista para ordenar las definiciones y mostrar las ubicaciones por donde empezar —sin modelo, sin clave y sin red—.
   image:
     html: |
       <figure class="lookup">
-        <figcaption>En el repositorio de codebot</figcaption>
-        <code>codebot search main --lang rust</code>
-        <a href="https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159">src/main.rs:159</a>
-        <code>fn main() -&gt; ExitCode {</code>
+        <figcaption>En el repositorio Python requests</figcaption>
+        <code>codebot ask "how are outgoing HTTP requests prepared"</code>
+        <a href="https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351">src/requests/models.py:351</a>
+        <code>def prepare(</code>
       </figure>
   actions:
-    - text: Haz tu primera búsqueda
+    - text: Haz tu primera pregunta
       link: /es/quickstart/
       icon: right-arrow
     - text: Configura tu agente
@@ -53,20 +53,20 @@ Los instaladores de [shell](https://github.com/alejo-ortega/codebot/blob/main/do
 
 ## Pruébalo en tu repositorio
 
-Abre una terminal en la carpeta del proyecto. Sustituye `main` por el nombre de una función que conozcas.
+Abre una terminal en la carpeta del proyecto, crea el índice y pregunta por un comportamiento cuya ubicación desconozcas:
 
 ```sh
 codebot start
 codebot add .
 codebot index
-codebot search main --limit 5
+codebot ask "where are responses cached" --limit 5
 ```
 
-En cada resultado, fíjate en `path` (archivo) y `start_line` (línea inicial). El mismo índice admite <DocLink page="languages">53 lenguajes y formatos</DocLink>. Vuelve a ejecutar `codebot index` cuando edites archivos o cambies de rama.
+En cada resultado, fíjate en `path` (archivo) y `start_line` (línea inicial); luego abre esas líneas y verifica el código. Usa sustantivos y verbos que puedan aparecer en identificadores o documentación. El mismo índice admite <DocLink page="languages">53 lenguajes y formatos</DocLink>. Vuelve a ejecutar `codebot index` cuando edites archivos o cambies de rama.
 
 <CardGrid>
-  <Card title="Pregunta en lenguaje natural" icon="magnifier">
-    ¿No recuerdas el nombre exacto? Ejecuta `codebot ask "where are responses cached"` y abre los primeros resultados. El orden es una comparación léxica determinista contra nombres, rutas, documentación y evidencia inicial del código: sin modelo, sin clave y sin red.
+  <Card title="¿Conoces el nombre exacto?" icon="magnifier">
+    Ejecuta `codebot search Widget.render` para una búsqueda por nombre más precisa. Las coincidencias exactas aparecen primero, y los filtros de lenguaje o tipo acotan los nombres ambiguos.
   </Card>
   <Card title="Explora un proyecto nuevo" icon="laptop">
     Ejecuta `codebot visualize` para abrir un mapa en el navegador. Elige un archivo para ver qué define. En JavaScript y TypeScript también puedes seguir las importaciones.

@@ -2,7 +2,7 @@
 
 [English](README.md) · [Español](README.es.md) · **简体中文**
 
-几十个文件里都用到了同一个函数，究竟哪个文件定义了它？把函数名交给 codebot，或者询问某个行为在哪里实现，就能看到相关定义所在的文件和起始行号。例如，在这个仓库里运行 `codebot search main --lang rust`，就能找到 [`src/main.rs` 第 159 行](https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159)的 `main` 函数。
+不知道某个行为在哪里实现时，可以直接用自然语言提问。codebot 会把问题中的单词转换为本地、确定性的词法查询，在定义名称、路径、文档、签名和源码开头证据中查找，并给出值得优先阅读的文件和行号。例如，在 `requests` 仓库中运行 `codebot ask "how are outgoing HTTP requests prepared before sending"`，排在第一位的是 [`src/requests/models.py` 第 351 行](https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351)，也就是 `PreparedRequest.prepare` 的起点。如果已经知道确切名称，`search` 能提供更精准的查找。
 
 codebot 在本地搜索，支持 [53 种语言和文件格式](https://codebot.alejo-ortega.xyz/zh/languages/)。一个可执行文件就包含了命令行工具、后台服务和浏览器查看器，还提供了可选的编程智能体使用说明。
 
@@ -35,30 +35,30 @@ irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 </details>
 
-## 第一次查找定义
+## 提出第一个问题
 
-在要搜索的 Git 仓库中打开终端，把 `main` 换成你熟悉的函数、类或方法的名称。
+在想要理解的 Git 仓库中打开终端。想一个你不知道在哪里实现的行为，然后询问它在何处或如何实现：
 
 ```sh
 codebot start
 codebot add .
 codebot index
-codebot search main --limit 5
-```
-
-`start` 启动本地服务，`add .` 注册当前仓库，`index` 读取磁盘上的文件，包括已保存但尚未提交的修改。每条结果中的 `path` 是相对于仓库根目录的路径。打开对应文件，跳到 `start_line` 指定的行就能看到定义。行号从 1 开始。
-
-**修改文件或切换分支后，请重新运行 `codebot index`。** 搜索使用最近一次成功建立的索引。用完后，运行 `codebot stop` 停止服务。索引会保留在磁盘上，下次运行 `codebot start` 即可继续使用。
-
-## 用自然语言提问
-
-不知道确切名称时，可以直接询问某个行为在哪里：
-
-```sh
 codebot ask "where are responses cached" --limit 5
 ```
 
-`ask`（也可写作 `query`）会把问题中的单词与名称、限定名、路径、文档、签名和源码开头证据相匹配。它是在本地运行的确定性词法检索，并不理解语义，所以请打开并核实排名靠前的结果。由于大多数标识符使用英语，用英语提问效果通常更好。如果已经知道名称，请使用更精准的 `search`。
+`start` 启动本地服务，`add .` 注册当前仓库，`index` 读取磁盘上的文件，包括已保存但尚未提交的修改。每条 `ask` 结果中的 `path` 是相对于仓库根目录的路径，`start_line` 是定义的起始行。行号从 1 开始。
+
+尽量使用可能出现在标识符、路径或文档中的名词和动词。由于大多数标识符使用英语，用英语提问效果通常更好。`ask`（也可写作 `query`）是在本地运行的确定性词法检索，并不理解语义，所以请把排序结果当作候选清单：打开排名靠前的结果核实；如果不相关，就用项目中的领域词汇重新提问。在脚本中加上 `--json`，还能查看实际参与搜索的 `terms`。
+
+**修改文件或切换分支后，请重新运行 `codebot index`。** 提问和搜索都使用最近一次成功建立的索引。用完后，运行 `codebot stop` 停止服务。索引会保留在磁盘上，下次运行 `codebot start` 即可继续使用。
+
+## 查找已知名称
+
+如果已经知道函数、类或方法的名称，请使用更精准的 `search`：
+
+```sh
+codebot search main --limit 5
+```
 
 ## 缩小搜索范围
 

@@ -3,10 +3,10 @@ resolver = "3"
 
 [package]
 name = "codebot"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "Local multilingual symbol index for Git worktrees"
+description = "Local natural-language and exact code definition retrieval for Git worktrees"
 
 [dependencies]
 anyhow = "1"
