@@ -774,6 +774,8 @@ fn typescript_overloads_rank_the_implementation() {
     fs::write(
         repo.join("refresh.ts"),
         "function refresh(value: string): string;
+function refresh(value: string): string;
+function refresh(value: string): string;
 function refresh(value: string) {
   return value.trim();
 }
@@ -793,7 +795,7 @@ function refresh(value: string) {
     let hits = run(&["ask", "where is refresh", "--limit", "5"]);
     assert_eq!(
         hits["results"][0]["start_line"],
-        2,
+        4,
         "{}",
         serde_json::to_string_pretty(&hits).unwrap()
     );
@@ -802,7 +804,7 @@ function refresh(value: string) {
             .as_array()
             .unwrap()
             .iter()
-            .all(|hit| hit["start_line"] != 1),
+            .all(|hit| hit["start_line"].as_u64().is_some_and(|line| line > 3)),
         "{}",
         serde_json::to_string_pretty(&hits).unwrap()
     );

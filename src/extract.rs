@@ -749,10 +749,7 @@ impl Parsers {
                 return true;
             }
             !implementations.iter().any(|(parent, name, start)| {
-                *parent == symbol.parent
-                    && *name == symbol.name
-                    && *start >= symbol.end
-                    && start.saturating_sub(symbol.end) <= 12
+                *parent == symbol.parent && *name == symbol.name && *start >= symbol.end
             })
         });
         for symbol in &mut out {
