@@ -569,6 +569,87 @@ fn ask_uses_python_imports_to_resolve_same_named_implementations() {
 }
 
 #[test]
+fn ask_uses_typescript_imports_to_resolve_same_named_implementations() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("tsimportresolution");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    git(&repo, &["init"]);
+    let implementation = "// Verify user credentials for authentication.
+export function verifyCredentials() { return true }
+";
+    fs::write(repo.join("src/crypto.ts"), implementation).unwrap();
+    fs::write(repo.join("src/decoy.ts"), implementation).unwrap();
+    fs::write(
+        repo.join("src/user.ts"),
+        "import { verifyCredentials } from './crypto';
+
+export function login() { return verifyCredentials() }
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where are user credentials verified", "--limit", "5"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], "src/crypto.ts", "{results:?}");
+    assert!(
+        results
+            .iter()
+            .position(|hit| hit["path"] == "src/crypto.ts")
+            .unwrap()
+            < results
+                .iter()
+                .position(|hit| hit["path"] == "src/decoy.ts")
+                .unwrap(),
+        "{results:?}"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_uses_nested_rust_imports_to_resolve_same_named_implementations() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("rustimportresolution");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    git(&repo, &["init"]);
+    let implementation = "// Verify user credentials for authentication.
+pub fn verify_credentials() -> bool { true }
+";
+    fs::write(repo.join("src/lib.rs"), "").unwrap();
+    fs::write(repo.join("src/crypto.rs"), implementation).unwrap();
+    fs::write(repo.join("src/decoy.rs"), implementation).unwrap();
+    fs::write(
+        repo.join("src/user.rs"),
+        "use crate::crypto::{self, verify_credentials};
+
+pub fn login() { verify_credentials(); }
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where are user credentials verified", "--limit", "5"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], "src/crypto.rs", "{results:?}");
+    assert!(
+        results
+            .iter()
+            .position(|hit| hit["path"] == "src/crypto.rs")
+            .unwrap()
+            < results
+                .iter()
+                .position(|hit| hit["path"] == "src/decoy.rs")
+                .unwrap(),
+        "{results:?}"
+    );
+    run(&["stop"]);
+}
+
+#[test]
 fn ask_breaks_equal_scores_toward_richer_implementations() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("implementationtie");

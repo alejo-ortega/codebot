@@ -565,6 +565,122 @@ fn python_module_map<'a>(paths: impl Iterator<Item = &'a str>) -> HashMap<String
     modules
 }
 
+fn normalize_relative_module(importer: &str, specifier: &str) -> String {
+    let mut parts: Vec<&str> = importer.split('/').collect();
+    parts.pop();
+    for segment in specifier.split('/') {
+        match segment {
+            "" | "." => (),
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
+fn rust_src_prefix_len(path: &str) -> Option<usize> {
+    if path.starts_with("src/") {
+        Some(4)
+    } else {
+        path.find("/src/").map(|index| index + 5)
+    }
+}
+
+fn rust_module_map<'a>(paths: impl Iterator<Item = &'a str>) -> HashMap<String, Vec<String>> {
+    let mut modules: HashMap<String, Vec<String>> = HashMap::new();
+    for path in paths.filter(|path| path.ends_with(".rs")) {
+        let Some(prefix_len) = rust_src_prefix_len(path) else {
+            continue;
+        };
+        let module_path = path[prefix_len..].strip_suffix(".rs").unwrap();
+        let key = if matches!(module_path, "lib" | "main") {
+            "crate".to_owned()
+        } else {
+            let module_path = module_path.strip_suffix("/mod").unwrap_or(module_path);
+            if module_path.is_empty() {
+                continue;
+            }
+            format!("crate::{}", module_path.replace('/', "::"))
+        };
+        modules.entry(key).or_default().push(path.to_owned());
+    }
+    for paths in modules.values_mut() {
+        paths.sort();
+        paths.dedup();
+    }
+    modules
+}
+
+fn module_file_candidates(importer: &str, base: &str, paths: &HashSet<&str>) -> Vec<String> {
+    if base.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    let mut push = |candidate: String| {
+        if paths.contains(candidate.as_str()) && !out.contains(&candidate) {
+            out.push(candidate);
+        }
+    };
+    push(base.to_owned());
+    let extensions: &[&str] = match importer.rsplit('.').next() {
+        Some("rs") => &[".rs"],
+        Some("py" | "pyi" | "pyw") => &[".py", ".pyi", ".pyw"],
+        _ => &[
+            ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", ".vue", ".svelte",
+            ".astro",
+        ],
+    };
+    for extension in extensions {
+        push(format!("{base}{extension}"));
+        push(format!("{base}/index{extension}"));
+    }
+    out
+}
+
+// TypeScript/JavaScript named imports and Rust use imports are stored as
+// `module#leaf`. Resolve that small language-neutral encoding here rather
+// than teaching scoring about every import syntax. Rust `crate::` paths are
+// mapped within the importer's own source crate; relative TypeScript paths are
+// normalized lexically against the indexed repository paths.
+fn resolve_explicit_import(
+    importer: &str,
+    specifier: &str,
+    paths: &HashSet<&str>,
+    rust_modules: &HashMap<String, Vec<String>>,
+) -> Vec<(String, String)> {
+    let Some((module, leaf)) = specifier.split_once('#') else {
+        return Vec::new();
+    };
+    if leaf.is_empty() {
+        return Vec::new();
+    }
+    let mut targets = Vec::new();
+    if module.starts_with("./") || module.starts_with("../") {
+        let base = normalize_relative_module(importer, module);
+        targets.extend(module_file_candidates(importer, &base, paths));
+    } else if module == "crate" || module.starts_with("crate::") {
+        if let Some(paths) = rust_modules.get(module) {
+            let importer_prefix = rust_src_prefix_len(importer);
+            let same_crate: Vec<String> = paths
+                .iter()
+                .filter(|path| rust_src_prefix_len(path) == importer_prefix)
+                .cloned()
+                .collect();
+            if same_crate.is_empty() {
+                targets.extend(paths.iter().cloned());
+            } else {
+                targets.extend(same_crate);
+            }
+        }
+    }
+    targets
+        .into_iter()
+        .map(|path| (path, leaf.to_owned()))
+        .collect()
+}
+
 fn resolve_python_import(
     importer: &str,
     specifier: &str,
@@ -835,7 +951,9 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
         .iter()
         .map(|candidate| candidate.path.as_str())
         .collect();
-    let modules = python_module_map(unique_paths.into_iter());
+    let modules = python_module_map(unique_paths.iter().copied());
+    let rust_modules = rust_module_map(unique_paths.iter().copied());
+    let path_set = &unique_paths;
     let mut by_path_whole: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
     for (index, candidate) in candidates.iter().enumerate() {
         by_path_whole
@@ -845,16 +963,18 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
     }
     let mut counted_imports = HashSet::new();
     for (importer, specifier) in &import_rows {
-        if !matches!(importer.rsplit('.').next(), Some("py" | "pyi" | "pyw")) {
-            continue;
-        }
         let importer_weight =
             if ask_path_class(importer) & (PATH_TEST | PATH_EXAMPLE | PATH_DOC) != 0 {
                 0.25
             } else {
                 1.0
             };
-        for (target_path, leaf) in resolve_python_import(importer, specifier, &modules) {
+        let resolved = if matches!(importer.rsplit('.').next(), Some("py" | "pyi" | "pyw")) {
+            resolve_python_import(importer, specifier, &modules)
+        } else {
+            resolve_explicit_import(importer, specifier, path_set, &rust_modules)
+        };
+        for (target_path, leaf) in resolved {
             let leaf = compact_whole_identifier(&leaf);
             let Some(targets) = by_path_whole.get(&(target_path.as_str(), leaf.as_str())) else {
                 continue;
@@ -1162,8 +1282,8 @@ fn ask_results(
                 let idf = weighted_frequency[index];
                 score += best * idf;
                 if best > 0.0 {
-                    // Breadth credit scales sublinearly with match strength: score
-                    // already rewards strong hits, while coverage exists to reward breadth.
+                    // Breadth credit is binary: score already rewards match
+                    // strength, while coverage exists to reward breadth.
                     coverage += idf;
                     matched[terms[index].clone()] = json!((best * 100.0).round() / 100.0);
                 }

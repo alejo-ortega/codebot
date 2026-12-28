@@ -34,6 +34,119 @@ fn comment_line(line: &str) -> bool {
         || line.starts_with("<!--")
 }
 
+fn rust_join(prefix: &str, segment: &str) -> String {
+    if prefix.is_empty() {
+        segment.to_owned()
+    } else if segment.is_empty() {
+        prefix.to_owned()
+    } else {
+        format!("{prefix}::{segment}")
+    }
+}
+
+fn rust_compact_path(node: Node<'_>, src: &str) -> String {
+    text(node, src).split_whitespace().collect()
+}
+
+fn rust_import_path(prefix: &str, path: String, leaf_allowed: bool, out: &mut Vec<String>) {
+    let full = rust_join(prefix, &path);
+    if full.is_empty() || full == "self" {
+        return;
+    }
+    if leaf_allowed && let Some((module, leaf)) = full.rsplit_once("::") {
+        if !matches!(leaf, "self" | "super" | "crate") {
+            if !module.is_empty() {
+                out.push(module.to_owned());
+            }
+            out.push(format!("{module}#{leaf}"));
+            return;
+        }
+    }
+    out.push(full);
+}
+
+// Expand Rust's nested use syntax into deterministic module rows plus explicit
+// `module#leaf` rows. The leaf encoding is deliberately language-neutral in
+// the stored import column: TypeScript named imports use the same form, and the
+// ask resolver can therefore distinguish `use crate::a::Type` from a mere
+// module dependency without a compiler or a schema migration.
+fn collect_rust_use(node: Node<'_>, src: &str, prefix: &str, in_list: bool, out: &mut Vec<String>) {
+    match node.kind() {
+        "use_as_clause" => {
+            if let Some(path) = node.child_by_field_name("path") {
+                collect_rust_use(path, src, prefix, in_list, out);
+            }
+        }
+        "scoped_use_list" => {
+            let base = node
+                .child_by_field_name("path")
+                .map(|path| rust_compact_path(path, src))
+                .unwrap_or_default();
+            let base = rust_join(prefix, &base);
+            if !base.is_empty() && base != "self" {
+                out.push(base.clone());
+            }
+            if let Some(list) = node.child_by_field_name("list") {
+                let mut cursor = list.walk();
+                for child in list.named_children(&mut cursor) {
+                    collect_rust_use(child, src, &base, true, out);
+                }
+            }
+        }
+        "use_list" => {
+            let mut cursor = node.walk();
+            for child in node.named_children(&mut cursor) {
+                collect_rust_use(child, src, prefix, true, out);
+            }
+        }
+        "use_wildcard" => {
+            let raw = rust_compact_path(node, src);
+            let raw = raw
+                .strip_suffix("::*")
+                .or_else(|| raw.strip_suffix('*'))
+                .unwrap_or(&raw);
+            let full = rust_join(prefix, raw);
+            if !full.is_empty() {
+                out.push(full);
+            }
+        }
+        "scoped_identifier" | "identifier" | "crate" | "self" | "super" => {
+            let raw = rust_compact_path(node, src);
+            if node.kind() == "self" && !prefix.is_empty() {
+                out.push(prefix.to_owned());
+            } else {
+                rust_import_path(
+                    prefix,
+                    raw,
+                    in_list || node.kind() == "scoped_identifier",
+                    out,
+                );
+            }
+        }
+        _ => (),
+    }
+}
+
+fn typescript_import_leaves(node: Node<'_>, src: &str, module: &str, out: &mut Vec<String>) {
+    let mut cursor = node.walk();
+    for child in node.named_children(&mut cursor) {
+        match child.kind() {
+            "import_clause" | "named_imports" | "export_clause" => {
+                typescript_import_leaves(child, src, module, out);
+            }
+            "import_specifier" | "export_specifier" => {
+                if let Some(name) = child.child_by_field_name("name") {
+                    let name = text(name, src).trim_matches(['\'', '"']);
+                    if !name.is_empty() && name != "*" {
+                        out.push(format!("{module}#{name}"));
+                    }
+                }
+            }
+            _ => (),
+        }
+    }
+}
+
 fn ordered_evidence_tokens(text: &str) -> Vec<String> {
     let mut seen = HashSet::new();
     evidence_lexical_tokens(text)
@@ -642,8 +755,17 @@ impl Parsers {
                 && matches!(n.kind(), "import_statement" | "export_statement")
                 && let Some(source) = n.child_by_field_name("source")
             {
-                self.imports
-                    .push(text(source, src).trim_matches(['\'', '"']).to_owned());
+                let module = text(source, src).trim_matches(['\'', '"']).to_owned();
+                if !module.is_empty() {
+                    typescript_import_leaves(n, src, &module, &mut self.imports);
+                    self.imports.push(module);
+                }
+            }
+            if lang.id == "rust"
+                && n.kind() == "use_declaration"
+                && let Some(argument) = n.child_by_field_name("argument")
+            {
+                collect_rust_use(argument, src, "", false, &mut self.imports);
             }
             if lang.id == "python" {
                 match n.kind() {
