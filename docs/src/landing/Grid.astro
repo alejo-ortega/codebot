@@ -1,0 +1,17 @@
+---
+/** Full-width homepage section whose items share hairlines instead of boxes. */
+---
+<section class="grid-band">
+  <div class="intro"><slot name="intro" /></div>
+  <div class="cells"><slot /></div>
+</section>
+
+<style>
+  .grid-band { margin: 0 !important; padding-block: clamp(3.5rem, 8vw, 6.5rem); border-top: 1px solid var(--line); }
+  .intro { max-width: 40rem; }
+  .cells { display: grid; margin-top: 2.5rem; gap: 2.5rem 5rem; }
+  .cells > :global(*) { margin: 0; min-width: 0; }
+  .cells :global(h3) { font-size: 1.2rem; }
+  .cells :global(p) { color: var(--sl-color-gray-2); }
+  @media (min-width: 50rem) { .cells { grid-template-columns: 1fr 1fr; gap: 3.5rem 5rem; } }
+</style>

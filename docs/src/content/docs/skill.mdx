@@ -1,0 +1,140 @@
+---
+title: Agent guide
+description: Install the codebot skill, teach a coding agent when to use ask and search, and handle results and errors.
+---
+import DocLink from '../../DocLink.astro';
+
+codebot gives a coding agent two ways to find code: `ask` when it only knows the behavior, and `search` when it knows the name. The built-in skill teaches the agent which to use, how to read the results, and how to recover from errors.
+
+## Install the skill
+
+First <DocLink page="quickstart">install codebot and index a repository</DocLink>. Then install the skill once per user:
+
+| Your agent reads skills from | Run |
+| --- | --- |
+| `~/.agents/skills` (default) | `codebot skill install` |
+| `~/.claude/skills` (Claude Code) | `codebot skill install --dir ~/.claude/skills` |
+| Another directory | `codebot skill install --dir PATH` |
+
+Choose a directory outside your Git checkouts. codebot refuses to write a skill inside one. Start a new agent session so it picks up the skill.
+
+To check that it works, ask your agent something specific to your project, such as:
+
+```text wrap
+Use codebot to find where responses are cached. Show me the file and line, then explain the code.
+```
+
+The agent should run `codebot ask`, open the lines it returns, and answer from the source. The agent needs `codebot` on its `PATH`, and it must run as the same user as the codebot server. A sandboxed agent also needs access to the server’s <DocLink page="storage">socket directory</DocLink>.
+
+## Choose the right command
+
+| The agent knows | Use |
+| --- | --- |
+| What the code does, but not its name | `codebot ask "where are redirects resolved" --json` |
+| A full or partial name | `codebot search Session.send --format locations --json` |
+| A string, comment, or error message | Text search, such as `rg` |
+| A definition, and needs its callers or references | Text search or a language server |
+
+`ask` matches the words in the question against names, paths, documentation, signatures, and the first lines of source. It doesn’t understand meaning. Questions work best in English, using words likely to appear in the code.
+
+## Work through a question
+
+**1. Check the index.** `info` shows the current checkout, when it was last indexed, and which languages it covers. Run `index` if files or branches may have changed. Unchanged files are reused.
+
+```sh
+codebot info --json
+codebot index --json
+```
+
+**2. Ask.** Describe the behavior and keep the list short.
+
+```sh
+codebot ask "how are outgoing HTTP requests prepared" --limit 2 --json
+```
+
+In the Python `requests` repository, this returns:
+
+```json
+{
+  "ok": true,
+  "data": {
+    "results": [
+      {
+        "name": "prepare",
+        "kind": "method",
+        "path": "src/requests/models.py",
+        "start_line": 351,
+        "end_line": 377
+      },
+      {
+        "name": "prepare",
+        "kind": "method",
+        "path": "src/requests/models.py",
+        "start_line": 295,
+        "end_line": 310
+      }
+    ],
+    "terms": ["outgo", "http", "request", "prepar"],
+    "truncated": true
+  }
+}
+```
+
+**3. Read the source.** Open `path`, relative to the repository root, from `start_line` through `end_line`. Line numbers start at 1. The top result is a lead, so confirm it in the code before relying on it.
+
+**4. Adjust if needed.** If the results look wrong, check `terms` for the words that were searched and rephrase with words the project uses. Narrow broad results with `--lang` or `--kind`. When `truncated` is `true`, there are more matches than `--limit` allowed.
+
+**5. Switch to `search`** as soon as a name turns up. It is case-sensitive and lists exact matches first.
+
+## Recover from errors
+
+With `--json`, a failed command returns `"ok": false` and an `error` with a `code` and a `message`.
+
+| `error.code` | What to do |
+| --- | --- |
+| `SERVER_UNAVAILABLE` | Run `codebot start` |
+| `PROJECT_NOT_REGISTERED` | Run `codebot add .` if you’re allowed to register the repository |
+| `WORKTREE_UNKNOWN` | Run `codebot worktree sync` |
+| `INDEX_MISSING` | Run `codebot index` |
+| `GIT_ERROR` | Check the working directory and the Git installation |
+| `INVALID_ARGUMENT` | Correct the command using the usage text in `message` |
+| `COMMAND_FAILED` | Read `message`, then run `codebot doctor --json` |
+
+Retry once. If codebot still fails, the agent should fall back to text search and report the problem. An empty `results` list is a successful search with no matches, not an error.
+
+## Add a project instruction
+
+An agent may still reach for text search by habit. A short note in your repository’s `AGENTS.md` or `CLAUDE.md` makes the preference explicit:
+
+```text
+## Finding code
+
+- Use `codebot ask "QUESTION" --json` to find where a behavior is implemented.
+- Use `codebot search NAME --format locations --json` when you know the name.
+- Run `codebot index --json` after changing files or switching branches.
+- Read the returned lines before relying on them. Use `rg` for strings, callers,
+  and anything codebot misses.
+```
+
+## Run agents in parallel worktrees
+
+Each Git worktree has its own index, so agents on different branches get results from their own files. In a new worktree, run:
+
+```sh
+codebot worktree sync
+codebot index
+```
+
+codebot reuses the analysis of files it has already seen in another worktree. See <DocLink page="storage">storage and worktrees</DocLink> for details.
+
+## Update or remove the skill
+
+After updating codebot, refresh the skill to match. Pass the same `--dir` you used to install it.
+
+```sh
+codebot skill status
+codebot skill update
+codebot skill uninstall
+```
+
+`update` and `uninstall` won’t touch a skill file you have edited. Back it up and move it aside first. To read the instructions without installing them, run `codebot skill show`.

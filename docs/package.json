@@ -3,13 +3,20 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.10",
-  "scripts": {"dev":"astro dev","build":"astro build"},
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build"
+  },
   "dependencies": {
-    "astro": "7.5.3",
+    "@astrojs/markdown-remark": "^7.3.0",
     "@astrojs/starlight": "0.43.4",
-    "@astrojs/markdown-remark": "^7.3.0"
+    "@fontsource-variable/instrument-sans": "6.0.0",
+    "@fontsource-variable/jetbrains-mono": "6.0.1",
+    "astro": "7.5.3",
+    "three": "0.188.0"
   },
   "devDependencies": {
+    "d3-force-3d": "3.0.9",
     "hast-util-select": "^7.0.0",
     "rehype-parse": "^9.0.1",
     "rehype-remark": "^10.0.1",
@@ -17,5 +24,9 @@
     "remark-stringify": "^11.0.0",
     "unified": "^11.0.5"
   },
-  "pnpm": {"overrides":{"@astrojs/mdx":"8.1.0"}}
+  "pnpm": {
+    "overrides": {
+      "@astrojs/mdx": "8.1.0"
+    }
+  }
 }

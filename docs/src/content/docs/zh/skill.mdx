@@ -1,0 +1,140 @@
+---
+title: 智能体指南
+description: 安装 codebot 技能，让编程智能体知道何时使用 ask 和 search，以及如何处理结果和错误。
+---
+import DocLink from '../../../DocLink.astro';
+
+codebot 为编程智能体提供两种查找代码的方式：只知道行为时用 `ask`，知道名称时用 `search`。内置技能会告诉智能体该用哪个命令、如何读取结果，以及出错后如何恢复。
+
+## 安装技能
+
+请先<DocLink page="quickstart">安装 codebot 并为仓库建立索引</DocLink>，再安装技能。每个用户只需安装一次：
+
+| 智能体读取技能的目录 | 运行 |
+| --- | --- |
+| `~/.agents/skills`（默认） | `codebot skill install` |
+| `~/.claude/skills`（Claude Code） | `codebot skill install --dir ~/.claude/skills` |
+| 其他目录 | `codebot skill install --dir PATH` |
+
+请选择 Git 工作树之外的目录，codebot 会拒绝在工作树内写入技能。安装后新开一个智能体会话，使技能生效。
+
+要确认技能可用，可以向智能体提一个与项目相关的具体问题，例如：
+
+```text wrap
+使用 codebot 查找响应在哪里被缓存。告诉我文件和行号，然后解释这段代码。
+```
+
+智能体应当运行 `codebot ask`，打开返回的代码行，并根据源码作答。智能体的 `PATH` 中需要有 `codebot`，并且要与 codebot 服务器使用同一用户运行。在沙箱中运行的智能体还需要能够访问服务器的<DocLink page="storage">套接字目录</DocLink>。
+
+## 选择合适的命令
+
+| 智能体已知的信息 | 使用 |
+| --- | --- |
+| 代码的作用，但不知道名称 | `codebot ask "where are redirects resolved" --json` |
+| 完整或部分名称 | `codebot search Session.send --format locations --json` |
+| 字符串、注释或错误信息 | 文本搜索，例如 `rg` |
+| 某个定义，想找它的调用方或引用 | 文本搜索或语言服务器 |
+
+`ask` 会将问题中的单词与名称、路径、文档、签名和源码开头几行进行匹配。它并不理解语义。用英语提问，并使用可能出现在代码中的词，效果最好。
+
+## 完整流程
+
+**1. 检查索引。** `info` 显示当前工作树、最近一次索引时间和已索引的语言。如果文件或分支可能有变化，请运行 `index`。未更改的文件会直接复用。
+
+```sh
+codebot info --json
+codebot index --json
+```
+
+**2. 提问。** 描述行为，并限制结果数量。
+
+```sh
+codebot ask "how are outgoing HTTP requests prepared" --limit 2 --json
+```
+
+在 Python `requests` 仓库中，返回结果如下：
+
+```json
+{
+  "ok": true,
+  "data": {
+    "results": [
+      {
+        "name": "prepare",
+        "kind": "method",
+        "path": "src/requests/models.py",
+        "start_line": 351,
+        "end_line": 377
+      },
+      {
+        "name": "prepare",
+        "kind": "method",
+        "path": "src/requests/models.py",
+        "start_line": 295,
+        "end_line": 310
+      }
+    ],
+    "terms": ["outgo", "http", "request", "prepar"],
+    "truncated": true
+  }
+}
+```
+
+**3. 阅读源码。** `path` 是相对于仓库根目录的路径，请打开其中 `start_line` 到 `end_line` 的内容。行号从 1 开始。排名第一的结果只是线索，请先在代码中确认，再据此行动。
+
+**4. 按需调整。** 如果结果不对，请查看 `terms` 中实际检索的单词，再用项目中的词汇重新提问。结果太宽泛时，可用 `--lang` 或 `--kind` 缩小范围。`truncated` 为 `true` 表示匹配项多于 `--limit` 允许的数量。
+
+**5. 改用 `search`。** 一旦知道了名称，就改用它。`search` 区分大小写，完全匹配的结果排在前面。
+
+## 从错误中恢复
+
+使用 `--json` 时，失败的命令会返回 `"ok": false`，以及包含 `code` 和 `message` 的 `error`。
+
+| `error.code` | 处理方法 |
+| --- | --- |
+| `SERVER_UNAVAILABLE` | 运行 `codebot start` |
+| `PROJECT_NOT_REGISTERED` | 如果有权注册该仓库，运行 `codebot add .` |
+| `WORKTREE_UNKNOWN` | 运行 `codebot worktree sync` |
+| `INDEX_MISSING` | 运行 `codebot index` |
+| `GIT_ERROR` | 检查工作目录和 Git 安装 |
+| `INVALID_ARGUMENT` | 根据 `message` 中的用法说明修正命令 |
+| `COMMAND_FAILED` | 阅读 `message`，然后运行 `codebot doctor --json` |
+
+重试一次。如果仍然失败，智能体应改用文本搜索并报告问题。`results` 为空表示搜索成功但没有匹配项，并不是错误。
+
+## 添加项目说明
+
+智能体可能仍会习惯性地使用文本搜索。在仓库的 `AGENTS.md` 或 `CLAUDE.md` 中加一段简短说明，可以明确这一偏好：
+
+```text
+## Finding code
+
+- Use `codebot ask "QUESTION" --json` to find where a behavior is implemented.
+- Use `codebot search NAME --format locations --json` when you know the name.
+- Run `codebot index --json` after changing files or switching branches.
+- Read the returned lines before relying on them. Use `rg` for strings, callers,
+  and anything codebot misses.
+```
+
+## 在多个工作树中并行运行智能体
+
+每个 Git 工作树都有自己的索引，因此不同分支上的智能体只会得到各自文件中的结果。在新工作树中运行：
+
+```sh
+codebot worktree sync
+codebot index
+```
+
+codebot 会复用在其他工作树中已解析过的文件。详情请参阅<DocLink page="storage">存储和工作树</DocLink>。
+
+## 更新或删除技能
+
+更新 codebot 后，请同时更新技能，并使用安装时的 `--dir`。
+
+```sh
+codebot skill status
+codebot skill update
+codebot skill uninstall
+```
+
+`update` 和 `uninstall` 不会改动你编辑过的技能文件，请先备份并将其移走。如果只想查看说明而不安装，请运行 `codebot skill show`。

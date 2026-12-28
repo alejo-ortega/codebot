@@ -1,0 +1,20 @@
+---
+import Default from '@astrojs/starlight/components/SocialIcons.astro';
+
+const { lang, siteTitleHref } = Astro.locals.starlightRoute;
+const labels = {
+  en: ['Agent guide', 'CLI', 'Benchmarks'],
+  es: ['Guía para agentes', 'CLI', 'Pruebas'],
+  'zh-CN': ['智能体指南', 'CLI', '基准测试'],
+};
+const t = labels[lang as keyof typeof labels] ?? labels.en;
+const root = siteTitleHref.replace(/\/$/, '');
+---
+{['skill', 'commands', 'benchmarks'].map((page, i) => <a class="nav" href={`${root}/${page}/`}>{t[i]}</a>)}
+<Default />
+
+<style>
+  .nav { display: none; color: var(--sl-color-gray-2); font-size: var(--sl-text-sm); text-decoration: none; white-space: nowrap; }
+  .nav:hover { color: var(--sl-color-white); }
+  @media (min-width: 72rem) { .nav { display: block; } }
+</style>

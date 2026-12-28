@@ -1,6 +1,7 @@
 ---
-interface Props { page: string }
+interface Props { page?: string; hash?: string }
 
+const { page, hash } = Astro.props;
 const root = Astro.locals.starlightRoute.siteTitleHref.replace(/\/$/, '');
 ---
-<a href={`${root}/${Astro.props.page}/`}><slot /></a>
+<a href={`${root}/${page ? `${page}/` : ''}${hash ? `#${hash}` : ''}`}><slot /></a>

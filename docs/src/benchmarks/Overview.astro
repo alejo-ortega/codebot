@@ -27,7 +27,7 @@ const pct = (value: number) => +((value * 100).toFixed(1));
     <span>{run.trials} trials each</span>
   </div>
   <p><strong>codebot ranked {pct(bot.first)}% of exact-name lookups first and {bot.taskHit1 === null ? '—' : pct(bot.taskHit1)}% of task questions first.</strong>{' '}
-    Exact lookups were {Math.round(exactPeer / bot.lookup)}× faster than the quicker of CodeGraph and Graphify by median time.
+    Exact lookups were {Math.round(exactPeer / bot.lookup)}× faster than the quicker of CodeGraph and Graphify by median time.{' '}
     {bot.taskWarm !== null && taskPeer !== null && (
       <span>Task questions were {Math.round(taskPeer / bot.taskWarm)}× faster than the quickest measured alternative by warm median, with {pct(bot.taskHit5!)}% reaching the top five.</span>
     )}</p>

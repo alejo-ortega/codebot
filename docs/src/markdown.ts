@@ -13,6 +13,15 @@ const processor = unified()
   .use(remarkGfm)
   .use(remarkStringify, { bullet: '-' });
 
+/** Lets an agent that reads only llms.txt decide what to run. */
+const guidance = `Use codebot from inside a Git checkout:
+
+- \`codebot ask "QUESTION" --json\` when you know what the code does but not its name.
+- \`codebot search NAME --format locations --json\` when you know the name.
+- \`codebot index --json\` after files or branches change. Results come from the last completed index.
+
+Results are paths and line ranges, not answers. Read the source before relying on them. Matching is lexical, so use words likely to appear in the code. Use text search for strings, callers and references. If a command fails, \`error.code\` says what to fix.`;
+
 type Element = NonNullable<ReturnType<typeof select>>;
 
 const text = (value: string) => ({ type: 'text' as const, value });
@@ -33,6 +42,11 @@ function simplify(content: Element, url: URL) {
   for (const node of selectAll('.overview .meta, .comparison figcaption', content)) {
     const parts = node.children.map((child) => textContent(child).trim()).filter(Boolean);
     Object.assign(node, element('p', [text(parts.join(' · ').replaceAll('· ·', '·'))]));
+  }
+
+  // The comparison sits on its own line on screen; in text it needs a separator.
+  for (const note of selectAll('.proof small', content)) {
+    Object.assign(note, element('span', [text(`(${textContent(note).trim()})`)]));
   }
 
   // Code lines are separate divs; the copy button holds the original source.
@@ -96,7 +110,7 @@ export default function markdown(): AstroIntegration {
           await writeFile(new URL(file, dir), body);
 
           if (select('html', tree)?.properties.lang === 'en') {
-            english.push({ title, description, url: new URL(file, root).href, body });
+            english.push({ title: path ? title : 'Overview', description, url: new URL(file, root).href, body });
           }
         }
 
@@ -105,7 +119,7 @@ export default function markdown(): AstroIntegration {
           .map(({ title, url, description }) => `- [${title}](${url})${description ? `: ${description}` : ''}`)
           .join('\n');
         await writeFile(new URL('llms.txt', dir),
-          `# codebot\n\n> ${summary}\n\n## Docs\n\n${list}\n\n## Optional\n\n- [All pages in one file](${new URL('llms-full.txt', root).href})\n`);
+          `# codebot\n\n> ${summary}\n\n${guidance}\n\n## Docs\n\n${list}\n\n## Optional\n\n- [All pages in one file](${new URL('llms-full.txt', root).href})\n`);
         await writeFile(new URL('llms-full.txt', dir), english.map((page) => page.body).join('\n'));
       },
     },

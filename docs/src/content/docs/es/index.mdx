@@ -1,36 +1,79 @@
 ---
 title: codebot
-description: Haz preguntas en lenguaje natural sobre un repositorio Git y abre las definiciones más relevantes en local, con 53 lenguajes y formatos de archivo.
+description: Un índice de código local para agentes de programación. Pregunta en lenguaje natural dónde está un comportamiento y obtén archivos y líneas ordenados, con 53 lenguajes y formatos.
 template: splash
 hero:
-  title: ¿Dónde se implementa este comportamiento?
-  tagline: Haz una pregunta en lenguaje natural sobre tu repositorio Git. codebot usa evidencia léxica local y determinista para ordenar las definiciones y mostrar las ubicaciones por donde empezar —sin modelo, sin clave y sin red—.
-  image:
-    html: |
-      <figure class="lookup">
-        <figcaption>En el repositorio Python requests</figcaption>
-        <code>codebot ask "how are outgoing HTTP requests prepared"</code>
-        <a href="https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351">src/requests/models.py:351</a>
-        <code>def prepare(</code>
-      </figure>
+  title: Lleva a tu agente a la línea de código correcta
+  tagline: codebot es un índice de código local para agentes de programación. Preguntan en lenguaje natural dónde está un comportamiento y reciben archivos y líneas ordenados por relevancia. Sin modelo ni clave de API, y tu código no sale de tu equipo.
   actions:
-    - text: Haz tu primera pregunta
-      link: /es/quickstart/
-      icon: right-arrow
     - text: Configura tu agente
       link: /es/skill/
+    - text: Ver el inicio rápido
+      link: /es/quickstart/
       variant: secondary
 ---
-import { Card, CardGrid, TabItem } from '@astrojs/starlight/components';
+import { TabItem } from '@astrojs/starlight/components';
 import Install from '../../../Install.astro';
 import DocLink from '../../../DocLink.astro';
+import Band from '../../../landing/Band.astro';
+import Grid from '../../../landing/Grid.astro';
+import Proof from '../../../landing/Proof.astro';
 
-## Instala codebot
+<Band>
 
-Necesitas Git y una terminal (PowerShell en Windows). Elige tu sistema operativo o copia las instrucciones para tu agente de programación.
+## Preguntar, leer y verificar
 
+Un agente que llega a un repositorio desconocido tiene una tarea, pero no el nombre de un símbolo. codebot convierte las palabras de la tarea en una lista corta de lugares que abrir.
+
+1. **Pregunta.** El agente describe el comportamiento y codebot ordena las definiciones que coinciden.
+2. **Lee.** Cada resultado incluye una ruta y un rango de líneas, así que el agente puede abrir solo esas líneas.
+3. **Verifica.** El primer resultado es una pista. El agente la confirma en el código antes de actuar.
+
+<Fragment slot="aside">
+
+```sh wrap frame="code" title="El agente pregunta, en psf/requests"
+codebot ask "how are outgoing HTTP requests prepared before sending" \
+  --limit 2 --json
+```
+
+```json wrap title="codebot responde"
+{
+  "ok": true,
+  "data": {
+    "results": [
+      {
+        "name": "prepare", "kind": "method",
+        "path": "src/requests/models.py", "start_line": 351, "end_line": 377
+      },
+      {
+        "name": "prepare", "kind": "method",
+        "path": "src/requests/models.py", "start_line": 295, "end_line": 310
+      }
+    ],
+    "terms": ["outgo", "http", "request", "prepar", "send"],
+    "truncated": true
+  }
+}
+```
+
+```sh frame="code" title="El agente lee solo lo necesario"
+sed -n '351,377p' src/requests/models.py
+```
+
+</Fragment>
+</Band>
+
+<Band flip id="install">
+
+## Configúralo pegando un solo mensaje
+
+Dáselo a tu agente en el repositorio que quieras indexar. Instala codebot, crea el índice y añade la habilidad que enseña al agente cuándo usarlo.
+
+¿Prefieres hacerlo tú? Elige la pestaña de tu sistema y sigue el <DocLink page="quickstart">inicio rápido</DocLink>. Los instaladores verifican la descarga y son compatibles con Linux (x86_64 y ARM64), macOS (chips de Apple) y Windows (x64).
+
+<Fragment slot="aside">
 <Install>
-<TabItem label="Para tu agente" icon="star">
+<TabItem slot="agent" label="Para tu agente" icon="star">
 
 ```text wrap
 Configura codebot en este repositorio Git. Comprueba que Git esté instalado y ejecuta el comando que corresponda a mi sistema:
@@ -48,30 +91,102 @@ Si algún paso falla, detente y muéstrame el error. No uses sudo ni compiles de
 
 </TabItem>
 </Install>
+</Fragment>
+</Band>
 
-Los instaladores de [shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) y [PowerShell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.ps1) verifican la descarga y guardan `codebot` en `~/.local/bin`. Hay versiones para Linux (x86_64 y ARM64), macOS (chips de Apple) y Windows (x64).
+<Grid>
+<Fragment slot="intro">
 
-## Pruébalo en tu repositorio
+## Pensado para que lo use un programa
 
-Abre una terminal en la carpeta del proyecto, crea el índice y pregunta por un comportamiento cuya ubicación desconozcas:
+Cualquier agente que pueda ejecutar un comando puede usar codebot. No hay que añadir un SDK ni registrarse en ningún servicio.
 
-```sh
-codebot start
-codebot add .
-codebot index
-codebot ask "where are responses cached" --limit 5
+</Fragment>
+
+<div>
+
+### Errores que indican el siguiente paso
+
+Cada fallo tiene un código estable. La habilidad asocia cada código a un comando, así que el agente puede recuperarse sin adivinar.
+
+```json wrap
+{"ok":false,"error":{"code":"INDEX_MISSING","message":"INDEX_MISSING: run codebot index"}}
 ```
 
-En cada resultado, fíjate en `path` (archivo) y `start_line` (línea inicial); luego abre esas líneas y verifica el código. Usa sustantivos y verbos que puedan aparecer en identificadores o documentación. El mismo índice admite <DocLink page="languages">53 lenguajes y formatos</DocLink>. Vuelve a ejecutar `codebot index` cuando edites archivos o cambies de rama.
+</div>
+<div>
 
-<CardGrid>
-  <Card title="¿Conoces el nombre exacto?" icon="magnifier">
-    Ejecuta `codebot search Widget.render` para una búsqueda por nombre más precisa. Las coincidencias exactas aparecen primero, y los filtros de lenguaje o tipo acotan los nombres ambiguos.
-  </Card>
-  <Card title="Explora un proyecto nuevo" icon="laptop">
-    Ejecuta `codebot visualize` para abrir un mapa en el navegador. Elige un archivo para ver qué define. En JavaScript y TypeScript también puedes seguir las importaciones.
-  </Card>
-  <Card title="Trabaja en dos ramas a la vez" icon="document">
-    Cada <DocLink page="storage">árbol de trabajo de Git</DocLink> tiene su propio índice. Al indexar el segundo, codebot reutiliza el análisis de los archivos idénticos.
-  </Card>
-</CardGrid>
+### La misma pregunta, la misma respuesta
+
+El orden es léxico y determinista. `terms` muestra qué palabras se buscaron, así que un mal resultado le indica al agente cómo reformular.
+
+```json
+"terms": ["templat", "pars", "ast"]
+```
+
+</div>
+<div>
+
+### Listo para árboles de trabajo paralelos
+
+Cada <DocLink page="storage">árbol de trabajo de Git</DocLink> tiene su propio índice y los archivos idénticos se analizan una sola vez. Los agentes de ramas distintas no ven el código de los demás.
+
+```sh frame="none"
+codebot worktree sync && codebot index
+```
+
+</div>
+<div>
+
+### Una herramienta para código mixto
+
+Un solo ejecutable admite <DocLink page="languages">53 lenguajes y formatos</DocLink>, incluidos componentes, configuración y Markdown.
+
+```sh frame="none"
+codebot search render --lang vue,tsx --json
+```
+
+</div>
+</Grid>
+
+<Proof
+  task="de las preguntas situaron primero una definición aceptada"
+  exact="de las búsquedas por nombre exacto situaron primero la definición"
+  latency="de mediana para responder a una pregunta repetida"
+  best="La mejor de las demás:"
+>
+
+## Comparado con otras cinco herramientas
+
+Probamos codebot, Ctags, ripgrep, Trail, CodeGraph y Graphify en cinco repositorios de código abierto. El conjunto es pequeño, con diez preguntas que escribimos y revisamos nosotros, así que lee el <DocLink page="benchmarks">método y sus límites</DocLink> antes de fiarte. Mide si se encuentra el código, no si un agente completa bien una tarea.
+
+</Proof>
+
+<Grid>
+<Fragment slot="intro">
+
+## Cuándo usar otra herramienta
+
+codebot compara palabras. No entiende el significado, así que preguntar por “authentication” no encontrará `login` si el código no los relaciona.
+
+</Fragment>
+
+<div>
+
+### Usa codebot para
+
+- Encontrar dónde se implementa un comportamiento
+- Ir a una función, clase o clave de configuración por su nombre
+- Orientarte en un repositorio desconocido
+
+</div>
+<div>
+
+### Usa otra herramienta para
+
+- Encontrar llamadas y referencias, o medir el impacto de un cambio
+- Buscar en cadenas, comentarios y código generado
+- Buscar en cambios que aún no has indexado
+
+</div>
+</Grid>

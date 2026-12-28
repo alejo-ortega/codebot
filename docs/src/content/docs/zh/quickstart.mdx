@@ -1,11 +1,13 @@
 ---
 title: 快速入门
-description: 安装 codebot，给 Git 仓库建立索引，再用自然语言提问并打开正确的代码位置。
+description: 安装 codebot，给 Git 仓库建立索引，连接编程智能体，并找到第一段代码。
 ---
 import Install from '../../../Install.astro';
 import DocLink from '../../../DocLink.astro';
 
-先想一个你想阅读实现方式的程序行为。接下来，我们会向 codebot 询问它在哪里，再打开最可能相关的文件和行号。开始前，请确认电脑上已安装 [Git](https://git-scm.com/downloads)，并准备好一个本地仓库。
+接下来，你将安装 codebot、为仓库建立索引，并连接编程智能体。开始前，请确认电脑上已安装 [Git](https://git-scm.com/downloads)，并准备好一个本地仓库。
+
+**想让智能体来完成设置？** 把<DocLink hash="install">设置提示词</DocLink>粘贴给它即可，其中包含第 1 至 3 步。
 
 ## 1. 安装 codebot
 
@@ -21,7 +23,7 @@ import DocLink from '../../../DocLink.astro';
 如需指定版本或安装目录，请设置 `CODEBOT_VERSION` 或 `CODEBOT_INSTALL_DIR`。例如，在 Bash 中运行：
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.1 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.2 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 如果你的 Mac 使用 Intel 芯片，请从源码编译。先安装 Rust 稳定版、C 编译器和 Make，再到 [codebot 仓库](https://github.com/alejo-ortega/codebot)的根目录下运行 `cargo install --locked --path .`。
@@ -42,7 +44,25 @@ codebot index
 
 查看输出中的 `files` 字段。如果文件数为零，运行 `codebot info` 确认项目路径，再用 `codebot languages` 查看 codebot 能识别哪些文件。
 
-## 3. 提出问题
+## 3. 连接编程智能体
+
+安装技能，让智能体知道何时以及如何使用 codebot：
+
+```sh
+codebot skill install
+```
+
+如果使用 Claude Code，请改为运行 `codebot skill install --dir ~/.claude/skills`。新开一个智能体会话，然后问一个与项目有关的问题：
+
+```text wrap
+使用 codebot 查找数据库连接池在哪里实现。告诉我文件和行号，然后解释这段代码。
+```
+
+智能体应当运行 `codebot ask` 并打开返回的代码行。关于其他客户端、项目说明和错误处理，请参阅<DocLink page="skill">智能体指南</DocLink>。
+
+## 4. 自己提一个问题
+
+你也可以运行智能体所用的命令。
 
 用可能出现在标识符、路径或文档中的名词和动词描述这个行为：
 
@@ -75,7 +95,7 @@ codebot ask "how are outgoing HTTP requests prepared" --limit 5
 - **没有有用的结果？** 用项目中常见的领域词汇重新提问。加上 `--json` 后查看 `terms`，就能知道实际参与搜索的是哪些单词。没有字面重合的近义词不会被匹配。
 - **结果太宽泛？** 加上你关心的对象、文件格式或操作，或使用 `--lang` 和 `--kind`。更多示例见<DocLink page="commands">命令参考</DocLink>。
 
-## 4. 查找已知名称
+## 5. 查找已知名称
 
 知道确切名称时，改用 `search`。搜索区分大小写，完全匹配的结果排在前面：
 
