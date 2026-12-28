@@ -42,7 +42,7 @@ jobs:
       - if: runner.os == 'Windows'
         run: cargo test --locked --target "$TARGET" -- --test-threads=1
       - run: cargo build --locked --release --target "$TARGET"
-      - run: sh scripts/package.sh "$TARGET" "target/$TARGET/release"
+      - run: sh scripts/package.sh "$TARGET" "target/$TARGET/release" "${{ matrix.native }}"
       - if: runner.os != 'Windows' && matrix.native
         run: bash tests/install.sh target/packages
       - if: runner.os == 'Windows'
