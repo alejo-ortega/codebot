@@ -190,7 +190,7 @@ pub(crate) fn evidence_allowances(weights: &[f64], budget_bytes: usize) -> Vec<u
     if count == 0 {
         return Vec::new();
     }
-    let evidence_count = count.min(5);
+    let evidence_count = count.min(2);
     let reserve = 192 + evidence_count * 64;
     let pool = budget_bytes.saturating_sub(reserve);
     if pool < 160 {

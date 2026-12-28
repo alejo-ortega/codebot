@@ -1118,6 +1118,45 @@ fn visualize_imports_are_resolved_in_each_worktree() {
 }
 
 #[test]
+fn search_text_output_is_compact_locations() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("compactsearch");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("pipeline.py"),
+        "def prepare_request(data):
+    return data
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let args = [
+        "search",
+        "prepare_request",
+        "--limit",
+        "5",
+        "--format",
+        "locations",
+    ];
+    let json_out = s.raw(&repo, &args, true);
+    let text_out = s.raw(&repo, &args, false);
+    assert!(json_out.status.success(), "{json_out:?}");
+    assert!(text_out.status.success(), "{text_out:?}");
+    let text = String::from_utf8(text_out.stdout).unwrap();
+    assert!(text.contains("pipeline.py:1-2"), "{text}");
+    assert!(!text.contains("\"results\""), "{text}");
+    assert!(
+        text.len() < String::from_utf8(json_out.stdout).unwrap().len() / 2,
+        "compact search output was not smaller: {text}"
+    );
+    run(&["stop"]);
+}
+
+#[test]
 fn ask_text_output_is_compact_and_marks_evidence() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("compactask");

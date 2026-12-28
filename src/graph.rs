@@ -1508,6 +1508,10 @@ fn ask_results(
                 .then(a.1.path.cmp(&b.1.path))
                 .then(a.1.start_line.cmp(&b.1.start_line))
         });
+        let scored: Vec<(f64, &AskCandidate)> = ranked
+            .iter()
+            .map(|(score, candidate, _)| (*score, *candidate))
+            .collect();
         // Overloads and copies of one logical definition in a single file waste
         // the small retrieval budget: report only the best-scored copy per file.
         let mut deduped: Vec<(f64, &AskCandidate, Value)> = Vec::new();
@@ -1523,6 +1527,63 @@ fn ask_results(
         }
         let truncated = deduped.len() > limit as usize;
         deduped.truncate(limit as usize);
+        let top_keys: HashSet<(&str, &str, &str)> = deduped
+            .iter()
+            .map(|(_, candidate, _)| {
+                (
+                    candidate.path.as_str(),
+                    candidate.qualified.as_str(),
+                    candidate.kind.as_str(),
+                )
+            })
+            .collect();
+        let related: Vec<Vec<Value>> = deduped
+            .iter()
+            .enumerate()
+            .map(|(result_index, (parent_score, candidate, _))| {
+                if result_index >= 5
+                    || !matches!(
+                        candidate.kind.as_str(),
+                        "class" | "struct" | "trait" | "interface" | "impl" | "module" | "component"
+                    )
+                {
+                    return Vec::new();
+                }
+                let mut children: Vec<(f64, &AskCandidate)> = scored
+                    .iter()
+                    .filter_map(|(score, child)| {
+                        if child.path != candidate.path
+                            || child.qualified == candidate.qualified
+                            || !matches!(child.kind.as_str(), "function" | "method" | "macro")
+                            || !child.parent.as_deref().is_some_and(|parent| {
+                                parent == candidate.name || parent == candidate.qualified
+                            })
+                            || top_keys.contains(&(
+                                child.path.as_str(),
+                                child.qualified.as_str(),
+                                child.kind.as_str(),
+                            ))
+                            || *score < parent_score * 0.12
+                        {
+                            return None;
+                        }
+                        Some((*score, *child))
+                    })
+                    .collect();
+                children.sort_by(|a, b| {
+                    b.0.total_cmp(&a.0)
+                        .then(b.1.tokens.len().cmp(&a.1.tokens.len()))
+                        .then(a.1.start_line.cmp(&b.1.start_line))
+                });
+                children
+                    .into_iter()
+                    .take(2)
+                    .map(|(_, child)| {
+                        json!({"name":child.name,"kind":child.kind,"path":child.path,"start_line":child.start_line,"end_line":child.end_line})
+                    })
+                    .collect()
+            })
+            .collect();
         let mut results: Vec<Value> = deduped
             .iter()
             .map(|(score, candidate, matched)| {
@@ -1540,6 +1601,11 @@ fn ask_results(
                 hit
             })
             .collect();
+        for (index, hit) in results.iter_mut().enumerate() {
+            if !related[index].is_empty() {
+                hit["related"] = json!(related[index]);
+            }
+        }
         let mut source_summary = None;
         if source {
             let budget_bytes = (budget as usize).saturating_mul(4);

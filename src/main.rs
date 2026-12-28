@@ -157,7 +157,10 @@ fn compact_ask(data: &Value) -> Option<String> {
         let _ = writeln!(out, "terms: {}", terms.join(" "));
     }
     if results.is_empty() {
-        out.push_str("no ranked definitions\n");
+        out.push_str(
+            "no ranked definitions
+",
+        );
     }
     for (index, hit) in results.iter().enumerate() {
         let path = hit.get("path")?.as_str()?;
@@ -172,19 +175,68 @@ fn compact_ask(data: &Value) -> Option<String> {
             } else if evidence.get("truncated").and_then(Value::as_bool) == Some(true) {
                 out.push_str(" [truncated]");
             }
-            out.push('\n');
-            if let Some(text) = evidence.get("text").and_then(Value::as_str) {
-                out.push_str(text);
-                if !text.ends_with('\n') {
-                    out.push('\n');
+        }
+        out.push('\n');
+        if let Some(related) = hit.get("related").and_then(Value::as_array) {
+            for child in related {
+                if let (Some(path), Some(start), Some(end), Some(kind), Some(name)) = (
+                    child.get("path").and_then(Value::as_str),
+                    child.get("start_line").and_then(Value::as_i64),
+                    child.get("end_line").and_then(Value::as_i64),
+                    child.get("kind").and_then(Value::as_str),
+                    child.get("name").and_then(Value::as_str),
+                ) {
+                    let _ = writeln!(out, "  related {path}:{start}-{end} {kind} {name}");
                 }
             }
-        } else {
-            out.push('\n');
+        }
+        if let Some(text) = hit
+            .get("evidence")
+            .and_then(|evidence| evidence.get("text"))
+            .and_then(Value::as_str)
+        {
+            out.push_str(text);
+            if !text.ends_with('\n') {
+                out.push('\n');
+            }
         }
     }
     if data.get("truncated").and_then(Value::as_bool) == Some(true) {
-        out.push_str("… additional ranked results omitted\n");
+        out.push_str(
+            "… additional ranked results omitted
+",
+        );
+    }
+    Some(out)
+}
+
+fn compact_search(data: &Value) -> Option<String> {
+    let results = data.get("results")?.as_array()?;
+    data.get("indexed_at")?;
+    let mut out = String::new();
+    if results.is_empty() {
+        out.push_str("no matching definitions\n");
+    }
+    for hit in results {
+        let path = hit.get("path")?.as_str()?;
+        let start = hit.get("start_line")?.as_i64()?;
+        let end = hit.get("end_line")?.as_i64()?;
+        let _ = write!(out, "{path}:{start}-{end}");
+        if let Some(name) = hit
+            .get("qualified_name")
+            .or_else(|| hit.get("name"))
+            .and_then(Value::as_str)
+        {
+            let kind = hit
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or("definition");
+            let _ = write!(out, " {kind} {name}");
+        }
+        out.push('\n');
+    }
+    if data.get("truncated").and_then(Value::as_bool) == Some(true) {
+        out.push_str("… additional matches omitted\n");
     }
     Some(out)
 }
@@ -245,6 +297,8 @@ fn main() -> ExitCode {
     } else if let Some(s) = reply["data"].as_str() {
         println!("{s}")
     } else if let Some(s) = compact_ask(&reply["data"]) {
+        print!("{s}")
+    } else if let Some(s) = compact_search(&reply["data"]) {
         print!("{s}")
     } else {
         println!("{:#}", reply["data"])
