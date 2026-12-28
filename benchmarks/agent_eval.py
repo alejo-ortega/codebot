@@ -229,21 +229,40 @@ def parse_atif(path: Path):
     )
 
 
+def command_uses_tool(command: str, tool: str) -> bool:
+    """Whether a shell command invokes a retrieval executable.
+
+    Benchmark tool paths live below this repository, whose own directory is
+    literally named `codebot`; matching path substrings would therefore mark
+    every competitor command as contaminated. Inspect whitespace-delimited
+    executable/path basenames instead of any component in the absolute path.
+    """
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        tokens = command.split()
+    for token in tokens:
+        basename = token.strip(";&|()'\"").replace("\\", "/").rsplit("/", 1)[-1]
+        if basename == tool or (tool == "codebot" and basename == "codebot-eval"):
+            return True
+    return False
+
+
 def usage_flags(arm: str, commands):
     marker = ARMS[arm]["marker"]
     retrieval_calls = 0
     competing = 0
     broad_search = 0
     for command in commands:
-        if marker and marker in command:
+        if marker and command_uses_tool(command, marker):
             retrieval_calls += 1
         for other in ("codebot", "trail", "codegraph", "graphify"):
-            if other != marker and re.search(rf"(^|[/\\s]){other}([/\\s]|$)", command):
+            if other != marker and command_uses_tool(command, other):
                 competing += 1
-        if re.search(r"(^|[;&|]\s*)(rg|grep|find)\s", command):
+        if any(command_uses_tool(command, tool) for tool in ("rg", "grep", "find")):
             broad_search += 1
     prohibited_tool_use = not marker and any(
-        re.search(rf"(^|[/\\s]){tool}([/\\s]|$)", command)
+        command_uses_tool(command, tool)
         for command in commands
         for tool in ("codebot", "trail", "codegraph", "graphify")
     )
