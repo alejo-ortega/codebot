@@ -278,9 +278,12 @@ def run_case(repo_name, task, arm, trial, args, transcript_dir: Path):
         # retrieval prompt, not unrelated user-level context.
         credentials = Path.home() / ".local/share/devin/credentials.toml"
         if credentials.exists():
-            target = tmp / "home/.local/share/devin/credentials.toml"
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(credentials, target)
+            for target in (
+                tmp / "home/.local/share/devin/credentials.toml",
+                tmp / "home/data/devin/credentials.toml",
+            ):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(credentials, target)
         devin_config = work / ".devin"
         devin_config.mkdir()
         (devin_config / "config.json").write_text(json.dumps({
