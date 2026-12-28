@@ -1398,9 +1398,23 @@ fn ask_results(
         let mut source_summary = None;
         if source {
             let budget_bytes = (budget as usize).saturating_mul(4);
+            let top_score = deduped
+                .first()
+                .map(|(score, _, _)| score.max(0.0))
+                .unwrap_or(1.0)
+                .max(1.0);
+            // Context allocation should follow the retrieval cascade rather
+            // than spread the budget almost evenly across ten near-tied
+            // locations. Relative score preserves confidence gaps while rank
+            // decay keeps lower alternatives available as pointers instead of
+            // giving them implementation-sized shares.
             let weights: Vec<f64> = deduped
                 .iter()
-                .map(|(score, _, _)| score.max(0.0).sqrt() + 0.05)
+                .enumerate()
+                .map(|(index, (score, _, _))| {
+                    let relative = (score.max(0.0) / top_score).clamp(0.0, 1.0);
+                    relative.powi(2) / (index + 1) as f64 + 0.02
+                })
                 .collect();
             let allowances = evidence_allowances(&weights, budget_bytes);
             let mut evidence_bytes = 0usize;
