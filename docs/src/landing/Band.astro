@@ -1,0 +1,19 @@
+---
+/** A homepage section: prose on one side, evidence (code, tabs) on the other. */
+interface Props { flip?: boolean; id?: string }
+---
+<section id={Astro.props.id} class:list={['band', { flip: Astro.props.flip }]}>
+  <div class="prose"><slot /></div>
+  <div class="aside"><slot name="aside" /></div>
+</section>
+
+<style>
+  .band { display: grid; gap: 2rem; margin: 0 !important; padding-block: clamp(3.5rem, 8vw, 6.5rem); border-top: 1px solid var(--line); }
+  .band > div { margin: 0; min-width: 0; }
+  @media (min-width: 60rem) {
+    .band { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 5rem; align-items: start; }
+    .band.flip { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+    .flip .prose { order: 2; }
+    .prose { position: sticky; top: calc(var(--sl-nav-height) + 2.5rem); }
+  }
+</style>

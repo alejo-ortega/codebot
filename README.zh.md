@@ -2,11 +2,56 @@
 
 [English](README.md) · [Español](README.es.md) · **简体中文**
 
-不知道某个行为在哪里实现时，可以直接用自然语言提问。codebot 会把问题中的单词转换为本地、确定性的词法查询，在定义名称、路径、文档、签名和源码开头证据中查找，并给出值得优先阅读的文件和行号。例如，在 `requests` 仓库中运行 `codebot ask "how are outgoing HTTP requests prepared before sending"`，排在第一位的是 [`src/requests/models.py` 第 351 行](https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351)，也就是 `PreparedRequest.prepare` 的起点。如果已经知道确切名称，`search` 能提供更精准的查找。
+**面向编程智能体的本地代码索引。** 智能体用自然语言询问某个行为在哪里实现，codebot 返回排序后的文件和行号，让智能体直接打开正确的代码，不必四处搜索。
 
-codebot 在本地搜索，支持 [53 种语言和文件格式](https://codebot.alejo-ortega.xyz/zh/languages/)。一个可执行文件就包含了命令行工具、后台服务和浏览器查看器，还提供了可选的编程智能体使用说明。
+```sh
+codebot ask "how are outgoing HTTP requests prepared" --limit 1
+```
 
-[快速入门](https://codebot.alejo-ortega.xyz/zh/quickstart/) · [命令行参考](https://codebot.alejo-ortega.xyz/zh/commands/) · [版本下载](https://github.com/alejo-ortega/codebot/releases)
+在 Python `requests` 仓库中，答案是 [`PreparedRequest.prepare`](https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351)：
+
+```json
+{
+  "results": [
+    {
+      "end_line": 377,
+      "kind": "method",
+      "name": "prepare",
+      "path": "src/requests/models.py",
+      "start_line": 351
+    }
+  ],
+  "terms": ["outgo", "http", "request", "prepar"],
+  "truncated": true
+}
+```
+
+- **本地运行。** 搜索时不使用模型、API 密钥或网络，代码始终留在你的电脑上。
+- **结果可预测。** 索引和问题相同，排序就相同；`terms` 会显示实际检索的单词。
+- **易于调用。** 提供 `--json` 输出、稳定的错误码和内置的智能体技能。
+- **覆盖广泛。** 一个可执行文件支持 [53 种语言和文件格式](https://codebot.alejo-ortega.xyz/zh/languages/)，并为每个 Git 工作树建立独立索引。
+
+[智能体指南](https://codebot.alejo-ortega.xyz/zh/skill/) · [快速入门](https://codebot.alejo-ortega.xyz/zh/quickstart/) · [命令行参考](https://codebot.alejo-ortega.xyz/zh/commands/) · [基准测试](https://codebot.alejo-ortega.xyz/zh/benchmarks/) · [版本下载](https://github.com/alejo-ortega/codebot/releases)
+
+## 让智能体完成设置
+
+在要索引的仓库中，把下面的内容粘贴给编程智能体：
+
+```text
+请在当前 Git 仓库中配置 codebot。先确认系统已安装 Git，再根据我的操作系统选择相应的命令：
+
+Linux 或 macOS：curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+Windows PowerShell：irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
+
+1. 运行 `codebot --version`。如果找不到命令，请使用 ~/.local/bin 下的可执行文件，并告诉我如何将该目录加入 PATH。
+2. 依次运行 `codebot start`、`codebot add .` 和 `codebot index`。
+3. 运行 `codebot skill install`。如果你是 Claude Code，请加上 `--dir ~/.claude/skills`。
+4. 运行 `codebot info`，按语言汇总已建立索引的文件数量。
+
+如果某一步失败，请停止并显示错误信息。不要使用 sudo，也不要从源码编译。
+```
+
+如需自行设置，请按照接下来的两节操作。
 
 ## 安装
 
@@ -35,62 +80,51 @@ irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 </details>
 
-## 提出第一个问题
+## 建立索引并连接智能体
 
-在想要理解的 Git 仓库中打开终端。想一个你不知道在哪里实现的行为，然后询问它在何处或如何实现：
+在 Git 仓库中打开终端，运行：
 
 ```sh
 codebot start
 codebot add .
 codebot index
-codebot ask "where are responses cached" --limit 5
+codebot skill install
 ```
 
-`start` 启动本地服务，`add .` 注册当前仓库，`index` 读取磁盘上的文件，包括已保存但尚未提交的修改。每条 `ask` 结果中的 `path` 是相对于仓库根目录的路径，`start_line` 是定义的起始行。行号从 1 开始。
+`start` 启动本地服务器，`add .` 注册仓库，`index` 读取磁盘上的文件，包括尚未提交的修改。`skill install` 将智能体使用说明写入 `~/.agents/skills/codebot/SKILL.md`。如果使用 Claude Code，请改为运行 `codebot skill install --dir ~/.claude/skills`。
 
-尽量使用可能出现在标识符、路径或文档中的名词和动词。由于大多数标识符使用英语，用英语提问效果通常更好。`ask`（也可写作 `query`）是在本地运行的确定性词法检索，并不理解语义，所以请把排序结果当作候选清单：打开排名靠前的结果核实；如果不相关，就用项目中的领域词汇重新提问。在脚本中加上 `--json`，还能查看实际参与搜索的 `terms`。
+新开一个智能体会话，让它用 codebot 在项目中查找一段代码。如果希望在某个仓库中默认使用 codebot，请将以下内容加入该仓库的 `AGENTS.md` 或 `CLAUDE.md`：
 
-**修改文件或切换分支后，请重新运行 `codebot index`。** 提问和搜索都使用最近一次成功建立的索引。用完后，运行 `codebot stop` 停止服务。索引会保留在磁盘上，下次运行 `codebot start` 即可继续使用。
+```md
+## Finding code
 
-## 查找已知名称
-
-如果已经知道函数、类或方法的名称，请使用更精准的 `search`：
-
-```sh
-codebot search main --limit 5
+- Use `codebot ask "QUESTION" --json` to find where a behavior is implemented.
+- Use `codebot search NAME --format locations --json` when you know the name.
+- Run `codebot index --json` after changing files or switching branches.
+- Read the returned lines before relying on them. Use `rg` for strings, callers,
+  and anything codebot misses.
 ```
 
-## 缩小搜索范围
+**编辑文件或切换分支后，请重新运行 `codebot index`。** 结果来自最近一次成功建立的索引。`codebot stop` 会停止服务器，索引仍保留在磁盘上。
 
-搜索区分大小写。你可以只输入名称的一部分，完全匹配的结果会排在前面。如果多个类都定义了 `render`，可以试试 `Widget.render`，也可以按语言和定义类型筛选：
+## 查找代码
 
-```sh
-codebot search Widget.render
-codebot search render --lang python,typescript --kind method --json
-```
+| 已知信息 | 使用 |
+|---|---|
+| 代码的作用 | `codebot ask "where are responses cached" --json` |
+| 完整或部分名称 | `codebot search Widget.render --json` |
+| 某个字符串，或需要查找某个函数的调用方 | 文本搜索或语言服务器 |
 
-运行 `codebot languages` 查看可用的语言标识符。在脚本中可以加上 `--json`，方便处理搜索结果。如果想让[编程智能体](https://codebot.alejo-ortega.xyz/zh/skill/)使用同一份索引，请运行 `codebot skill install`。使用说明默认保存在 `~/.agents/skills/codebot/SKILL.md`。
+- `ask` 将问题中的单词与名称、路径、文档、签名和源码开头进行匹配。它并不理解语义：如果代码没有把二者联系起来，“authentication” 就找不到 `login`。用英语提问，并使用项目中的词汇，效果最好。
+- `search` 区分大小写，完全匹配的结果排在前面。
+- 两者都可以用 `--lang python,typescript` 或 `--kind method` 缩小范围。运行 `codebot languages` 可查看语言标识符。
+- 排名第一的结果只是线索。请打开 `path` 的 `start_line` 处进行确认。
+
+命令失败时，`--json` 会返回 `error.code`，例如 `INDEX_MISSING`。[智能体指南](https://codebot.alejo-ortega.xyz/zh/skill/)列出了每个错误码的处理方法。
 
 ## 在浏览器中探索项目
 
-建立索引后，运行 `codebot visualize`。终端会显示一个本地网址，支持 WebGL 的浏览器会打开项目结构图。查看器已内置，无需安装 Node.js。
-
-- **Architecture** 按目录或软件包对文件分组。点击一个分组即可浏览其中的文件。
-- **Dependencies** 显示导入关系。双击文件可以查看它导入了哪些文件，以及哪些文件导入了它。
-- **Symbols** 展示分组中的定义。按 **Ctrl+K**（macOS 上按 **Cmd+K**）搜索，按 **F** 让整个结构图适应窗口大小，按 **Esc** 返回上一步。
-
-任何能访问该本地端口的人都可以看到图中的路径、定义信息和关联关系。按 **Ctrl+C** 关闭查看器。修改代码后，运行 `codebot index` 并重新打开查看器，就能看到更新后的结构图。
-
-<details>
-<summary>查看器选项和支持的导入方式</summary>
-
-使用 `codebot visualize --no-open --port 4399` 可以指定端口并关闭自动启动浏览器的功能。加上 `--json` 时，第一行的 `data.url` 字段会给出访问地址。
-
-文件被引用的次数越多，或包含的定义越多，在图中就显示得越大。如果项目有多个分组，且文件总数超过 5,000，概览图会按组汇总文件和关联关系。
-
-codebot 可以解析已索引文件之间的 JavaScript、TypeScript 和 TSX 静态导入与再导出。它支持相对路径，也支持仓库根目录下 `tsconfig.json` 中的 `baseUrl` 和 `paths`。配置文件必须使用无注释的标准 JSON。外部依赖包、动态导入、CommonJS 调用和继承的配置不在解析范围内。其他语言也可以浏览文件和定义。
-
-</details>
+建立索引后，运行 `codebot visualize` 即可打开本地结构图，查看文件、JavaScript 和 TypeScript 导入关系以及定义。能访问该本地端口的任何人都可以读取图中的内容。按 **Ctrl+C** 关闭。操作方式和限制见[查看器参考](https://codebot.alejo-ortega.xyz/zh/commands/#浏览器查看器)。
 
 ## 使用多个 Git 工作树
 

@@ -1,11 +1,13 @@
 ---
 title: Quickstart
-description: Install codebot, index a Git repository, and ask a plain-language question to open the right line of code.
+description: Install codebot, index a Git repository, connect your coding agent, and find your first piece of code.
 ---
 import Install from '../../Install.astro';
 import DocLink from '../../DocLink.astro';
 
-Pick a behavior in your project whose implementation you want to read. You’ll ask codebot where it lives, then open the most promising file and line. All you need is [Git](https://git-scm.com/downloads) and a repository on your computer.
+You’ll install codebot, index a repository, and connect your coding agent. All you need is [Git](https://git-scm.com/downloads) and a repository on your computer.
+
+**Want your agent to do the setup?** Paste the <DocLink hash="install">setup prompt</DocLink> into it. It covers steps 1 to 3.
 
 ## 1. Install codebot
 
@@ -21,7 +23,7 @@ The installer verifies the download and puts `codebot` in `~/.local/bin`. If you
 To choose a release or install directory, set `CODEBOT_VERSION` or `CODEBOT_INSTALL_DIR`. For example, in Bash:
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.1 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.2 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 On an Intel Mac, build from source. Install stable Rust, a C compiler, and Make, then run `cargo install --locked --path .` from the root of the [codebot repository](https://github.com/alejo-ortega/codebot).
@@ -42,7 +44,25 @@ codebot index
 
 Check the `files` count in the output. If it’s zero, run `codebot info` to check the project path and `codebot languages` to see which files codebot recognizes.
 
-## 3. Ask a question
+## 3. Connect your coding agent
+
+Install the skill that teaches your agent when and how to use codebot:
+
+```sh
+codebot skill install
+```
+
+For Claude Code, run `codebot skill install --dir ~/.claude/skills` instead. Start a new agent session and ask it about your project:
+
+```text wrap
+Use codebot to find where database connections are pooled. Show me the file and line, then explain the code.
+```
+
+The agent should run `codebot ask` and open the lines it returns. The <DocLink page="skill">agent guide</DocLink> covers other clients, project instructions, and errors.
+
+## 4. Ask a question yourself
+
+You can run the same commands your agent does.
 
 Describe the behavior using nouns and verbs likely to appear in identifiers, paths, or documentation:
 
@@ -75,7 +95,7 @@ Open `path` relative to the repository root and go to `start_line`. Line numbers
 - **No useful results?** Rephrase with domain words used in the project. Run with `--json` and inspect `terms` to see which words were actually searched. Unrelated synonyms will not match.
 - **Results too broad?** Add the object, file format or operation you care about, or use `--lang` and `--kind`. See the <DocLink page="commands">command reference</DocLink> for examples.
 
-## 4. Look up a known name
+## 5. Look up a known name
 
 When you already know the name, use `search` instead. It is case-sensitive and lists exact matches first:
 

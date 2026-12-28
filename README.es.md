@@ -2,21 +2,60 @@
 
 [English](README.md) · **Español** · [简体中文](README.zh.md)
 
-Cuando no sepas dónde se implementa un comportamiento, pregúntalo en lenguaje
-natural. codebot convierte las palabras en una consulta léxica local y
-determinista sobre nombres de definiciones, rutas, documentación, firmas y texto
-inicial del código, y luego muestra las ubicaciones por donde conviene empezar
-a leer. Por ejemplo, en el repositorio `requests`, `codebot ask "how are outgoing HTTP requests prepared before sending"`
-sitúa en primer lugar la [línea 351 de `src/requests/models.py`](https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351),
-donde empieza `PreparedRequest.prepare`. Si ya conoces el nombre exacto,
-`search` ofrece una búsqueda más precisa.
+**Un índice de código local para agentes de programación.** Tu agente pregunta
+en lenguaje natural dónde está un comportamiento. codebot devuelve archivos y
+líneas ordenados por relevancia para que abra el código correcto sin tener que
+buscarlo.
 
-codebot busca en tu equipo y admite [53 lenguajes y formatos de archivo](https://codebot.alejo-ortega.xyz/es/languages/).
-Un solo ejecutable incluye la interfaz de línea de comandos, un servidor en
-segundo plano, un visor para el navegador e instrucciones opcionales para tu
-agente de programación.
+```sh
+codebot ask "how are outgoing HTTP requests prepared" --limit 1
+```
 
-[Inicio rápido](https://codebot.alejo-ortega.xyz/es/quickstart/) · [Referencia de la CLI](https://codebot.alejo-ortega.xyz/es/commands/) · [Versiones](https://github.com/alejo-ortega/codebot/releases)
+En el repositorio Python `requests`, la respuesta es
+[`PreparedRequest.prepare`](https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351):
+
+```json
+{
+  "results": [
+    {
+      "end_line": 377,
+      "kind": "method",
+      "name": "prepare",
+      "path": "src/requests/models.py",
+      "start_line": 351
+    }
+  ],
+  "terms": ["outgo", "http", "request", "prepar"],
+  "truncated": true
+}
+```
+
+- **Local.** Las búsquedas no usan modelos, claves de API ni la red. Tu código no sale de tu equipo.
+- **Predecible.** El mismo índice y la misma pregunta dan el mismo orden, y `terms` muestra las palabras buscadas.
+- **Fácil de invocar.** Salida `--json`, códigos de error estables y una habilidad para agentes incluida.
+- **Amplio.** Un solo ejecutable para [53 lenguajes y formatos](https://codebot.alejo-ortega.xyz/es/languages/), con un índice independiente por cada árbol de trabajo de Git.
+
+[Guía para agentes](https://codebot.alejo-ortega.xyz/es/skill/) · [Inicio rápido](https://codebot.alejo-ortega.xyz/es/quickstart/) · [Referencia de la CLI](https://codebot.alejo-ortega.xyz/es/commands/) · [Pruebas de rendimiento](https://codebot.alejo-ortega.xyz/es/benchmarks/) · [Versiones](https://github.com/alejo-ortega/codebot/releases)
+
+## Configúralo con tu agente
+
+Pega esto en tu agente de programación desde el repositorio que quieras indexar:
+
+```text
+Configura codebot en este repositorio Git. Comprueba que Git esté instalado y ejecuta el comando que corresponda a mi sistema:
+
+Linux o macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+PowerShell en Windows: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
+
+1. Ejecuta `codebot --version`. Si hace falta, usa el ejecutable de ~/.local/bin y explícame cómo añadir ese directorio al PATH.
+2. Ejecuta `codebot start`, `codebot add .` y `codebot index`, en ese orden.
+3. Ejecuta `codebot skill install`. Si usas Claude Code, añade `--dir ~/.claude/skills`.
+4. Ejecuta `codebot info` y resume cuántos archivos se indexaron por lenguaje.
+
+Si algún paso falla, detente y muéstrame el error. No uses sudo ni compiles desde el código fuente.
+```
+
+Si prefieres hacerlo tú, sigue las dos secciones siguientes.
 
 ## Instalación
 
@@ -49,95 +88,66 @@ para añadir ese directorio al `PATH` y abre otra terminal.
 
 </details>
 
-## Haz tu primera pregunta
+## Indexa un repositorio y conecta tu agente
 
-Abre una terminal en el repositorio Git que quieras entender. Piensa en un
-comportamiento cuya ubicación desconozcas y pregunta dónde o cómo se implementa:
+En una terminal dentro de tu repositorio Git, ejecuta:
 
 ```sh
 codebot start
 codebot add .
 codebot index
-codebot ask "where are responses cached" --limit 5
+codebot skill install
 ```
 
-`start` inicia el servidor local. `add .` registra tu repositorio.
-`index` lee los archivos del disco, incluidos los cambios que hayas guardado
-sin hacer un *commit*. En cada resultado de `ask`, `path` indica la ruta desde
-la raíz del repositorio y `start_line` la línea donde empieza la definición.
-Las líneas se cuentan desde 1.
+`start` inicia el servidor local, `add .` registra el repositorio e `index` lee
+los archivos del disco, incluidos los cambios sin confirmar. `skill install`
+guarda las instrucciones para tu agente en `~/.agents/skills/codebot/SKILL.md`.
+Si usas Claude Code, ejecuta `codebot skill install --dir ~/.claude/skills`.
 
-Usa sustantivos y verbos que puedan aparecer en identificadores, rutas o
-documentación. Las preguntas rinden mejor en inglés, porque es el idioma de la
-mayoría de los identificadores. `ask` (también se puede escribir `query`) es
-recuperación léxica local y determinista —no comprensión semántica—, así que
-trata el orden como una lista preliminar: abre las primeras coincidencias y, si
-no son relevantes, reformula la pregunta con palabras del dominio del proyecto.
-Añade `--json` en scripts para ver los `terms` que realmente se buscaron.
+Inicia una sesión nueva del agente y pídele que use codebot para encontrar algo
+en tu proyecto. Para que codebot sea la opción predeterminada en un repositorio,
+añade esto a su `AGENTS.md` o `CLAUDE.md`:
 
-**Vuelve a ejecutar `codebot index` cuando edites archivos o cambies de rama.**
-Las preguntas y búsquedas usan el último índice que se generó correctamente.
-Cuando termines, ejecuta `codebot stop`. El índice se conserva en el disco para
-la próxima vez que ejecutes `codebot start`.
+```md
+## Finding code
 
-## Busca un nombre conocido
-
-Cuando ya sepas el nombre de una función, clase o método, usa `search` para una
-búsqueda exacta más precisa:
-
-```sh
-codebot search main --limit 5
+- Use `codebot ask "QUESTION" --json` to find where a behavior is implemented.
+- Use `codebot search NAME --format locations --json` when you know the name.
+- Run `codebot index --json` after changing files or switching branches.
+- Read the returned lines before relying on them. Use `rg` for strings, callers,
+  and anything codebot misses.
 ```
 
-## Acota la búsqueda
+**Ejecuta `codebot index` de nuevo después de editar archivos o cambiar de rama.**
+Los resultados proceden del último índice completado. `codebot stop` detiene el
+servidor y conserva el índice en el disco.
 
-La búsqueda distingue entre mayúsculas y minúsculas. Puedes escribir parte
-del nombre y las coincidencias exactas aparecerán primero. Si varias clases
-definen `render`, prueba con `Widget.render` o filtra por lenguaje y tipo de definición:
+## Encuentra código
 
-```sh
-codebot search Widget.render
-codebot search render --lang python,typescript --kind method --json
-```
+| Conoces | Usa |
+|---|---|
+| Qué hace el código | `codebot ask "where are responses cached" --json` |
+| Un nombre completo o parcial | `codebot search Widget.render --json` |
+| Una cadena, o una función cuyas llamadas necesitas | Búsqueda de texto o un servidor de lenguaje |
 
-Ejecuta `codebot languages` para ver los identificadores de los lenguajes.
-Usa `--json` en tus scripts. Si quieres que tu
-[agente de programación](https://codebot.alejo-ortega.xyz/es/skill/) consulte
-el mismo índice, ejecuta `codebot skill install`. Por defecto, las instrucciones
-se guardan en `~/.agents/skills/codebot/SKILL.md`.
+- `ask` compara las palabras de la pregunta con nombres, rutas, documentación,
+  firmas y texto inicial del código. No entiende el significado:
+  “authentication” no encontrará `login` si el código no los relaciona. Funciona
+  mejor en inglés y con palabras que use el proyecto.
+- `search` distingue mayúsculas de minúsculas y muestra primero las coincidencias exactas.
+- Acota ambos con `--lang python,typescript` o `--kind method`. Consulta los
+  identificadores de lenguaje con `codebot languages`.
+- Toma el primer resultado como una pista. Abre `path` en `start_line` y verifícalo.
+
+Si un comando falla, `--json` devuelve un `error.code`, por ejemplo
+`INDEX_MISSING`. La [guía para agentes](https://codebot.alejo-ortega.xyz/es/skill/) indica cómo resolver cada uno.
 
 ## Explora un proyecto en el navegador
 
-Una vez creado el índice, ejecuta `codebot visualize`. Verás una URL local
-en la terminal y se abrirá un mapa en un navegador con WebGL. El visor viene
-incluido y funciona sin Node.js.
-
-- **Architecture** agrupa los archivos por directorio o paquete. Haz clic en un grupo para ver sus archivos.
-- **Dependencies** muestra las importaciones. Haz doble clic en un archivo para ver qué archivos importa y cuáles lo importan.
-- **Symbols** muestra las definiciones de un grupo. Pulsa **Ctrl+K** (**Cmd+K** en macOS) para buscar, **F** para ajustar el mapa a la pantalla o **Esc** para volver.
-
-Cualquiera que tenga acceso al puerto local puede ver las rutas, definiciones
-y enlaces del mapa. Pulsa **Ctrl+C** para cerrar el visor. Cuando edites archivos,
-ejecuta `codebot index` y vuelve a abrir el visor para ver los cambios.
-
-<details>
-<summary>Opciones del visor e importaciones compatibles</summary>
-
-Usa `codebot visualize --no-open --port 4399` para elegir el puerto y evitar
-que se abra el navegador. Con `--json`, la primera línea contiene `data.url`.
-
-Los archivos con más enlaces entrantes o más definiciones aparecen más grandes
-en el mapa. Si hay más de 5000 archivos repartidos en varios grupos, la vista
-general reúne los archivos y enlaces de cada grupo.
-
-codebot sigue las importaciones y reexportaciones estáticas de JavaScript,
-TypeScript y TSX entre archivos indexados. Admite rutas relativas y las opciones
-`baseUrl` o `paths` de un `tsconfig.json` en la raíz escrito en JSON sin comentarios.
-Omite los paquetes externos, las importaciones dinámicas, las llamadas CommonJS
-y la configuración heredada. En otros lenguajes puedes explorar los archivos
-y las definiciones.
-
-</details>
+Ejecuta `codebot visualize` después de indexar para abrir un mapa local de
+archivos, importaciones de JavaScript y TypeScript, y definiciones. Cualquiera
+con acceso al puerto local puede leer el mapa. Pulsa **Ctrl+C** para cerrarlo.
+Consulta los controles y límites en la [referencia del visor](https://codebot.alejo-ortega.xyz/es/commands/#visor-del-navegador).
 
 ## Trabaja con varios árboles de trabajo de Git
 

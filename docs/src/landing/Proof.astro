@@ -1,0 +1,38 @@
+---
+import { results } from '../benchmarks/results';
+
+/** Published benchmark figures. Labels come from the page; numbers never do. */
+interface Props { task: string; exact: string; latency: string; best: string }
+const { task, exact, latency, best } = Astro.props;
+const { lang } = Astro.locals.starlightRoute;
+
+const rows = results[0].rows;
+const bot = rows.find(({ tool }) => tool === 'codebot')!;
+const others = rows.filter(({ tool }) => tool !== 'codebot');
+const percent = (n: number) => `${Math.round(n * 100)}%`;
+const ms = (n: number) => `${n.toLocaleString(lang, { maximumFractionDigits: 1 })} ms`;
+const figures = [
+  { value: percent(bot.taskHit1!), label: task, other: percent(Math.max(...others.map((row) => row.taskHit1 ?? 0))) },
+  { value: percent(bot.first), label: exact, other: percent(Math.max(...others.map((row) => row.first))) },
+  { value: ms(bot.taskWarm!), label: latency, other: ms(Math.min(...others.map((row) => row.taskWarm ?? Infinity))) },
+];
+---
+<section class="proof">
+  <div class="text"><slot /></div>
+  <ul>
+    {figures.map(({ value, label, other }) => (
+      <li><strong>{value}</strong> <span>{label}</span> <small>{best} {other}</small></li>
+    ))}
+  </ul>
+</section>
+
+<style>
+  .proof { margin: 0 !important; padding-block: clamp(3.5rem, 8vw, 6.5rem); border-top: 1px solid var(--line); }
+  .text { max-width: 42rem; }
+  ul { display: grid; gap: 2rem; margin: 2.75rem 0 0; padding: 0; list-style: none; }
+  li { display: grid; gap: .3rem; margin: 0 !important; align-content: start; }
+  strong { color: var(--sl-color-white); font-size: clamp(3rem, 2rem + 3.4vw, 5rem); font-stretch: 88%; font-weight: 560; letter-spacing: -.055em; line-height: 1; font-variant-numeric: tabular-nums; }
+  span { margin-top: .5rem; max-width: 19rem; color: var(--sl-color-gray-1); line-height: 1.45; }
+  small { color: var(--sl-color-gray-3); font-size: .85rem; }
+  @media (min-width: 50rem) { ul { grid-template-columns: repeat(3, 1fr); gap: 3rem; } }
+</style>

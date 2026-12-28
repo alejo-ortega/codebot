@@ -1,0 +1,140 @@
+---
+title: Guía para agentes
+description: Instala la habilidad de codebot, enseña a tu agente cuándo usar ask y search, y gestiona resultados y errores.
+---
+import DocLink from '../../../DocLink.astro';
+
+codebot ofrece a un agente de programación dos formas de encontrar código: `ask` cuando solo conoce el comportamiento y `search` cuando conoce el nombre. La habilidad incluida le enseña cuál usar, cómo leer los resultados y cómo recuperarse de los errores.
+
+## Instala la habilidad
+
+Primero <DocLink page="quickstart">instala codebot e indexa un repositorio</DocLink>. Después, instala la habilidad una vez por usuario:
+
+| Tu agente lee las habilidades de | Ejecuta |
+| --- | --- |
+| `~/.agents/skills` (predeterminado) | `codebot skill install` |
+| `~/.claude/skills` (Claude Code) | `codebot skill install --dir ~/.claude/skills` |
+| Otro directorio | `codebot skill install --dir RUTA` |
+
+Elige un directorio fuera de tus repositorios Git: codebot se niega a escribir una habilidad dentro de uno. Inicia una sesión nueva del agente para que la cargue.
+
+Para comprobar que funciona, pide a tu agente algo concreto de tu proyecto, por ejemplo:
+
+```text wrap
+Usa codebot para encontrar dónde se guardan las respuestas en caché. Muéstrame el archivo y la línea, y luego explica el código.
+```
+
+El agente debería ejecutar `codebot ask`, abrir las líneas que devuelve y responder a partir del código. Necesita tener `codebot` en su `PATH` y ejecutarse con el mismo usuario que el servidor de codebot. Si trabaja en un entorno aislado, también necesita acceso al <DocLink page="storage">directorio del socket</DocLink>.
+
+## Elige el comando adecuado
+
+| El agente conoce | Usa |
+| --- | --- |
+| Qué hace el código, pero no su nombre | `codebot ask "where are redirects resolved" --json` |
+| Un nombre completo o parcial | `codebot search Session.send --format locations --json` |
+| Una cadena, un comentario o un mensaje de error | Búsqueda de texto, como `rg` |
+| Una definición, y necesita quién la llama o la usa | Búsqueda de texto o un servidor de lenguaje |
+
+`ask` compara las palabras de la pregunta con nombres, rutas, documentación, firmas y las primeras líneas del código. No entiende el significado. Las preguntas funcionan mejor en inglés y con palabras que puedan aparecer en el código.
+
+## Resuelve una pregunta paso a paso
+
+**1. Comprueba el índice.** `info` muestra el árbol de trabajo actual, cuándo se indexó por última vez y qué lenguajes incluye. Ejecuta `index` si pueden haber cambiado los archivos o la rama. Los archivos sin cambios se reutilizan.
+
+```sh
+codebot info --json
+codebot index --json
+```
+
+**2. Pregunta.** Describe el comportamiento y pide pocos resultados.
+
+```sh
+codebot ask "how are outgoing HTTP requests prepared" --limit 2 --json
+```
+
+En el repositorio Python `requests`, la respuesta es:
+
+```json
+{
+  "ok": true,
+  "data": {
+    "results": [
+      {
+        "name": "prepare",
+        "kind": "method",
+        "path": "src/requests/models.py",
+        "start_line": 351,
+        "end_line": 377
+      },
+      {
+        "name": "prepare",
+        "kind": "method",
+        "path": "src/requests/models.py",
+        "start_line": 295,
+        "end_line": 310
+      }
+    ],
+    "terms": ["outgo", "http", "request", "prepar"],
+    "truncated": true
+  }
+}
+```
+
+**3. Lee el código.** Abre `path`, relativo a la raíz del repositorio, desde `start_line` hasta `end_line`. Las líneas se cuentan desde 1. El primer resultado es una pista: confírmalo en el código antes de fiarte de él.
+
+**4. Ajusta si hace falta.** Si los resultados no encajan, consulta en `terms` qué palabras se buscaron y reformula la pregunta con el vocabulario del proyecto. Acota los resultados demasiado amplios con `--lang` o `--kind`. Si `truncated` es `true`, hay más coincidencias de las que permite `--limit`.
+
+**5. Pasa a `search`** en cuanto aparezca un nombre. Distingue mayúsculas de minúsculas y muestra primero las coincidencias exactas.
+
+## Recupérate de los errores
+
+Con `--json`, un comando fallido devuelve `"ok": false` y un objeto `error` con `code` y `message`.
+
+| `error.code` | Qué hacer |
+| --- | --- |
+| `SERVER_UNAVAILABLE` | Ejecuta `codebot start` |
+| `PROJECT_NOT_REGISTERED` | Ejecuta `codebot add .` si tienes permiso para registrar el repositorio |
+| `WORKTREE_UNKNOWN` | Ejecuta `codebot worktree sync` |
+| `INDEX_MISSING` | Ejecuta `codebot index` |
+| `GIT_ERROR` | Comprueba el directorio de trabajo y la instalación de Git |
+| `INVALID_ARGUMENT` | Corrige el comando según las instrucciones de uso de `message` |
+| `COMMAND_FAILED` | Lee `message` y ejecuta `codebot doctor --json` |
+
+Reintenta una vez. Si codebot sigue fallando, el agente debería recurrir a la búsqueda de texto e informar del problema. Una lista `results` vacía es una búsqueda correcta sin coincidencias, no un error.
+
+## Añade una instrucción al proyecto
+
+Es posible que un agente siga usando la búsqueda de texto por costumbre. Una nota breve en el `AGENTS.md` o `CLAUDE.md` de tu repositorio deja clara la preferencia:
+
+```text
+## Finding code
+
+- Use `codebot ask "QUESTION" --json` to find where a behavior is implemented.
+- Use `codebot search NAME --format locations --json` when you know the name.
+- Run `codebot index --json` after changing files or switching branches.
+- Read the returned lines before relying on them. Use `rg` for strings, callers,
+  and anything codebot misses.
+```
+
+## Usa agentes en árboles de trabajo paralelos
+
+Cada árbol de trabajo de Git tiene su propio índice, así que los agentes de ramas distintas obtienen resultados de sus propios archivos. En un árbol nuevo, ejecuta:
+
+```sh
+codebot worktree sync
+codebot index
+```
+
+codebot reutiliza el análisis de los archivos que ya ha visto en otro árbol. Consulta los detalles en <DocLink page="storage">almacenamiento y árboles de trabajo</DocLink>.
+
+## Actualiza o elimina la habilidad
+
+Después de actualizar codebot, actualiza también la habilidad. Usa el mismo `--dir` con el que la instalaste.
+
+```sh
+codebot skill status
+codebot skill update
+codebot skill uninstall
+```
+
+`update` y `uninstall` no tocan un archivo que hayas editado. Haz una copia y muévelo antes. Para leer las instrucciones sin instalarlas, ejecuta `codebot skill show`.

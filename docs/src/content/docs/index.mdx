@@ -1,36 +1,79 @@
 ---
 title: codebot
-description: Ask plain-language questions about a Git repository and open the most relevant definitions locally across 53 languages and file formats.
+description: A local code index for coding agents. Ask where a behavior lives in plain language and get ranked files and line numbers across 53 languages and formats.
 template: splash
 hero:
-  title: Where does this behavior live?
-  tagline: Ask codebot a plain-language question about your Git repository. It uses deterministic local lexical evidence to rank definitions and show the files and lines to read first — no model, no key, no network.
-  image:
-    html: |
-      <figure class="lookup">
-        <figcaption>In the Python requests repository</figcaption>
-        <code>codebot ask "how are outgoing HTTP requests prepared"</code>
-        <a href="https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351">src/requests/models.py:351</a>
-        <code>def prepare(</code>
-      </figure>
+  title: Point your agent at the right line of code
+  tagline: codebot is a local code index for coding agents. They ask where a behavior lives, in plain language, and get back ranked files and line numbers. No model, no API key, and your code stays on your machine.
   actions:
-    - text: Ask your first question
-      link: /quickstart/
-      icon: right-arrow
-    - text: Set up your coding agent
+    - text: Set up your agent
       link: /skill/
+    - text: Read the quickstart
+      link: /quickstart/
       variant: secondary
 ---
-import { Card, CardGrid, TabItem } from '@astrojs/starlight/components';
+import { TabItem } from '@astrojs/starlight/components';
 import Install from '../../Install.astro';
 import DocLink from '../../DocLink.astro';
+import Band from '../../landing/Band.astro';
+import Grid from '../../landing/Grid.astro';
+import Proof from '../../landing/Proof.astro';
 
-## Install codebot
+<Band>
 
-You’ll need Git and a terminal (PowerShell on Windows). Choose your platform, or copy the instructions for your coding agent.
+## Ask, then read, then verify
 
+An agent dropped into an unfamiliar repository has a task but no symbol name. codebot turns the task’s own words into a short list of places to open.
+
+1. **Ask.** The agent describes the behavior. codebot ranks matching definitions.
+2. **Read.** Each result has a path and a line range, so the agent can open just those lines.
+3. **Verify.** A top result is a lead. The agent confirms it in the source before acting on it.
+
+<Fragment slot="aside">
+
+```sh wrap frame="code" title="The agent asks, in psf/requests"
+codebot ask "how are outgoing HTTP requests prepared before sending" \
+  --limit 2 --json
+```
+
+```json wrap title="codebot answers"
+{
+  "ok": true,
+  "data": {
+    "results": [
+      {
+        "name": "prepare", "kind": "method",
+        "path": "src/requests/models.py", "start_line": 351, "end_line": 377
+      },
+      {
+        "name": "prepare", "kind": "method",
+        "path": "src/requests/models.py", "start_line": 295, "end_line": 310
+      }
+    ],
+    "terms": ["outgo", "http", "request", "prepar", "send"],
+    "truncated": true
+  }
+}
+```
+
+```sh frame="code" title="The agent reads only what it needs"
+sed -n '351,377p' src/requests/models.py
+```
+
+</Fragment>
+</Band>
+
+<Band flip id="install">
+
+## Set up by pasting one prompt
+
+Give this to your coding agent in the repository you want to index. It installs codebot, builds the index, and adds the skill that teaches the agent when to use it.
+
+Prefer to do it yourself? Pick your platform’s tab, then follow the <DocLink page="quickstart">quickstart</DocLink>. The installers verify the download and support Linux (x86_64 and ARM64), macOS (Apple silicon), and Windows (x64).
+
+<Fragment slot="aside">
 <Install>
-<TabItem label="Agent prompt" icon="star">
+<TabItem slot="agent" label="Agent prompt" icon="star">
 
 ```text wrap
 Set up codebot in this Git repository. Check that Git is installed, then use the command for my platform:
@@ -48,30 +91,102 @@ If a step fails, stop and show me the error. Do not use sudo or build from sourc
 
 </TabItem>
 </Install>
+</Fragment>
+</Band>
 
-The [shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) and [PowerShell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.ps1) installers verify the download and put `codebot` in `~/.local/bin`. They support Linux (x86_64 and ARM64), macOS (Apple silicon), and Windows (x64).
+<Grid>
+<Fragment slot="intro">
 
-## Try it in your repository
+## Built to be called by a program
 
-Open a terminal in your project, index it, and ask about a behavior whose location you do not know:
+Any agent that can run a shell command can use codebot. There is no SDK to add and no service to sign up for.
 
-```sh
-codebot start
-codebot add .
-codebot index
-codebot ask "where are responses cached" --limit 5
+</Fragment>
+
+<div>
+
+### Errors that say what to do next
+
+Failures carry a stable code. The skill maps each one to a command, so an agent can recover without guessing.
+
+```json wrap
+{"ok":false,"error":{"code":"INDEX_MISSING","message":"INDEX_MISSING: run codebot index"}}
 ```
 
-Look for `path` and `start_line` in each result, then open those lines and verify the code. Use nouns and verbs likely to appear in identifiers or documentation. The same index covers <DocLink page="languages">53 languages and file formats</DocLink>. Run `codebot index` again after editing files or switching branches.
+</div>
+<div>
 
-<CardGrid>
-  <Card title="Know the exact name?" icon="magnifier">
-    Use `codebot search Widget.render` for a sharper name lookup. Exact matches rank first, and language or kind filters narrow ambiguous names.
-  </Card>
-  <Card title="Explore an unfamiliar project" icon="laptop">
-    Run `codebot visualize` to open a map in your browser. Pick a file to see what it defines or follow imports in JavaScript and TypeScript.
-  </Card>
-  <Card title="Work on two branches at once" icon="document">
-    Each <DocLink page="storage">Git worktree</DocLink> has its own index. When you index a second worktree, codebot skips parsing files it has already seen.
-  </Card>
-</CardGrid>
+### The same question, the same answer
+
+Ranking is lexical and deterministic. `terms` shows exactly which words were searched, so a poor result tells the agent how to rephrase.
+
+```json
+"terms": ["templat", "pars", "ast"]
+```
+
+</div>
+<div>
+
+### Ready for parallel worktrees
+
+Each <DocLink page="storage">Git worktree</DocLink> keeps its own index, and identical files are parsed once. Agents on separate branches don’t see each other’s code.
+
+```sh frame="none"
+codebot worktree sync && codebot index
+```
+
+</div>
+<div>
+
+### One tool for a mixed codebase
+
+A single executable covers <DocLink page="languages">53 languages and formats</DocLink>, including components, configuration, and Markdown.
+
+```sh frame="none"
+codebot search render --lang vue,tsx --json
+```
+
+</div>
+</Grid>
+
+<Proof
+  task="of task questions ranked an accepted definition first"
+  exact="of exact-name lookups ranked the definition first"
+  latency="median time to answer a repeat question"
+  best="Best of the other tools:"
+>
+
+## Measured against five other tools
+
+We ran codebot, Ctags, ripgrep, Trail, CodeGraph and Graphify on five open-source repositories. The task set is small, ten questions that we wrote and reviewed ourselves, so read the <DocLink page="benchmarks">method and limits</DocLink> before relying on it. It measures finding code, not how well an agent completes a task.
+
+</Proof>
+
+<Grid>
+<Fragment slot="intro">
+
+## Know when to use something else
+
+codebot matches words. It doesn’t understand meaning, so asking about “authentication” won’t find `login` unless the code connects them.
+
+</Fragment>
+
+<div>
+
+### Use codebot to
+
+- Find where a behavior is implemented
+- Jump to a function, class, or config key by name
+- Get oriented in an unfamiliar repository
+
+</div>
+<div>
+
+### Use another tool to
+
+- Find callers and references, or judge the impact of a change
+- Search strings, comments, and generated code
+- Search edits you haven’t indexed yet
+
+</div>
+</Grid>

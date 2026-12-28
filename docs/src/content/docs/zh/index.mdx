@@ -1,36 +1,79 @@
 ---
 title: codebot
-description: 用自然语言询问 Git 仓库，在本地打开最相关的定义。支持 53 种编程语言和文件格式。
+description: 面向编程智能体的本地代码索引。用自然语言询问某个行为在哪里实现，即可得到排序后的文件和行号，支持 53 种语言和文件格式。
 template: splash
 hero:
-  title: 这个行为在哪里实现？
-  tagline: 用自然语言向 codebot 询问你的 Git 仓库。它会使用本地、确定性的词法证据为定义排序，并给出值得优先阅读的文件和行号——不用模型、不需要密钥、不联网。
-  image:
-    html: |
-      <figure class="lookup">
-        <figcaption>以 Python requests 仓库为例</figcaption>
-        <code>codebot ask "how are outgoing HTTP requests prepared"</code>
-        <a href="https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351">src/requests/models.py:351</a>
-        <code>def prepare(</code>
-      </figure>
+  title: 让智能体直达正确的代码行
+  tagline: codebot 是面向编程智能体的本地代码索引。智能体用自然语言询问某个行为在哪里实现，就能得到排序后的文件和行号。不用模型，不需要 API 密钥，代码始终留在你的电脑上。
   actions:
-    - text: 提出第一个问题
-      link: /zh/quickstart/
-      icon: right-arrow
-    - text: 配置编程智能体
+    - text: 设置智能体
       link: /zh/skill/
+    - text: 查看快速入门
+      link: /zh/quickstart/
       variant: secondary
 ---
-import { Card, CardGrid, TabItem } from '@astrojs/starlight/components';
+import { TabItem } from '@astrojs/starlight/components';
 import Install from '../../../Install.astro';
 import DocLink from '../../../DocLink.astro';
+import Band from '../../../landing/Band.astro';
+import Grid from '../../../landing/Grid.astro';
+import Proof from '../../../landing/Proof.astro';
 
-## 安装 codebot
+<Band>
 
-请先安装 Git 并打开终端（Windows 上请用 PowerShell）。选择适合你系统的命令，也可以复制提示词，让编程智能体帮你安装。
+## 先提问，再阅读，后验证
 
+智能体刚进入陌生仓库时，手里只有任务，没有符号名称。codebot 会用任务中的词，列出少量值得打开的位置。
+
+1. **提问。** 智能体描述行为，codebot 对匹配的定义排序。
+2. **阅读。** 每条结果都有路径和行号范围，智能体只需打开这些行。
+3. **验证。** 排名第一的结果只是线索。智能体先在源码中确认，再采取行动。
+
+<Fragment slot="aside">
+
+```sh wrap frame="code" title="智能体在 psf/requests 中提问"
+codebot ask "how are outgoing HTTP requests prepared before sending" \
+  --limit 2 --json
+```
+
+```json wrap title="codebot 的回答"
+{
+  "ok": true,
+  "data": {
+    "results": [
+      {
+        "name": "prepare", "kind": "method",
+        "path": "src/requests/models.py", "start_line": 351, "end_line": 377
+      },
+      {
+        "name": "prepare", "kind": "method",
+        "path": "src/requests/models.py", "start_line": 295, "end_line": 310
+      }
+    ],
+    "terms": ["outgo", "http", "request", "prepar", "send"],
+    "truncated": true
+  }
+}
+```
+
+```sh frame="code" title="智能体只读取需要的部分"
+sed -n '351,377p' src/requests/models.py
+```
+
+</Fragment>
+</Band>
+
+<Band flip id="install">
+
+## 粘贴一段提示词即可完成设置
+
+在要索引的仓库中，把这段提示词交给编程智能体。它会安装 codebot、建立索引，并添加技能，让智能体知道何时使用 codebot。
+
+想自己动手？请选择对应系统的标签页，再按照<DocLink page="quickstart">快速入门</DocLink>操作。安装脚本会校验下载的文件，支持 Linux（x86_64 和 ARM64）、macOS（Apple 芯片）和 Windows（x64）。
+
+<Fragment slot="aside">
 <Install>
-<TabItem label="智能体提示词" icon="star">
+<TabItem slot="agent" label="智能体提示词" icon="star">
 
 ```text wrap
 请在当前 Git 仓库中配置 codebot。先确认系统已安装 Git，再根据我的操作系统选择相应的命令：
@@ -48,30 +91,102 @@ Windows PowerShell：irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 </TabItem>
 </Install>
+</Fragment>
+</Band>
 
-[Shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) 和 [PowerShell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.ps1) 安装脚本会校验下载的文件，并将 `codebot` 安装到 `~/.local/bin`。支持 Linux（x86_64 和 ARM64）、macOS（Apple 芯片）和 Windows（x64）。
+<Grid>
+<Fragment slot="intro">
 
-## 在你的仓库里试一试
+## 为程序调用而设计
 
-在项目目录中打开终端并建立索引，然后询问一个你不知道在哪里实现的行为：
+任何能运行 shell 命令的智能体都能使用 codebot。无需添加 SDK，也无需注册服务。
 
-```sh
-codebot start
-codebot add .
-codebot index
-codebot ask "where are responses cached" --limit 5
+</Fragment>
+
+<div>
+
+### 错误信息会指明下一步
+
+每种失败都有稳定的错误码。技能为每个错误码给出对应的命令，智能体无需猜测即可恢复。
+
+```json wrap
+{"ok":false,"error":{"code":"INDEX_MISSING","message":"INDEX_MISSING: run codebot index"}}
 ```
 
-查看每条结果中的 `path`（文件路径）和 `start_line`（起始行号），再打开对应位置核实代码。尽量使用可能出现在标识符或文档中的名词和动词。同一份索引支持 <DocLink page="languages">53 种语言和文件格式</DocLink>。修改文件或切换分支后，请重新运行 `codebot index`。
+</div>
+<div>
 
-<CardGrid>
-  <Card title="知道确切名称？" icon="magnifier">
-    使用 `codebot search Widget.render` 进行更精准的名称查找。完全匹配会排在前面，还可以用语言和定义类型筛选重名结果。
-  </Card>
-  <Card title="了解陌生项目的结构" icon="laptop">
-    运行 `codebot visualize` 在浏览器中打开项目结构图。选择文件就能查看其中的定义。对于 JavaScript 和 TypeScript 文件，还可以沿着导入关系浏览代码。
-  </Card>
-  <Card title="同时开发两个分支" icon="document">
-    每个 <DocLink page="storage">Git 工作树</DocLink>都有独立的索引。为第二个工作树建立索引时，如果文件内容相同，codebot 就会复用已有的解析结果。
-  </Card>
-</CardGrid>
+### 同样的问题，同样的答案
+
+排序基于词法，结果是确定的。`terms` 会列出实际检索的单词，结果不理想时，智能体就知道该如何改写问题。
+
+```json
+"terms": ["templat", "pars", "ast"]
+```
+
+</div>
+<div>
+
+### 支持并行工作树
+
+每个 <DocLink page="storage">Git 工作树</DocLink>都有自己的索引，相同的文件只解析一次。不同分支上的智能体不会看到彼此的代码。
+
+```sh frame="none"
+codebot worktree sync && codebot index
+```
+
+</div>
+<div>
+
+### 一个工具，覆盖混合代码库
+
+一个可执行文件支持 <DocLink page="languages">53 种语言和文件格式</DocLink>，包括组件、配置和 Markdown。
+
+```sh frame="none"
+codebot search render --lang vue,tsx --json
+```
+
+</div>
+</Grid>
+
+<Proof
+  task="的任务问题将认可的定义排在第一位"
+  exact="的精确名称查找将目标定义排在第一位"
+  latency="再次提问时的响应时间中位数"
+  best="其他工具的最佳成绩："
+>
+
+## 与另外五款工具对比
+
+我们在五个开源仓库上测试了 codebot、Ctags、ripgrep、Trail、CodeGraph 和 Graphify。任务集很小，只有十个由我们自己编写和审核的问题，参考结果前请先阅读<DocLink page="benchmarks">测试方法和局限</DocLink>。它衡量的是能否找到代码，而不是智能体完成任务的效果。
+
+</Proof>
+
+<Grid>
+<Fragment slot="intro">
+
+## 何时使用其他工具
+
+codebot 匹配的是单词，并不理解语义。如果代码中没有把二者联系起来，询问 “authentication” 就找不到 `login`。
+
+</Fragment>
+
+<div>
+
+### 适合使用 codebot
+
+- 查找某个行为在哪里实现
+- 按名称跳转到函数、类或配置项
+- 熟悉陌生的仓库
+
+</div>
+<div>
+
+### 适合使用其他工具
+
+- 查找调用方和引用，或评估改动的影响
+- 搜索字符串、注释和生成的代码
+- 搜索尚未建立索引的修改
+
+</div>
+</Grid>

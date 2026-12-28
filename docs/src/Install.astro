@@ -4,12 +4,12 @@ import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
 const { lang } = Astro.locals.starlightRoute;
 ---
 
-<Tabs syncKey="installer">
+<Tabs syncKey={Astro.slots.has('agent') ? undefined : 'installer'}>
+  <slot name="agent" />
   <TabItem label="Linux / macOS" icon="download">
     <Code locale={lang} lang="sh" wrap code="curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash" />
   </TabItem>
   <TabItem label="Windows" icon="window">
     <Code locale={lang} lang="powershell" wrap code="irm https://codebot.alejo-ortega.xyz/install.ps1 | iex" />
   </TabItem>
-  <slot />
 </Tabs>

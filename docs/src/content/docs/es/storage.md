@@ -1,6 +1,20 @@
 ---
 title: Almacenamiento y árboles de trabajo
+description: Cómo guarda codebot su índice, comparte trabajo entre árboles de trabajo de Git y decide qué archivos leer.
 ---
+## Usa un árbol de trabajo para cada agente
+
+Cada árbol de trabajo tiene su propio índice, así que los agentes de ramas distintas no ven en sus resultados los cambios de los demás. Todos comparten un servidor. Después de crear un árbol, ejecuta estos comandos dentro de él:
+
+```sh
+codebot worktree sync
+codebot index
+```
+
+Consulta `cache_hits` en la salida para saber cuántos archivos reutilizaron un análisis anterior. Después de eliminar un árbol, ejecuta otra vez `codebot worktree sync` desde uno de los que quedan.
+
+## Cómo funciona la indexación
+
 El directorio común de Git identifica un repositorio. Cada raíz de un árbol de trabajo tiene su propio mapa de archivos y la fecha de la última indexación (en segundos desde la época de Unix). Se puede cambiar de rama sin mover el árbol de trabajo.
 
 `index` lee los archivos compatibles, tanto los que Git rastrea como los que no rastrea pero tampoco ignora. Omite los enlaces simbólicos, los datos binarios con bytes NUL y los datos que no son UTF-8 válido. Cada fila guarda el tamaño y la fecha de modificación del archivo. Si ambos coinciden con la fila anterior y el lenguaje, la gramática y la revisión del extractor siguen vigentes, el archivo se reutiliza sin leerlo ni calcular su hash. En caso contrario, codebot lo lee y calcula su hash BLAKE3. SQLite almacena en caché las definiciones según el lenguaje, la versión de la gramática, la revisión del extractor y el hash, de modo que los archivos idénticos con el mismo modo de análisis comparten trabajo entre proyectos. Los nombres de archivo de los componentes se guardan por separado de las definiciones compartidas. Esta optimización confía en la fecha de modificación; si una herramienta cambia el contenido conservando el tamaño y la fecha, actualiza la fecha (por ejemplo con `touch path`) antes de indexar.
