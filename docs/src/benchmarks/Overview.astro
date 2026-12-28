@@ -11,6 +11,12 @@ const wins = repos.filter(({ rows }) => {
   const edit = rows.find(row => row.tool === 'codebot')!.edit!;
   return rows.every(row => row.edit === null || row.edit >= edit);
 });
+const exactPeer = Math.min(codegraph.lookup, graphify.lookup);
+const taskPeers = [all.rows.find(row => row.tool === 'trail')!, codegraph, graphify]
+  .map(row => row.taskWarm)
+  .filter((value): value is number => value !== null);
+const taskPeer = taskPeers.length ? Math.min(...taskPeers) : null;
+const pct = (value: number) => +((value * 100).toFixed(1));
 ---
 
 <div class="overview not-content">
@@ -20,9 +26,11 @@ const wins = repos.filter(({ rows }) => {
     <span>{repos.length} repositories</span>
     <span>{run.trials} trials each</span>
   </div>
-  <p><strong>codebot found all 40 definitions in the top five</strong> with a median lookup {Math.round(graphify.lookup / bot.lookup)}×
-    faster than Graphify and {Math.round(codegraph.lookup / bot.lookup)}× faster than CodeGraph.
-    Ctags had the fastest lookups and placed 38 of 40 in the top five.</p>
+  <p><strong>codebot ranked {pct(bot.first)}% of exact-name lookups first and {bot.taskHit1 === null ? '—' : pct(bot.taskHit1)}% of task questions first.</strong>{' '}
+    Exact lookups were {Math.round(exactPeer / bot.lookup)}× faster than the quicker of CodeGraph and Graphify by median time.
+    {bot.taskWarm !== null && taskPeer !== null && (
+      <span>Task questions were {Math.round(taskPeer / bot.taskWarm)}× faster than the quickest measured alternative by warm median, with {pct(bot.taskHit5!)}% reaching the top five.</span>
+    )}</p>
   <dl>
     <div>
       <dt>

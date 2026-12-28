@@ -6,119 +6,77 @@ tableOfContents: false
 
 import Overview from '../../benchmarks/Overview.astro';
 import Comparison from '../../benchmarks/Comparison.astro';
-import DocLink from '../../DocLink.astro';
-import { rankingCases } from '../../benchmarks/results';
+import { eventCount } from '../../benchmarks/results';
 
 <Overview />
 
 <Comparison />
 
-[Choosing a tool](#choosing-a-tool) · [Measuring the right job](#measuring-the-right-job) · [Optimization priorities](#optimization-priorities) · [Reproduce the results](#reproduce-the-results)
+[Choosing a tool](#choosing-a-tool) · [Measuring the right job](#measuring-the-right-job) · [Retrieval limits](#retrieval-limits-shown-by-the-questions) · [Reproduce the results](#reproduce-the-results)
 
 ## Choosing a tool
 
-- **One search in a fresh checkout:** ripgrep needs no index. On Django it
-  returned text in 102 ms, but only two of eight names had the declaration
-  among the first five matches. For exact tags, Ctags built the index in
-  725 ms and found all eight in the top five.
-- **Repeated edits or linked worktrees:** codebot refreshed the index and
-  indexed a second worktree fastest on every repository. On Django that took
-  196 ms and 164 ms respectively, compared with 697 ms and 627 ms for Ctags.
-- **When you know the type:** try `codebot search Session.send --limit 1`.
-  The target ranked third for `send` and first for `Session.send`. Both
-  codebot and Graphify ranked all ten qualified targets first.
+- **When you know the exact name:** use `codebot search`. In this run it
+  combined perfect exact-name accuracy with single-digit-millisecond median
+  lookups. Ctags has cheaper one-shot lookups, but lower first-result
+  accuracy, no qualified-name support in the tested command and no
+  natural-language interface.
+- **When you only have a task description:** use `codebot ask`. The Task
+  questions view compares native question interfaces. codebot is lexical and
+  deterministic: it returns a compact shortlist of locations to read, not a
+  prose answer. Trail, CodeGraph and Graphify return richer context when you
+  need that context immediately.
+- **One search in a fresh checkout:** ripgrep needs no index, but it scans
+  text rather than definitions. Ctags builds a small exact-tag index quickly.
+  Repeated work is where codebot's slightly heavier parser index pays off.
+- **Repeated edits or linked worktrees:** use the Updates view. codebot
+  reuses unchanged parse objects and shares them across linked worktrees
+  instead of rebuilding the whole index.
 - **When you need call or import relationships:** Trail, CodeGraph and
-  Graphify build richer graphs. This test counts their indexing costs and
-  scores only definition locations. CodeGraph led on first-result accuracy
-  (85%); Graphify returned the smallest median output (73 bytes) among tools
-  with perfect top-five coverage.
-- **When you only have a task description:** this page has no measured
-  numbers yet. The <DocLink page="compare">feature matrix</DocLink> shows
-  which tools accept question-shaped input at all — codebot `ask`, Trail
-  `ask`, CodeGraph `explore` and Graphify `query` do; Ctags and ripgrep
-  do not.
-
-:::tip[When does indexing pay off?]
-On Django, Ctags led at the first response (0.73 s vs 3.89 s). After **seven
-edit-and-lookup cycles**, estimated total wait was **5.41 s for codebot
-vs 5.61 s for Ctags**. Both found all eight targets in the top five.
-
-This estimate adds the median first response to seven times the sum of
-median refresh and lookup times. It assumes one refresh per edit and a
-running codebot server. The suite timed the steps separately.
-:::
+  Graphify build richer graphs. This benchmark counts their indexing cost but
+  scores only definition retrieval; use them when blast radius, callers or a
+  token-budgeted subgraph are the actual requirement.
 
 ## Measuring the right job
 
-The published numbers answer a narrow question: **given an exact symbol
-name, how quickly and accurately does each tool return the definition's
-file and line?** Lookup time and output bytes stand in for agent cost —
-every millisecond is time the agent waits, and every byte is context it
-pays to read.
+The suite measures two retrieval jobs. Exact-name lookup is the shared
+baseline: given a case-sensitive name or qualified name, how quickly and
+accurately does a tool return the definition's file and line? Natural-language
+retrieval is the job agents more often perform: given a task-shaped question,
+which definition should they open first?
 
-Real tasks rarely start with an exact name. They start with questions
-like "where does the client retry failed requests?" The next revision of
-this suite scores realistic task-style questions: whether a relevant
-definition reaches the top of the output, and at what cost in time and
-bytes. For codebot that means `codebot ask`; other tools use their
-documented task-query interfaces where those exist. Exact-name lookup
-stays in the suite as a shared baseline.
+Each repository has two manually reviewed questions. Because a pipeline can
+legitimately have more than one useful entry point, each question has several
+accepted `path:line` targets. Hit@1 and Hit@5 require an accepted line; File@5
+is the looser file-only measure. The report separates the first question from
+the warm median so a persistent retrieval cache cannot hide its construction
+cost. NL TTFA includes startup, registration, cold indexing and the first
+question.
 
-:::caution[Task-question results are not yet published]
-The question set, per-tool commands and scoring are still being reviewed.
-Every lookup measured on this page started from an exact symbol name. Do
-not cite task-question numbers until a reviewed run appears here.
-:::
+Elapsed milliseconds and stdout bytes are cost proxies, not complete agent
+bills. codebot emits locations and the agent normally performs a follow-up
+read; graph tools often include source or relationships directly. Therefore a
+smaller response is not automatically a smaller end-to-end context. Compare
+like with like, and use the agent-evaluation protocol below when measuring
+model tokens or fees.
 
-## Optimization priorities
+## Retrieval limits shown by the questions
 
-Start with repeated lookups. The proposed targets below keep all 40 bare
-names in the top five, all ten qualified names first and all missing-name
-checks clean.
+The hardest cases are lexical, not indexing failures. For example, `vnode`
+is Vue's conventional abbreviation for a virtual DOM node. A local lexical
+engine cannot know that abbreviation unless the code or comments say it, so
+question words such as "virtual" provide no direct evidence. In this run the
+implementation-rich `createBaseVNode` still ranked first through `create` and
+`node`, but that is a deterministic tie-breaking heuristic, not understanding
+of the abbreviation. Synonym expansion or optional local embeddings would be
+justified for cases like this; this benchmark does not use either.
 
-| Measure | codebot | Next target | Comparison |
-|---|---:|---:|---|
-| Output per top-five hit | 1,799 B | **Under 1,000 B** | Graphify: 98 B |
-| Django lookup P95 | 37.45 ms | **Under 20 ms** | Ctags: 0.77 ms |
-| Correct first result | 32/40 | **34/40** | CodeGraph: 34/40 |
-| Django cold build | 3.83 s | **Under 2 s** | Ctags: 0.72 s |
-
-1. **Shrink responses.** A locations-only format (`search --format locations`)
-   is now implemented and the next published run measures it. Compare
-   `--limit 5` with `--limit 10` and check whether callers need more
-   follow-up reads.
-2. **Speed up large-repository lookups.** Profile process launch and the
-   [SQLite search](https://github.com/alejo-ortega/codebot/blob/fe4540d/src/graph.rs#L136-L160)
-   separately. Test an indexed exact-name path with substring fallback,
-   preserving ordering and truncation.
-3. **Rank two more names first.** Start with `DirEntry` and `RegexMatcher`
-   in ripgrep, where CodeGraph ranked both first. Test tie-breaking on
-   additional repositories before changing defaults.
-4. **Reduce cold builds.** Time file discovery, parsing and database writes in
-   the [indexer](https://github.com/alejo-ortega/codebot/blob/fe4540d/src/indexer.rs#L22-L109).
-   Recheck peak RAM, disk use and refresh times after each change.
-
-<details>
-<summary>Eight ranking cases to add to regression tests</summary>
-
-Each number is the position of the expected file and line, in trial order.
-Other definitions with the same name can also be valid.
-
-<table>
-  <thead><tr><th>Repository</th><th>Name</th><th>codebot ranks</th></tr></thead>
-  <tbody>
-    {rankingCases.map(({ repo, name, ranks }) => (
-      <tr><td>{repo}</td><td><code>{name}</code></td><td>{ranks.join(' · ')}</td></tr>
-    ))}
-  </tbody>
-</table>
-</details>
-
-**To measure actual agent cost**, run the same tasks with the same model,
-tools, prompts and budget in fresh sessions. Divide total spend, including
-failed attempts, by the number of tasks that pass tests. Report elapsed
-time, tool calls and token counts alongside that cost. This suite ran local
-CLIs only. [Agent evaluation guide](https://github.com/alejo-ortega/codebot/tree/main/benchmarks#if-the-agent-itself-is-being-evaluated)
+Interface and stub methods create a different failure mode: their documents
+often describe the desired behavior, but they are not implementations. The
+current ranker therefore indexes leading evidence while applying a small
+deterministic stub penalty and rewarding broader query coverage. These are
+retrieval heuristics, not semantic proof. Always open and verify the returned
+source.
 
 ## Reproduce the results
 
@@ -126,19 +84,19 @@ Each tool ran against five [pinned repositories](https://github.com/alejo-ortega
 in shuffled order with fresh checkouts and isolated homes. Each trial used
 eight bare names, two qualified names and two missing names per repository.
 Three trials produced **120 bare lookups per tool** from 40 distinct targets.
-All 1,515 recorded events completed without unexpected errors or timeouts.
+All <strong>{eventCount} recorded events</strong> completed without unexpected errors or timeouts.
 
 <details>
 <summary>Commands, scoring and measurement limits</summary>
 
-| Tool | Lookup tested |
-|---|---|
-| codebot 0.2.0 | `search NAME --limit 10 --json` with the server running |
-| Universal Ctags 6.1.0 | `readtags` exact match on sorted tags |
-| ripgrep 16.0.0 | `rg -nHFw --sort path NAME .` including mentions |
-| Trail 0.32.0 | `grep NAME --fixed --json` |
-| CodeGraph 1.6.7 | `query NAME --limit 10 --json` |
-| Graphify 0.9.136 | `def NAME` |
+| Tool | Exact lookup tested | Task query tested |
+|---|---|---|
+| codebot 0.6.0 | `search NAME --limit 10 --format locations --json` with the server running | `ask QUESTION --limit 10 --json` |
+| Universal Ctags 6.1.0 | `readtags` exact match on sorted tags | unsupported |
+| ripgrep 16.0.0 | `rg -nHFw --sort path NAME .` including mentions | unsupported |
+| Trail 0.32.0 | `grep NAME --fixed --json` | `ask QUESTION --json --no-refresh` |
+| CodeGraph 1.6.7 | `query NAME --limit 10 --json` | `context QUESTION --format json` |
+| Graphify 0.9.136 | `def NAME` | `query QUESTION --budget 1500` |
 
 The [runner](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/suite.py)
 deduplicates locations in tool order. A hit requires the expected path and
@@ -158,7 +116,8 @@ fork introduces a roughly 20 MiB floor for small binaries. Disk measures
 index files after the cold build. Small differences may reflect host load.
 
 Host: Intel Core i5-10300H, Linux 7.4.0-6-cachyos, Python 3.14.10,
-Node.js 26.15.0. Recorded revision: [fe4540d](https://github.com/alejo-ortega/codebot/commit/fe4540dc592c00fb469a4b925895e711fc6fac13).
+Node.js 26.15.0. The recorded source revision, exact tool versions, CPU,
+kernel and timeout settings are stored in `suite-results.json`.
 </details>
 
 From the project root, inspect the [saved observations](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/suite-results.json) offline:

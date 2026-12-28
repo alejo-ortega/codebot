@@ -10,7 +10,7 @@ hero:
       <figure class="lookup">
         <figcaption>以 codebot 自己的仓库为例</figcaption>
         <code>codebot search main --lang rust</code>
-        <a href="https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128">src/main.rs:128</a>
+        <a href="https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159">src/main.rs:159</a>
         <code>fn main() -&gt; ExitCode {</code>
       </figure>
   actions:
@@ -66,7 +66,7 @@ codebot search main --limit 5
 
 <CardGrid>
   <Card title="用自然语言提问" icon="magnifier">
-    不知道确切名称？运行 `codebot ask "where are responses cached"`，再打开排名靠前的结果。排序是把问题中的单词与名称和路径做确定性匹配——不用模型、不需要密钥、不联网。
+    不知道确切名称？运行 `codebot ask "where are responses cached"`，再打开排名靠前的结果。排序是把问题中的单词与名称、路径、文档和源码开头证据做确定性词法匹配——不用模型、不需要密钥、不联网。
   </Card>
   <Card title="了解陌生项目的结构" icon="laptop">
     运行 `codebot visualize` 在浏览器中打开项目结构图。选择文件就能查看其中的定义。对于 JavaScript 和 TypeScript 文件，还可以沿着导入关系浏览代码。

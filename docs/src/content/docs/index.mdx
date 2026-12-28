@@ -10,7 +10,7 @@ hero:
       <figure class="lookup">
         <figcaption>In codebot’s own repository</figcaption>
         <code>codebot search main --lang rust</code>
-        <a href="https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128">src/main.rs:128</a>
+        <a href="https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159">src/main.rs:159</a>
         <code>fn main() -&gt; ExitCode {</code>
       </figure>
   actions:
@@ -66,7 +66,7 @@ Look for `path` and `start_line` in each result. The same index covers <DocLink 
 
 <CardGrid>
   <Card title="Ask in plain language" icon="magnifier">
-    Don’t know the exact name? Run `codebot ask "where are responses cached"` and open the top results. Ranking is deterministic word matching against names and paths — no model, no key, no network.
+    Don’t know the exact name? Run `codebot ask "where are responses cached"` and open the top results. Ranking is deterministic lexical matching against names, paths, documentation and leading source evidence — no model, no key, no network.
   </Card>
   <Card title="Explore an unfamiliar project" icon="laptop">
     Run `codebot visualize` to open a map in your browser. Pick a file to see what it defines or follow imports in JavaScript and TypeScript.

@@ -21,7 +21,7 @@ import DocLink from '../../../DocLink.astro';
 如需指定版本或安装目录，请设置 `CODEBOT_VERSION` 或 `CODEBOT_INSTALL_DIR`。例如，在 Bash 中运行：
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.5.0 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.0 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 如果你的 Mac 使用 Intel 芯片，请从源码编译。先安装 Rust 稳定版、C 编译器和 Make，再到 [codebot 仓库](https://github.com/alejo-ortega/codebot)的根目录下运行 `cargo install --locked --path .`。
@@ -62,12 +62,12 @@ codebot search main --lang rust
 {
   "name": "main",
   "path": "src/main.rs",
-  "start_line": 128,
-  "end_line": 172
+  "start_line": 159,
+  "end_line": 204
 }
 ```
 
-从仓库根目录开始，按 `path` 给出的路径打开文件，跳到 `start_line` 指定的行。行号从 1 开始。这个例子里，[`main` 函数从第 128 行开始](https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128)。
+从仓库根目录开始，按 `path` 给出的路径打开文件，跳到 `start_line` 指定的行。行号从 1 开始。这个例子里，[`main` 函数从第 159 行开始](https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159)。
 
 - **没有结果？** 检查拼写和大小写，或只输入名称的一部分。codebot 搜索的是定义。如果项目里只是调用了外部库中的函数，搜索结果不会列出这些调用。
 - **结果太多？** 试着加上类名，例如 `Widget.render`，或用 `--kind method` 只查找方法。更多示例见<DocLink page="commands">搜索筛选条件</DocLink>。
@@ -78,7 +78,7 @@ codebot search main --lang rust
 codebot ask "where are database connections pooled" --limit 5
 ```
 
-`ask`（也可写作 `query`）将问题中的单词与名称、限定名和文件路径相匹配，为定义排序。它在本地确定性运行——不用模型、不需要密钥——但它并不理解语义，所以请把排序结果当作候选清单，读一读排名靠前的命中。如果知道确切名称，`search` 才是更精准的工具。用英语提问效果更好。
+`ask`（也可写作 `query`）使用确定性词法证据为定义排序：将问题中的单词与名称、限定名、文件路径、文档、签名和源码开头证据相匹配。它在本地运行——不用模型、不需要密钥——但它并不理解语义，所以请把排序结果当作候选清单，读一读排名靠前的命中。如果知道确切名称，`search` 才是更精准的工具。用英语提问效果更好。
 
 ## 更新索引
 

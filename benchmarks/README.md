@@ -10,7 +10,7 @@ the work, copy the [agent brief](#agent-brief) into a fresh session.
 | What did the original pilot measure? | `python3 benchmarks/run.py --report benchmarks/pilot.json` (offline) |
 | Can I reproduce the pilot with Ctags and ripgrep? | `python3 benchmarks/run.py` ([requirements and results](https://codebot.alejo-ortega.xyz/benchmarks/)) |
 | What raw output does each graph tool return for one name? | `python3 benchmarks/compare.py --repo requests --tools codebot rg trail graphify codegraph` (setup below) |
-| How will task-style questions be benchmarked? | See [Task-style questions](#task-style-questions-in-preparation) — in preparation, no published results |
+| How are task-style questions benchmarked? | See [Task-style questions](#task-style-questions) — published with the reviewed suite snapshot |
 
 `compare.py` runs native CLIs without an agent or paid model. It measures
 setup and lookup separately and saves the responses for inspection. It uses
@@ -153,31 +153,38 @@ GitHub slug, tag, full commit SHA, bare name and manually verified
 `path:line`. For a new tool, add its executable, build and lookup arguments
 to `COMMANDS` and update version detection. Test with one trial first.
 
-## Task-style questions (in preparation)
+## Task-style questions
 
 Exact-name lookup is only part of the job agents do. Real tasks start with
 questions like "where does the client retry failed requests?", not with a
-symbol. A task-question phase is being prepared for the suite: realistic
-questions per repository, scored on whether a relevant definition reaches
-the top of the output, with elapsed milliseconds and stdout bytes as cost
-proxies alongside the exact-name baseline. **No task-question results have
-been published.** Do not cite numbers until a reviewed run lands in
-`benchmarks/suite-results.json` and on the benchmark page.
+symbol. `suite.py` therefore includes two manually reviewed task questions
+per repository. Each question has several acceptable `path:line` answers
+because preparation, routing or evaluation can legitimately begin at more
+than one definition in a pipeline. Review those targets in `TASK_QUERIES`
+before changing ranking behavior; do not widen them to fit a tool.
 
-To probe manually on an indexed checkout, compare outputs yourself:
+| Tool | Native task command tested |
+|---|---|
+| codebot | `ask QUESTION --limit 10 --json` |
+| Trail | `ask QUESTION --json --no-refresh` |
+| CodeGraph | `context QUESTION --format json` |
+| Graphify | `query QUESTION --budget 1500` |
 
-```sh
-codebot ask "where are redirects resolved" --limit 5 --json
-```
+A hit requires an accepted definition path and starting line. Hit@1 and
+Hit@5 measure exact accepted-line ranks; File@5 accepts any line in an
+accepted file. The report separates the first question (cold retrieval-cache
+cost for codebot) from the warm median, and NL TTFA adds startup,
+registration, cold indexing and the first task query. Ctags and ripgrep have
+no native natural-language query interface, so they are marked unsupported
+rather than approximated with literal text search.
 
 `ask` (alias `query`) is deterministic and offline: it ranks definitions by
-matching the question's words against names, qualified names and paths. It
-returns locations only — no prose answer and no call graph. Score hits by
-the expected path and line, as with exact-name lookups. Trail (`trail ask`),
-CodeGraph (`codegraph explore`) and Graphify (`graphify query`) accept
-question-shaped input with richer context; Ctags and ripgrep have no such
-interface, so treat them as text-search baselines rather than task-query
-tools.
+matching the question's words against names, qualified names, paths,
+documentation, signatures and leading source text. It returns locations
+only — no prose answer and no call graph. stdout bytes are therefore not a
+complete agent-context measurement for any tool; they measure what the CLI
+emitted. To measure end-to-end cost, use the agent-evaluation protocol
+below.
 
 ## Agent brief
 

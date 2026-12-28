@@ -10,7 +10,7 @@ hero:
       <figure class="lookup">
         <figcaption>En el repositorio de codebot</figcaption>
         <code>codebot search main --lang rust</code>
-        <a href="https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128">src/main.rs:128</a>
+        <a href="https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159">src/main.rs:159</a>
         <code>fn main() -&gt; ExitCode {</code>
       </figure>
   actions:
@@ -66,7 +66,7 @@ En cada resultado, fíjate en `path` (archivo) y `start_line` (línea inicial). 
 
 <CardGrid>
   <Card title="Pregunta en lenguaje natural" icon="magnifier">
-    ¿No recuerdas el nombre exacto? Ejecuta `codebot ask "where are responses cached"` y abre los primeros resultados. El orden es una comparación determinista de palabras contra nombres y rutas: sin modelo, sin clave y sin red.
+    ¿No recuerdas el nombre exacto? Ejecuta `codebot ask "where are responses cached"` y abre los primeros resultados. El orden es una comparación léxica determinista contra nombres, rutas, documentación y evidencia inicial del código: sin modelo, sin clave y sin red.
   </Card>
   <Card title="Explora un proyecto nuevo" icon="laptop">
     Ejecuta `codebot visualize` para abrir un mapa en el navegador. Elige un archivo para ver qué define. En JavaScript y TypeScript también puedes seguir las importaciones.

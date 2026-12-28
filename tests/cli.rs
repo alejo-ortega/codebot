@@ -536,6 +536,44 @@ fn ask_prefers_broad_implementation_evidence_over_interface_collisions() {
 }
 
 #[test]
+fn ask_breaks_equal_scores_toward_richer_implementations() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("implementationtie");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("nodes.js"),
+        "function createNodeWrapper() {
+  return createNode()
+}
+
+function createNode() {
+  const alpha = 1
+  const beta = 2
+  const gamma = 3
+  const delta = 4
+  const epsilon = 5
+  const zeta = 6
+  return { alpha, beta, gamma, delta, epsilon, zeta }
+}
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where are nodes created"]);
+    assert_eq!(
+        hits["results"][0]["name"],
+        "createNode",
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    run(&["stop"]);
+}
+
+#[test]
 fn ask_reflects_edits_after_reindexing() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("fresh");

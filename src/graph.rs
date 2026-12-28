@@ -525,6 +525,11 @@ struct AskCache {
     total: usize,
 }
 
+// Django's benchmark index is a little above one million weighted postings and
+// costs roughly 30 MB once interned. Keep that size useful while still giving
+// very large checkouts a deterministic memory boundary.
+const ASK_CACHE_TOKEN_BUDGET: usize = 1_500_000;
+
 thread_local! {
     static ASK_CACHE: std::cell::RefCell<AskCache> = std::cell::RefCell::new(AskCache {
         entries: HashMap::new(),
@@ -765,29 +770,36 @@ fn ask_results(
             .get(root)
             .is_none_or(|index| index.indexed != indexed)
     });
-    if stale {
-        let index = build_ask_index(db, root, indexed)?;
-        ASK_CACHE.with(|cache| {
-            let mut cache = cache.borrow_mut();
+    let built = if stale {
+        Some(build_ask_index(db, root, indexed)?)
+    } else {
+        None
+    };
+
+    let debug = std::env::var_os("CODEBOT_ASK_DEBUG").is_some();
+    use rayon::prelude::*;
+    ASK_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        let mut temporary = false;
+        if let Some(index) = built {
             if let Some(old) = cache.entries.remove(root) {
                 cache.total = cache.total.saturating_sub(old.token_count);
             }
             // Bound memory using postings rather than files: evidence-rich
             // definitions can carry very different numbers of lexical tokens.
-            // Rebuilding even a large checkout costs a fraction of a second.
-            if cache.total + index.token_count > 1_000_000 {
-                cache.entries.clear();
-                cache.total = 0;
+            // An oversize checkout is queried once without caching it; smaller
+            // checkouts replace the whole cache when the bounded budget fills.
+            if index.token_count > ASK_CACHE_TOKEN_BUDGET {
+                temporary = true;
+            } else {
+                if cache.total + index.token_count > ASK_CACHE_TOKEN_BUDGET {
+                    cache.entries.clear();
+                    cache.total = 0;
+                }
+                cache.total += index.token_count;
             }
-            cache.total += index.token_count;
             cache.entries.insert(root.to_owned(), index);
-        });
-    }
-
-    let debug = std::env::var_os("CODEBOT_ASK_DEBUG").is_some();
-    use rayon::prelude::*;
-    ASK_CACHE.with(|cache| {
-        let cache = cache.borrow();
+        }
         let index = cache.entries.get(root).unwrap();
         let candidates: Vec<&AskCandidate> = index
             .candidates
@@ -906,6 +918,10 @@ fn ask_results(
         }
         ranked.sort_by(|a, b| {
             b.0.total_cmp(&a.0)
+                // Equal lexical scores often include a thin forwarding helper
+                // beside the implementation it calls. Prefer the candidate with
+                // richer independent evidence before falling back to location.
+                .then(b.1.tokens.len().cmp(&a.1.tokens.len()))
                 .then(a.1.depth.cmp(&b.1.depth))
                 .then(a.1.path.cmp(&b.1.path))
                 .then(a.1.start_line.cmp(&b.1.start_line))
@@ -946,6 +962,10 @@ fn ask_results(
                 .map(|(term, value)| (term, json!(value)))
                 .collect();
             reply["idf"] = json!(idf);
+            reply["index_tokens"] = json!(index.token_count);
+        }
+        if temporary {
+            cache.entries.remove(root);
         }
         Ok(reply)
     })

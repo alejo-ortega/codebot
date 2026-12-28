@@ -919,6 +919,40 @@ def report(data):
             first_ms = fmt_ms(median(first)) if first else "—"
             warm_ms = fmt_ms(median(warm)) if warm else "—"
             print(f"| {tool} | {h1:.1%} | {h5:.1%} | {f5:.1%} | {first_ms} | {warm_ms} | {sz:,} |")
+
+        print("\n### Automatic Failure Classification (Natural-Language Tasks)\n")
+        print("Classification is based only on returned ranks, not on guessed intent: "
+              "`file-only` means an acceptable file but not an acceptable line was "
+              "returned in the top five; `ranked >5` means an acceptable line was "
+              "returned below rank five; `unrelated` means results were returned but "
+              "none named an acceptable file; `empty/failed` means no usable results.\n")
+        print("| Tool | Hit@5 | File-only | Ranked >5 | Unrelated | Empty/failed |")
+        print("|---|---:|---:|---:|---:|---:|")
+        for tool in tools:
+            if tool not in TASK_QUERY_TOOLS:
+                print(f"| {tool} | unsupported | — | — | — | — |")
+                continue
+            rows = [e for e in events if e["tool"] == tool and e["phase"] == "lookup_task"]
+            if not rows:
+                continue
+            hit = file_only = ranked_late = unrelated = failed = 0
+            for event in rows:
+                exact = event.get("exact_rank")
+                file_rank = event.get("file_rank")
+                if exact is not None and exact <= 5:
+                    hit += 1
+                elif exact is not None and exact > 5:
+                    ranked_late += 1
+                elif file_rank is not None and file_rank <= 5:
+                    file_only += 1
+                elif not event.get("ok") or event.get("count", 0) == 0:
+                    failed += 1
+                else:
+                    unrelated += 1
+            total = len(rows)
+            print(f"| {tool} | {hit/total:.1%} | {file_only/total:.1%} | "
+                  f"{ranked_late/total:.1%} | {unrelated/total:.1%} | {failed/total:.1%} |")
+
         unsupported = [t for t in tools if t not in TASK_QUERY_TOOLS]
         if unsupported:
             names = " and ".join(unsupported)
