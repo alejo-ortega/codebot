@@ -45,8 +45,11 @@ enum ScanOutcome {
     Missing,
     /// Size and mtime match the row and the parse is current: no read, no write.
     Unchanged,
-    /// Outside the language selection or never indexable: leave any row untouched.
+    /// Never indexable: leave any row untouched.
     Ignored,
+    /// Existing source whose detected language is outside this refresh. A row
+    /// for the old in-scope language is stale and must be reconciled.
+    OutOfSelection,
     /// Read but not usable source: drop any row, count as skipped.
     Invalid,
     File(IndexedFile),
@@ -103,10 +106,11 @@ fn scan_file(
         }
     }
     let known = languages::detect(&file);
-    if known.is_none() && file.extension().is_some()
-        || known.is_some_and(|language| !wanted(language.id))
-    {
+    if known.is_none() && file.extension().is_some() {
         return Ok(ScanOutcome::Ignored);
+    }
+    if known.is_some_and(|language| !wanted(language.id)) {
+        return Ok(ScanOutcome::OutOfSelection);
     }
     let bytes = fs::read(&file).with_context(|| file.display().to_string())?;
     let lang = if let Some(language) = known {
@@ -117,7 +121,7 @@ fn scan_file(
             return Ok(ScanOutcome::Invalid);
         };
         if !wanted(language.id) {
-            return Ok(ScanOutcome::Ignored);
+            return Ok(ScanOutcome::OutOfSelection);
         }
         language
     };
@@ -243,7 +247,9 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
             }
             let stale = matches!(
                 scan_by_path.get(path.as_str()),
-                None | Some(ScanOutcome::Missing | ScanOutcome::Invalid)
+                None | Some(
+                    ScanOutcome::Missing | ScanOutcome::Invalid | ScanOutcome::OutOfSelection
+                )
             );
             if stale {
                 delete.execute(params![root, path])?;

@@ -34,9 +34,32 @@ fn comment_line(line: &str) -> bool {
         || line.starts_with("<!--")
 }
 
+fn stub_definition(node: Node, src: &str) -> bool {
+    // Interface placeholders and deliberately empty definitions are useful
+    // navigation targets, but they are not implementations. Keep the check
+    // small and language-neutral rather than treating a pass-through branch in
+    // a large function as a stub.
+    if node.end_byte().saturating_sub(node.start_byte()) > 600 {
+        return false;
+    }
+    let body = text(node, src);
+    let lower = body.to_lowercase();
+    lower.contains("notimplemented")
+        || lower.contains("not implemented")
+        || lower.contains("unimplemented!")
+        || lower.contains("todo!()")
+        || body.trim_end().ends_with("pass")
+        || body.trim_end().ends_with("...")
+}
+
 fn evidence_terms(node: Node, src: &str) -> String {
     let mut comment_lines = Vec::new();
-    for line in src[..node.start_byte()].lines().rev() {
+    // A tree-sitter node starts at its first non-whitespace byte. Scan from
+    // the beginning of that line so indentation is not mistaken for a blank
+    // line separating the declaration from its documentation.
+    let before = &src[..node.start_byte()];
+    let line_start = before.rfind('\n').map(|index| index + 1).unwrap_or(0);
+    for line in before[..line_start].lines().rev() {
         if line.trim().is_empty() || !comment_line(line) {
             break;
         }
@@ -69,11 +92,15 @@ fn evidence_terms(node: Node, src: &str) -> String {
     let mut terms: Vec<(String, f64)> = weighted.into_iter().collect();
     terms.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     terms.truncate(48);
-    terms
+    let mut encoded: Vec<String> = terms
         .into_iter()
         .map(|(token, weight)| format!("{token}:{weight}"))
-        .collect::<Vec<_>>()
-        .join(" ")
+        .collect();
+    if stub_definition(node, src) {
+        // Internal ranking metadata. '@' cannot be produced by lexical tokenization.
+        encoded.push("@stub:1".to_owned());
+    }
+    encoded.join(" ")
 }
 
 fn declarator(mut node: Node) -> Option<Node> {
@@ -173,13 +200,13 @@ fn definition<'a>(
         ("rust", "const_item" | "static_item") => ("constant", name()?),
         ("rust", "macro_definition") => ("macro", name()?),
         ("javascript" | "typescript" | "tsx", "variable_declarator") => {
-            if inside_function(n) {
-                return None;
-            }
             let value = field("value")?;
             let kind = match value.kind() {
                 "arrow_function" | "function_expression" | "generator_function" => "function",
                 "class" => "class",
+                // Local constants are implementation details, but local
+                // callables and classes are navigable definitions.
+                _ if inside_function(n) => return None,
                 _ if owner.is_none() && n.parent()?.child(0)?.kind() == "const" => "constant",
                 _ => return None,
             };

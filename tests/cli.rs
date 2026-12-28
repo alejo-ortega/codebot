@@ -213,6 +213,152 @@ fn mixed_index_filters_and_cache_isolation() {
 }
 
 #[test]
+fn search_combines_exact_and_substring_matches() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("substrings");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("jobs.py"),
+        "def run():\n    pass\n\ndef runner():\n    pass\n\ndef rerun():\n    pass\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["search", "run", "--limit", "5"]);
+    let names: Vec<_> = hits["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| hit["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names.first(), Some(&"run"), "{names:?}");
+    assert!(names.contains(&"runner"), "{names:?}");
+    assert!(names.contains(&"rerun"), "{names:?}");
+    assert_eq!(hits["truncated"], false);
+    run(&["stop"]);
+}
+
+#[test]
+fn exact_search_does_not_treat_contest_as_a_test_file() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("gopaths");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(repo.join("contest.go"), "package main\nfunc Winner() {}\n").unwrap();
+    fs::write(repo.join("league.go"), "package main\nfunc Winner() {}\n").unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    assert_eq!(
+        run(&["search", "Winner", "--limit", "1"])["results"][0]["path"],
+        "contest.go"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn nested_callables_are_indexed_without_local_constants() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("nestedjs");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("outer.js"),
+        "function outer() {\n  const helper = () => 42;\n  const value = 1;\n  return helper() + value;\n}\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    assert_eq!(run(&["search", "helper"])["results"][0]["name"], "helper");
+    assert_eq!(run(&["search", "value"])["results"], serde_json::json!([]));
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_uses_indented_documentation_comments() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("comments");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("session.py"),
+        "class Session:\n    # Rotate credentials before reuse.\n    def refresh(self):\n        pass\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "how are credentials rotated"]);
+    assert_eq!(
+        hits["results"][0]["name"],
+        "refresh",
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_preserves_same_named_methods_in_different_classes() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("cachemethods");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("cache.py"),
+        "class LocalCache:\n    def clear(self):\n        pass\n\nclass RemoteCache:\n    def clear(self):\n        pass\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "how are caches cleared", "--limit", "10"]);
+    let clears: Vec<_> = hits["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|hit| hit["name"] == "clear")
+        .collect();
+    assert_eq!(clears.len(), 2, "{hits:?}");
+    assert_ne!(clears[0]["start_line"], clears[1]["start_line"]);
+    run(&["stop"]);
+}
+
+#[test]
+fn partial_refresh_removes_definitions_when_script_language_changes() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("scriptchange");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    let script = repo.join("deploy");
+    fs::write(&script, "#!/usr/bin/env python3\ndef setup():\n    pass\n").unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    assert_eq!(
+        run(&["search", "setup", "--lang", "python"])["results"][0]["name"],
+        "setup"
+    );
+    fs::write(&script, "#!/usr/bin/env bash\nsetup() { :; }\n").unwrap();
+    let refresh = run(&["index", "--lang", "python"]);
+    assert_eq!(refresh["removed"], 1);
+    assert_eq!(
+        run(&["search", "setup", "--lang", "python"])["results"],
+        serde_json::json!([])
+    );
+    run(&["stop"]);
+}
+
+#[test]
 fn migrates_rust_only_index() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("legacy");
@@ -354,6 +500,37 @@ fn ask_ranks_relevant_definitions_without_overmatching() {
     assert_eq!(
         run(&["query", "how are querysets constructed"])["results"][0]["name"],
         "QuerySet"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_prefers_broad_implementation_evidence_over_interface_collisions() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("rankingevidence");
+    fs::create_dir_all(repo.join("contrib/admin")).unwrap();
+    fs::create_dir_all(repo.join("db/models")).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("contrib/admin/filters.py"),
+        "class FieldListFilter:\n    def queryset(self, request, queryset):\n        return queryset.filter(self.lookup())\n\nclass EmptyFieldListFilter:\n    def queryset(self, request, queryset):\n        return queryset.filter(self.condition())\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("db/models/query.py"),
+        "class QuerySet:\n    \"\"\"Represent a lazy database lookup for a set of objects.\"\"\"\n    def filter(self, *args, **kwargs):\n        return self._filter_or_exclude(False, args, kwargs)\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "how are database querysets filtered and evaluated"]);
+    assert_eq!(
+        hits["results"][0]["name"],
+        "QuerySet",
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
     );
     run(&["stop"]);
 }

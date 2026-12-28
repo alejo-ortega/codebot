@@ -146,11 +146,28 @@ fn identity(dir: &Path) -> Result<(String, String)> {
         Ok(path) => gitdir.join(path.trim()).canonicalize()?,
         Err(_) => gitdir,
     };
-    let display = |path: PathBuf| {
-        path.to_str()
+    fn display(path: PathBuf) -> Result<String> {
+        let spelling = path
+            .to_str()
             .map(str::to_owned)
-            .context("GIT_ERROR: non-UTF-8 Git path")
-    };
+            .context("GIT_ERROR: non-UTF-8 Git path")?;
+        #[cfg(windows)]
+        {
+            // Path::canonicalize returns extended-length paths (\\?\C:\repo),
+            // while Git worktree commands and existing registrations use the
+            // ordinary shell spelling with forward slashes (C:/repo).
+            let spelling = if let Some(rest) = spelling.strip_prefix(r"\\?\UNC\") {
+                format!(r"\\{rest}").replace('\\', "/")
+            } else if let Some(rest) = spelling.strip_prefix(r"\\?\") {
+                rest.replace('\\', "/")
+            } else {
+                spelling.replace('\\', "/")
+            };
+            return Ok(spelling);
+        }
+        #[cfg(not(windows))]
+        Ok(spelling)
+    }
     Ok((display(common)?, display(root)?))
 }
 
@@ -308,7 +325,7 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
                     lower(path) LIKE '%testutil%' OR
                     lower(path) LIKE '%.test.%' OR
                     lower(path) LIKE '%.spec.%' OR
-                    lower(path) LIKE '%_test.%' OR
+                    lower(path) LIKE '%!_test.%' ESCAPE '!' OR
                     instr('/'||lower(path),'/test_')>0
                 THEN 1 ELSE 0 END,
                 CASE WHEN ?6<>'' AND instr(lower(path),?6)>0 THEN 0 ELSE 1 END,
@@ -411,7 +428,10 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
                 let mut stmt = db.prepare_cached(&exact_sql)?;
                 read_hits(&mut stmt)?
             };
-            if hits.is_empty() {
+            if hits.len() <= limit as usize {
+                // Exact matches are the fast path, not a reason to hide ordinary
+                // substring matches. When they do not fill the requested page,
+                // rerun the broader query; its ordering keeps exact hits first.
                 let mut stmt = db.prepare_cached(&fuzzy_sql)?;
                 hits = read_hits(&mut stmt)?;
             }
@@ -476,6 +496,7 @@ fn ask_path_penalty(path: &str) -> f64 {
 
 struct AskCandidate {
     name: String,
+    qualified: String,
     kind: String,
     path: String,
     language: String,
@@ -483,6 +504,7 @@ struct AskCandidate {
     end_line: i64,
     // Lowercase alphanumeric name, for exact whole-identifier matches.
     whole: String,
+    stub: bool,
     depth: usize,
     penalty: f64,
     tokens: Vec<(Arc<str>, f64)>,
@@ -590,11 +612,21 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
                                 .or_insert(weight);
                         }
                     }
+                    let mut stub = false;
+                    weighted.retain(|token, _| {
+                        if token == "@stub" {
+                            stub = true;
+                            false
+                        } else {
+                            true
+                        }
+                    });
                     let whole: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
                     AskCandidate {
                         depth: path.matches('/').count(),
                         penalty: ask_path_penalty(&path),
                         whole: stem(&whole.to_lowercase()),
+                        stub,
                         tokens: weighted
                             .into_iter()
                             .map(|(token, weight)| {
@@ -609,6 +641,7 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
                             })
                             .collect(),
                         name,
+                        qualified,
                         kind,
                         path,
                         language,
@@ -653,10 +686,31 @@ fn ask_results(
         )
     };
     let raw_tokens = split_lexical(question);
+    // Without a parser, a nearby non-filler noun before an inflected verb is
+    // a useful approximation of the verb's object: "nodes created", "state is
+    // read". Give that head noun a small boost without removing the modifier.
+    let mut object_heads = HashSet::new();
+    for (index, token) in raw_tokens.iter().enumerate() {
+        if token.ends_with("ed") || token.ends_with("ing") {
+            for before in (0..index).rev().take(3) {
+                let candidate = &raw_tokens[before];
+                if !natural_stopword(candidate)
+                    && !matches!(
+                        candidate.as_str(),
+                        "after" | "before" | "during" | "once" | "when" | "while"
+                    )
+                {
+                    object_heads.insert(before);
+                    break;
+                }
+            }
+        }
+    }
     let mut contextual = false;
     let positioned_tokens: Vec<(String, f64)> = raw_tokens
         .iter()
-        .filter_map(|token| {
+        .enumerate()
+        .filter_map(|(index, token)| {
             if matches!(
                 token.as_str(),
                 "after" | "before" | "during" | "once" | "when" | "while"
@@ -670,6 +724,9 @@ fn ask_results(
             // them slightly more weight than nearby nouns and modifiers.
             let mut importance = if contextual { 0.55 } else { 1.0 };
             if token.ends_with("ed") || token.ends_with("ing") {
+                importance *= 1.2;
+            }
+            if object_heads.contains(&index) {
                 importance *= 1.2;
             }
             Some((token.clone(), importance))
@@ -795,9 +852,9 @@ fn ask_results(
                 let idf = weighted_frequency[index];
                 score += best * idf;
                 if *best > 0.0 {
-                    // Breadth credit scales with match strength: a weak path-token
-                    // hit is not evidence the question is about this definition.
-                    coverage += idf * (best / 8.0).min(1.0);
+                    // Breadth credit scales sublinearly with match strength: score
+                    // already rewards strong hits, while coverage exists to reward breadth.
+                    coverage += idf * (best / 8.0).powf(0.75).min(1.0);
                     matched[terms[index].clone()] = json!((best * 100.0).round() / 100.0);
                 }
             }
@@ -815,7 +872,8 @@ fn ask_results(
             } else {
                 1.0
             };
-            score *= (0.35 + coverage) * precision * candidate.penalty * visibility;
+            let implementation = if candidate.stub { 0.65 } else { 1.0 };
+            score *= (0.35 + coverage) * precision * candidate.penalty * visibility * implementation;
             ranked.push((score, candidate, matched));
         }
         // Independent matches clustered in one file corroborate each other: a
@@ -823,6 +881,9 @@ fn ask_results(
         // subsystem asked about than an isolated lexical collision elsewhere.
         let mut file_scores: HashMap<&str, HashMap<(&str, &str), f64>> = HashMap::new();
         for (score, candidate, _) in &ranked {
+            // Coherence is about independent corroboration. Overrides or hook
+            // implementations sharing one bare operation name are grouped here,
+            // even though final results retain their distinct qualified names.
             let logical = file_scores.entry(candidate.path.as_str()).or_default();
             let best = logical
                 .entry((candidate.name.as_str(), candidate.kind.as_str()))
@@ -855,7 +916,7 @@ fn ask_results(
         let mut seen = std::collections::HashSet::new();
         for entry in ranked {
             if seen.insert((
-                entry.1.name.as_str(),
+                entry.1.qualified.as_str(),
                 entry.1.kind.as_str(),
                 entry.1.path.as_str(),
             )) {
