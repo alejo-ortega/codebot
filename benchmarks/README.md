@@ -106,7 +106,7 @@ The runner measures wall time through process exit, including output capture.
 
 | Tool | Build | Lookup |
 |---|---|---|
-| codebot | `index --json` after `start` and `add .` | `search NAME --limit 10 --format locations --json` |
+| codebot | `index --json` after `start` and `add .` | `search NAME --limit 10 --format locations` |
 | rg | none | literal whole-word search, sorted by path, including mentions |
 | trail | `build` | `grep NAME --fixed --json` (grouped matches) |
 | graphify | `extract . --code-only` | `query NAME --budget 1500` (related nodes) |
@@ -157,18 +157,22 @@ to `COMMANDS` and update version detection. Test with one trial first.
 
 Exact-name lookup is only part of the job agents do. Real tasks start with
 questions like "where does the client retry failed requests?", not with a
-symbol. `suite.py` therefore includes two manually reviewed task questions
-per repository. Each question has several acceptable `path:line` answers
-because preparation, routing or evaluation can legitimately begin at more
-than one definition in a pipeline. Review those targets in `TASK_QUERIES`
-before changing ranking behavior; do not widen them to fit a tool.
+symbol. `suite.py` therefore includes eight manually reviewed task questions
+per repository (40 total), stored in `benchmarks/tasks.json`. Each question
+has several acceptable definition spans because preparation, routing or
+evaluation can legitimately begin at more than one definition in a pipeline.
+Review those targets before changing ranking behavior; do not widen them to
+fit a tool.
 
-| Tool | Native task command tested |
-|---|---|
-| codebot | `ask QUESTION --limit 10 --json` |
-| Trail | `ask QUESTION --json --no-refresh` |
-| CodeGraph | `context QUESTION --format json` |
-| Graphify | `query QUESTION --budget 1500` |
+The suite measures both compact location-oriented retrieval and the best
+native source-bearing interface exposed by each tool:
+
+| Tool | Compact task command tested | Source-bearing task command tested |
+|---|---|---|
+| codebot | `ask QUESTION --limit 10` | `ask QUESTION --limit 10 --source --budget 1500` |
+| Trail | `ask QUESTION --json --no-refresh` | `ask QUESTION --json --no-refresh --source` |
+| CodeGraph | `context QUESTION --format json` | `explore QUESTION` |
+| Graphify | `query QUESTION --budget 1500` | `query QUESTION --budget 1500` (no separate source mode) |
 
 A hit requires an accepted definition path and starting line. Hit@1 and
 Hit@5 measure exact accepted-line ranks; File@5 accepts any line in an
@@ -180,11 +184,19 @@ rather than approximated with literal text search.
 
 `ask` (alias `query`) is deterministic and offline: it ranks definitions by
 matching the question's words against names, qualified names, paths,
-documentation, signatures and leading source text. It returns locations
-only — no prose answer and no call graph. stdout bytes are therefore not a
-complete agent-context measurement for any tool; they measure what the CLI
-emitted. To measure end-to-end cost, use the agent-evaluation protocol
-below.
+documentation, signatures, bounded implementation evidence and structural
+import/delegation evidence. Without `--json`, it emits compact line-oriented
+locations; `--source` adds focused line-numbered excerpts and may add
+`related` implementation pointers for container types. It does not produce a
+prose answer or a complete call graph.
+
+Response tokens are estimated at four bytes per token. Because a compact
+location list can shift cost into a follow-up file read, the suite also
+models evidence tokens: if the returned source does not cover the first 80
+lines of the correct target span, the model conservatively adds that target
+window as a required read. This is a comparable cost model, not a billing
+measurement. For real end-to-end model-input and turn costs, use the
+agent-evaluation protocol below.
 
 ## Agent brief
 
@@ -221,5 +233,21 @@ order, at least three per configuration. Example task for Requests:
 Verify citations and behavior against the pinned source. Record correctness,
 actual tool adoption, elapsed time, tool calls, cached and uncached input,
 output tokens and cost when available. Compare tools within each agent/model
-pair. Obtain a spending limit before paid runs. The CLI runner does not launch
-agents or measure model usage.
+pair. Obtain a spending limit before paid runs.
+
+`agent_eval.py` automates that protocol with Devin CLI sessions using the
+free SWE-2.1 Medium model. It prepares isolated repository copies, enforces
+tool-specific retrieval discipline, exports ATIF telemetry, checks answers
+against the accepted spans, and flags competing-tool or broad-search
+contamination. Example:
+
+```sh
+python3 benchmarks/agent_eval.py --repos requests --tasks prepare-request \
+  --trials 2 --jobs 6 --out target/agent-eval.jsonl \
+  --transcripts target/agent-transcripts
+```
+
+ATIF prompt tokens are cumulative model-input tokens across turns. The report
+also subtracts cached prompt tokens as a marginal-context estimate; neither is
+a billing measurement. Keep the Devin system prompt, model, tasks and tool
+instructions constant across compared arms.
