@@ -6,6 +6,7 @@ title: CLI reference
 | `serve` / `start` | Run in the foreground / background |
 | `stop` / `status` | Stop the server / inspect process and counts |
 | `doctor` | Report Git availability, paths and connectivity |
+| `update [--check]` | Install a newer GitHub release in place, or just check for one |
 | `add [path]` | Register a Git repository and discover linked worktrees |
 | `list` / `info` | Show registered checkouts / current checkout |
 | `worktree list` / `worktree sync` | Inspect / refresh registered paths from Git |
@@ -36,3 +37,18 @@ JavaScript and TypeScript import links use relative paths and root
 `tsconfig.json` aliases. Reindex and relaunch to refresh the snapshot.
 The viewer exposes paths, symbols and links to local users with access to
 its port. With `--json`, the first line contains `data.url`.
+
+## Update the CLI
+
+Run `codebot update --check` from any directory, even with the server stopped.
+It uses `curl` to check GitHub Releases. With `--json`, `data.current` is the
+version you started with, `data.latest` is the latest release, `data.available`
+indicates whether it was newer, and `data.updated` reports whether it was installed.
+
+`codebot update` uses the bundled Bash or PowerShell installer to verify the
+SHA-256 checksum and replace the running CLI in its original directory. If the
+server was running, run `codebot stop` then `codebot start`. Use `codebot skill
+update` separately to refresh an installed agent skill.
+
+Before 0.5.1, rerun the installer once to get the command. For Cargo installations,
+update your source checkout and run `cargo install --locked --path .`.

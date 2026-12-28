@@ -19,6 +19,14 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+if [[ $url == https://github.com/alejo-ortega/codebot/releases/latest ]]; then
+  echo "https://github.com/alejo-ortega/codebot/releases/tag/v${LATEST:?}"
+  exit 0
+fi
+if [[ -n ${LATEST:-} ]]; then
+  [[ $url == */download/v"$LATEST"/* ]] || exit 1
+  touch "$HOME/downloaded"
+fi
 cp "$PACKAGES/${url##*/}" "$out"
 if [ -n "${CORRUPT:-}" ] && [[ $out == *.xz ]]; then echo x >> "$out"; fi
 STUB
@@ -28,6 +36,16 @@ PATH=$work/stub:$PATH
 if CORRUPT=1 bash "$installer"; then echo "accepted a corrupt archive" >&2; exit 1; fi
 [ ! -e "$bin" ]
 bash "$installer"
+LATEST=0.0.1 "$bin" update --json | grep '"available":false'
+export LATEST=99.0.0
+"$bin" update --check --json | grep '"available":true'
+[ ! -e "$HOME/downloaded" ]
+ln "$bin" "$work/original"
+if CORRUPT=1 "$bin" update; then echo "accepted a corrupt update" >&2; exit 1; fi
+[[ $bin -ef $work/original ]]
+CODEBOT_INSTALL_DIR="$work/other" CODEBOT_VERSION=0.0.1 "$bin" update --json | grep '"updated":true'
+[[ ! $bin -ef $work/original ]]
+unset LATEST
 "$bin" start
 bash "$installer" # replace the binary while its server runs
 "$bin" status

@@ -133,7 +133,13 @@ genera un grafo de llamadas.
 
 ## Actualiza codebot
 
-Detén el servidor con `codebot stop`, vuelve a ejecutar el instalador y arranca
+Usa `codebot update --check` para comprobar si hay una versión más reciente en
+GitHub. `codebot update` verifica la descarga y reemplaza el ejecutable en su
+ubicación actual. Si usas una versión anterior a la 0.5.1, vuelve a ejecutar el
+instalador una vez. Si compilaste desde el código fuente, actualiza tu copia
+del repositorio y ejecuta `cargo install --locked --path .`.
+
+Si el servidor estaba activo, detenlo con `codebot stop` y vuelve a arrancar
 el servidor con `codebot start`. Ejecuta `codebot index` sin filtros en cada
 árbol de trabajo para actualizar las definiciones e importaciones. Si instalaste
 las instrucciones para el agente, actualízalas con `codebot skill update`.

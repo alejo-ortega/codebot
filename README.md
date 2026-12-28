@@ -126,7 +126,12 @@ automatically evict cached files, resolve types, or build a call graph.
 
 ## Upgrade
 
-Stop the server with `codebot stop`, rerun the installer, then run
+Run `codebot update --check` to see whether a newer GitHub release is available.
+`codebot update` verifies the download and replaces the executable in place.
+For versions before 0.5.1, rerun the installer once. For source builds, update
+your checkout and run `cargo install --locked --path .`.
+
+If the server was running, restart it with `codebot stop` followed by
 `codebot start`. Run a full `codebot index` in each worktree to refresh
 definitions and imports. If you installed the agent skill, run `codebot skill update`.
 
