@@ -1,69 +1,74 @@
 ---
 title: codebot
-description: Un índice local y multilingüe de definiciones para los árboles de trabajo de Git.
+description: Encuentra la definición de una función, clase o método en tu repositorio Git. Busca en 53 lenguajes y formatos de archivo sin salir de tu equipo.
 template: splash
 hero:
-  title: Encuentra la definición.
-  tagline: Busca en 53 lenguajes y formatos de archivo con un solo binario local. Reutiliza los archivos analizados entre árboles de trabajo. Mantén el índice fuera del repositorio.
+  title: ¿Dónde se define main?
+  tagline: Escribe el nombre de una función, clase o método. codebot busca en tu repositorio Git local y te indica en qué archivo y en qué línea empieza la definición.
+  image:
+    html: |
+      <figure class="lookup">
+        <figcaption>En el repositorio de codebot</figcaption>
+        <code>codebot search main --lang rust</code>
+        <a href="https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128">src/main.rs:128</a>
+        <code>fn main() -&gt; ExitCode {</code>
+      </figure>
   actions:
-    - text: Inicio rápido
+    - text: Haz tu primera búsqueda
       link: /es/quickstart/
       icon: right-arrow
-    - text: Habilidad para agentes
+    - text: Configura tu agente
       link: /es/skill/
       variant: secondary
 ---
-import { Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
+import { Card, CardGrid, TabItem } from '@astrojs/starlight/components';
+import Install from '../../../Install.astro';
+import DocLink from '../../../DocLink.astro';
 
-<Tabs>
-<TabItem label="Unix" icon="download">
+## Instala codebot
 
-```sh wrap
-curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
-```
+Necesitas Git y una terminal (PowerShell en Windows). Elige tu sistema operativo o copia las instrucciones para tu agente de programación.
 
-</TabItem>
-<TabItem label="Windows" icon="window">
-
-```powershell wrap
-irm https://codebot-silk.vercel.app/install.ps1 | iex
-```
-
-</TabItem>
-<TabItem label="Prompt" icon="star">
+<Install>
+<TabItem label="Para tu agente" icon="star">
 
 ```text wrap
-Instala codebot, un buscador local de definiciones para árboles de trabajo de Git, y configúralo para este repositorio.
+Configura codebot en este repositorio Git. Comprueba que Git esté instalado y ejecuta el comando que corresponda a mi sistema:
 
-1. Ejecuta: curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
-   En Windows, ejecuta esto en PowerShell: irm https://codebot-silk.vercel.app/install.ps1 | iex
-2. Ejecuta `codebot --version`. Si no se encuentra, usa ~/.local/bin/codebot y explícame cómo añadir ~/.local/bin a mi PATH.
-3. Ejecuta `codebot start`.
-4. Desde este repositorio, ejecuta `codebot add .` y después `codebot index`.
-5. Ejecuta `codebot skill install` para instalar la habilidad para agentes. Si eres Claude Code, añade `--dir ~/.claude/skills`.
-6. Ejecuta `codebot info` y resume el resultado.
+Linux o macOS: curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+PowerShell en Windows: irm https://codebot-silk.vercel.app/install.ps1 | iex
+
+1. Ejecuta `codebot --version`. Si hace falta, usa el ejecutable de ~/.local/bin y explícame cómo añadir ese directorio al PATH.
+2. Ejecuta `codebot start`, `codebot add .` y `codebot index`, en ese orden.
+3. Ejecuta `codebot skill install`. Si usas Claude Code, añade `--dir ~/.claude/skills`.
+4. Ejecuta `codebot info` y resume cuántos archivos se indexaron por lenguaje.
 
 Si algún paso falla, detente y muéstrame el error. No uses sudo ni compiles desde el código fuente.
 ```
 
 </TabItem>
-</Tabs>
+</Install>
 
-Binarios precompilados para Linux (x86_64, ARM64), macOS (Apple Silicon) y Windows (x64). Los scripts de [shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) y [PowerShell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.ps1) verifican la descarga e instalan en `~/.local/bin`.
+Los instaladores de [shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) y [PowerShell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.ps1) verifican la descarga y guardan `codebot` en `~/.local/bin`. Hay versiones para Linux (x86_64 y ARM64), macOS (chips de Apple) y Windows (x64).
+
+## Pruébalo en tu repositorio
+
+Abre una terminal en la carpeta del proyecto. Sustituye `main` por el nombre de una función que conozcas.
 
 ```sh
 codebot start
 codebot add .
 codebot index
 codebot search main --limit 5
-codebot visualize
 ```
 
+En cada resultado, fíjate en `path` (archivo) y `start_line` (línea inicial). El mismo índice admite <DocLink page="languages">53 lenguajes y formatos</DocLink>. Vuelve a ejecutar `codebot index` cuando edites archivos o cambies de rama.
+
 <CardGrid>
-  <Card title="Un solo binario" icon="laptop">
-    La CLI se comunica con un servidor local a través de un socket Unix privado. Git es la única dependencia externa en tiempo de ejecución de los binarios estáticos.
+  <Card title="Explora un proyecto nuevo" icon="laptop">
+    Ejecuta `codebot visualize` para abrir un mapa en el navegador. Elige un archivo para ver qué define. En JavaScript y TypeScript también puedes seguir las importaciones.
   </Card>
-  <Card title="Una habilidad para agentes" icon="document">
-    Instala un solo archivo Markdown. Los agentes pueden consultar el mismo índice que tú y recibir un número limitado de resultados en JSON.
+  <Card title="Trabaja en dos ramas a la vez" icon="document">
+    Cada <DocLink page="storage">árbol de trabajo de Git</DocLink> tiene su propio índice. Al indexar el segundo, codebot reutiliza el análisis de los archivos idénticos.
   </Card>
 </CardGrid>

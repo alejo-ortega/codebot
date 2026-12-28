@@ -1,0 +1,164 @@
+# codebot
+
+[English](README.md) · **Español** · [简体中文](README.zh.md)
+
+Si una función aparece en decenas de archivos, ¿en cuál se define?
+Escribe su nombre y codebot te dirá en qué archivo y en qué línea empieza
+la definición. Por ejemplo, en este repositorio, `codebot search main --lang rust`
+te lleva a la [línea 128 de `src/main.rs`](https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128).
+
+codebot busca en tu equipo y admite [53 lenguajes y formatos de archivo](https://codebot-silk.vercel.app/es/languages/).
+Un solo ejecutable incluye la interfaz de línea de comandos, un servidor en
+segundo plano, un visor para el navegador e instrucciones opcionales para tu
+agente de programación.
+
+[Inicio rápido](https://codebot-silk.vercel.app/es/quickstart/) · [Referencia de la CLI](https://codebot-silk.vercel.app/es/commands/) · [Versiones](https://github.com/alejo-ortega/codebot/releases)
+
+## Instalación
+
+Instala [Git](https://git-scm.com/downloads) y ejecuta el comando para tu sistema.
+
+**Linux (x86_64 o ARM64) y macOS (chips de Apple)**
+
+```sh
+curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+```
+
+**Windows (x64), en PowerShell**
+
+```powershell
+irm https://codebot-silk.vercel.app/install.ps1 | iex
+```
+
+Los instaladores de [shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) y
+[PowerShell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.ps1)
+verifican la descarga y guardan `codebot` en `~/.local/bin`.
+Si la terminal no reconoce el comando, sigue las instrucciones del instalador
+para añadir ese directorio al `PATH` y abre otra terminal.
+
+<details>
+<summary>Elegir una versión, instalar a mano o compilar desde el código fuente</summary>
+
+- Define `CODEBOT_VERSION` o `CODEBOT_INSTALL_DIR` para cambiar la versión o el directorio de instalación.
+- Para instalar a mano, descarga el [paquete para tu sistema](https://github.com/alejo-ortega/codebot/releases/latest) y su archivo `.sha256`. Verifica la suma de comprobación y extrae el ejecutable en un directorio del `PATH`.
+- Para compilar desde el código fuente, incluidos los Mac con Intel, instala la versión estable de Rust, un compilador de C y Make. Ejecuta `cargo install --locked --path .` desde la raíz de este repositorio.
+
+</details>
+
+## Busca tu primera definición
+
+Abre una terminal en el repositorio Git donde quieras buscar. Sustituye
+`main` por el nombre de una función, clase o método que conozcas.
+
+```sh
+codebot start
+codebot add .
+codebot index
+codebot search main --limit 5
+```
+
+`start` inicia el servidor local. `add .` registra tu repositorio.
+`index` lee los archivos del disco, incluidos los cambios que hayas guardado
+sin hacer un *commit*. En cada resultado, `path` indica la ruta desde la raíz
+del repositorio y `start_line` la línea donde empieza la definición. Las líneas
+se cuentan desde 1.
+
+**Vuelve a ejecutar `codebot index` cuando edites archivos o cambies de rama.**
+Las búsquedas usan el último índice que se generó correctamente. Cuando termines,
+ejecuta `codebot stop`. El índice se conserva en el disco para la próxima vez
+que ejecutes `codebot start`.
+
+## Acota la búsqueda
+
+La búsqueda distingue entre mayúsculas y minúsculas. Puedes escribir parte
+del nombre y las coincidencias exactas aparecerán primero. Si varias clases
+definen `render`, prueba con `Widget.render` o filtra por lenguaje y tipo de definición:
+
+```sh
+codebot search Widget.render
+codebot search render --lang python,typescript --kind method --json
+```
+
+Ejecuta `codebot languages` para ver los identificadores de los lenguajes.
+Usa `--json` en tus scripts. Si quieres que tu
+[agente de programación](https://codebot-silk.vercel.app/es/skill/) consulte
+el mismo índice, ejecuta `codebot skill install`. Por defecto, las instrucciones
+se guardan en `~/.agents/skills/codebot/SKILL.md`.
+
+## Explora un proyecto en el navegador
+
+Una vez creado el índice, ejecuta `codebot visualize`. Verás una URL local
+en la terminal y se abrirá un mapa en un navegador con WebGL. El visor viene
+incluido y funciona sin Node.js.
+
+- **Architecture** agrupa los archivos por directorio o paquete. Haz clic en un grupo para ver sus archivos.
+- **Dependencies** muestra las importaciones. Haz doble clic en un archivo para ver qué archivos importa y cuáles lo importan.
+- **Symbols** muestra las definiciones de un grupo. Pulsa **Ctrl+K** (**Cmd+K** en macOS) para buscar, **F** para ajustar el mapa a la pantalla o **Esc** para volver.
+
+Cualquiera que tenga acceso al puerto local puede ver las rutas, definiciones
+y enlaces del mapa. Pulsa **Ctrl+C** para cerrar el visor. Cuando edites archivos,
+ejecuta `codebot index` y vuelve a abrir el visor para ver los cambios.
+
+<details>
+<summary>Opciones del visor e importaciones compatibles</summary>
+
+Usa `codebot visualize --no-open --port 4399` para elegir el puerto y evitar
+que se abra el navegador. Con `--json`, la primera línea contiene `data.url`.
+
+Los archivos con más enlaces entrantes o más definiciones aparecen más grandes
+en el mapa. Si hay más de 5000 archivos repartidos en varios grupos, la vista
+general reúne los archivos y enlaces de cada grupo.
+
+codebot sigue las importaciones y reexportaciones estáticas de JavaScript,
+TypeScript y TSX entre archivos indexados. Admite rutas relativas y las opciones
+`baseUrl` o `paths` de un `tsconfig.json` en la raíz escrito en JSON sin comentarios.
+Omite los paquetes externos, las importaciones dinámicas, las llamadas CommonJS
+y la configuración heredada. En otros lenguajes puedes explorar los archivos
+y las definiciones.
+
+</details>
+
+## Trabaja con varios árboles de trabajo de Git
+
+`codebot add .` detecta los árboles de trabajo vinculados. Consulta la lista
+con `codebot worktree list` y ejecuta `codebot worktree sync` cuando añadas
+o elimines uno. Crea el índice de cada árbol por separado. Si dos archivos
+tienen el mismo contenido, codebot puede reutilizar el análisis anterior.
+Para actualizar solo los archivos de Rust y Go, usa `codebot index --lang rust,go`.
+
+Guarda los [datos de codebot](https://codebot-silk.vercel.app/es/storage/) y
+las instrucciones del agente fuera de tus repositorios. codebot no detecta
+cambios ni limpia la caché de forma automática. Tampoco resuelve tipos ni
+genera un grafo de llamadas.
+
+## Actualiza codebot
+
+Detén el servidor con `codebot stop`, vuelve a ejecutar el instalador y arranca
+el servidor con `codebot start`. Ejecuta `codebot index` sin filtros en cada
+árbol de trabajo para actualizar las definiciones e importaciones. Si instalaste
+las instrucciones para el agente, actualízalas con `codebot skill update`.
+
+## Desarrollo
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+# Compara la primera ejecución con la que usa la caché para cada lenguaje y formato:
+cargo test --release --locked --test cli all_modes_share_one_server -- --nocapture
+```
+
+Para previsualizar la documentación de Astro y Starlight:
+
+```sh
+cd docs
+npx -y pnpm@10.34.10 install --frozen-lockfile
+npx -y pnpm@10.34.10 dev
+```
+
+Ejecuta `pnpm build` para generar `docs/dist`. Define `DOCS_BASE` si vas
+a publicar el sitio bajo un prefijo de URL.
+
+[Desarrollo del visor](https://github.com/alejo-ortega/codebot/blob/main/web/README.md) · [Pruebas de rendimiento](https://codebot-silk.vercel.app/es/benchmarks/) · [Cómo reproducir las comparaciones](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md) (en inglés)
+
+Puedes elegir entre las licencias [MIT](LICENSE-MIT) y [Apache-2.0](LICENSE-APACHE).

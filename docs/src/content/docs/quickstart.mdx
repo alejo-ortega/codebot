@@ -1,0 +1,87 @@
+---
+title: Quickstart
+description: Install codebot, index a Git repository, and use your first search result to open the right line of code.
+---
+import Install from '../../Install.astro';
+import DocLink from '../../DocLink.astro';
+
+Pick a function you know by name. You’ll use codebot to find the file and line where it’s defined. All you need is [Git](https://git-scm.com/downloads) and a repository on your computer.
+
+## 1. Install codebot
+
+Choose the command for your system: Linux (x86_64 or ARM64), macOS (Apple silicon), or Windows (x64). On Windows, use PowerShell. On Linux, you’ll need `curl`, `tar`, `xz`, and `sha256sum`.
+
+<Install />
+
+The installer verifies the download and puts `codebot` in `~/.local/bin`. If your terminal can’t find `codebot`, follow the installer’s instructions to add that directory to `PATH`, then open a new terminal.
+
+<details>
+<summary>Other installation options, including Intel Macs</summary>
+
+To choose a release or install directory, set `CODEBOT_VERSION` or `CODEBOT_INSTALL_DIR`. For example, in Bash:
+
+```sh wrap
+curl -fsSL https://codebot-silk.vercel.app/install.sh | CODEBOT_VERSION=0.5.0 CODEBOT_INSTALL_DIR=~/bin bash
+```
+
+On an Intel Mac, build from source. Install stable Rust, a C compiler, and Make, then run `cargo install --locked --path .` from the root of the [codebot repository](https://github.com/alejo-ortega/codebot).
+
+</details>
+
+## 2. Index your project
+
+Open a terminal anywhere inside the Git repository you want to search. Run these commands in order:
+
+```sh
+codebot start
+codebot add .
+codebot index
+```
+
+`start` runs the local server in the background. `add .` registers the repository. `index` reads the files on disk and records where each definition starts and ends. You don’t need to commit your changes first.
+
+Check the `files` count in the output. If it’s zero, run `codebot info` to check the project path and `codebot languages` to see which files codebot recognizes.
+
+## 3. Find a definition
+
+Replace `main` with the name you picked. Search is case-sensitive and lists exact matches first.
+
+```sh
+codebot search main --limit 5
+```
+
+In codebot’s own repository, several scripts define `main`. To find the Rust entry point, narrow the search by language:
+
+```sh
+codebot search main --lang rust
+```
+
+Here are the fields to look for in the matching entry under `results`:
+
+```json
+{
+  "name": "main",
+  "path": "src/main.rs",
+  "start_line": 128,
+  "end_line": 172
+}
+```
+
+Open `path` relative to the repository root and go to `start_line`. Line numbers start at 1. In this example, that takes you to [the `main` function on line 128](https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128).
+
+- **No results?** Check the spelling and capitalization, or try part of the name. Search finds definitions, so a call to a function defined in an external library won’t appear.
+- **Too many results?** Try a name like `Widget.render` to specify the class, or use `--kind method`. See the <DocLink page="commands">search filters</DocLink> for more examples.
+
+## Keep results up to date
+
+**Run `codebot index` after saving changes or switching branches.** Searches use the last completed index. codebot reuses the analysis of unchanged files.
+
+If you use <DocLink page="storage">linked Git worktrees</DocLink>, index each one separately. After adding or removing a worktree, run `codebot worktree sync`. In a new worktree, run `codebot index` and check `cache_hits` to see how many files reused earlier results.
+
+## Explore the project in your browser
+
+Run `codebot visualize` to open a local map in a WebGL browser. Press **Ctrl+K** (**Cmd+K** on macOS) to find a file or definition. Double-click a JavaScript or TypeScript file to see its direct import relationships.
+
+Press **Ctrl+C** in the terminal to close the viewer. To refresh the map after edits, index again and reopen it.
+
+When you’re done, `codebot stop` stops the background server. Your index stays on disk. Next time, run `codebot start` to use it again. If you can’t connect, `codebot doctor` checks Git and the server.

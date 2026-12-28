@@ -1,0 +1,6 @@
+---
+interface Props { page: string }
+
+const root = Astro.locals.starlightRoute.siteTitleHref.replace(/\/$/, '');
+---
+<a href={`${root}/${Astro.props.page}/`}><slot /></a>

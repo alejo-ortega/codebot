@@ -1,0 +1,15 @@
+---
+import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
+
+const { lang } = Astro.locals.starlightRoute;
+---
+
+<Tabs syncKey="installer">
+  <TabItem label="Linux / macOS" icon="download">
+    <Code locale={lang} lang="sh" wrap code="curl -fsSL https://codebot-silk.vercel.app/install.sh | bash" />
+  </TabItem>
+  <TabItem label="Windows" icon="window">
+    <Code locale={lang} lang="powershell" wrap code="irm https://codebot-silk.vercel.app/install.ps1 | iex" />
+  </TabItem>
+  <slot />
+</Tabs>

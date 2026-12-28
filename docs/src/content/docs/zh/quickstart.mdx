@@ -1,0 +1,87 @@
+---
+title: 快速入门
+description: 安装 codebot，给 Git 仓库建立索引，再根据搜索结果找到函数定义所在的文件和行号。
+---
+import Install from '../../../Install.astro';
+import DocLink from '../../../DocLink.astro';
+
+先想一个你记得名字的函数。接下来，我们用 codebot 找出它定义在哪个文件、哪一行。开始前，请确认电脑上已安装 [Git](https://git-scm.com/downloads)，并准备好一个本地仓库。
+
+## 1. 安装 codebot
+
+选择适合你系统的安装命令。安装脚本支持 Linux（x86_64 或 ARM64）、macOS（Apple 芯片）和 Windows（x64）。在 Windows 上请使用 PowerShell。在 Linux 上需要 `curl`、`tar`、`xz` 和 `sha256sum`。
+
+<Install />
+
+安装脚本会校验下载的文件，并将 `codebot` 安装到 `~/.local/bin`。如果终端提示找不到 `codebot` 命令，请按照安装脚本的提示将该目录加入 `PATH`，然后重新打开终端。
+
+<details>
+<summary>其他安装方式（包括 Intel 芯片的 Mac）</summary>
+
+如需指定版本或安装目录，请设置 `CODEBOT_VERSION` 或 `CODEBOT_INSTALL_DIR`。例如，在 Bash 中运行：
+
+```sh wrap
+curl -fsSL https://codebot-silk.vercel.app/install.sh | CODEBOT_VERSION=0.5.0 CODEBOT_INSTALL_DIR=~/bin bash
+```
+
+如果你的 Mac 使用 Intel 芯片，请从源码编译。先安装 Rust 稳定版、C 编译器和 Make，再到 [codebot 仓库](https://github.com/alejo-ortega/codebot)的根目录下运行 `cargo install --locked --path .`。
+
+</details>
+
+## 2. 为项目建立索引
+
+在要搜索的 Git 仓库内打开终端，任意子目录都可以。依次运行：
+
+```sh
+codebot start
+codebot add .
+codebot index
+```
+
+`start` 在后台启动本地服务，`add .` 注册当前仓库，`index` 读取磁盘上的文件，记录每个定义的起止行号。只要把修改保存到文件里就行，无需先提交到 Git。
+
+查看输出中的 `files` 字段。如果文件数为零，运行 `codebot info` 确认项目路径，再用 `codebot languages` 查看 codebot 能识别哪些文件。
+
+## 3. 查找定义
+
+把 `main` 换成你刚才想到的函数名。搜索区分大小写，完全匹配的结果排在前面。
+
+```sh
+codebot search main --limit 5
+```
+
+以 codebot 自己的仓库为例，几个脚本里都有名为 `main` 的函数。要找到 Rust 程序的入口，可以按语言筛选：
+
+```sh
+codebot search main --lang rust
+```
+
+在 `results` 中找到匹配项，重点看这几个字段：
+
+```json
+{
+  "name": "main",
+  "path": "src/main.rs",
+  "start_line": 128,
+  "end_line": 172
+}
+```
+
+从仓库根目录开始，按 `path` 给出的路径打开文件，跳到 `start_line` 指定的行。行号从 1 开始。这个例子里，[`main` 函数从第 128 行开始](https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128)。
+
+- **没有结果？** 检查拼写和大小写，或只输入名称的一部分。codebot 搜索的是定义。如果项目里只是调用了外部库中的函数，搜索结果不会列出这些调用。
+- **结果太多？** 试着加上类名，例如 `Widget.render`，或用 `--kind method` 只查找方法。更多示例见<DocLink page="commands">搜索筛选条件</DocLink>。
+
+## 更新索引
+
+**保存修改或切换分支后，请重新运行 `codebot index`。** 搜索使用最近一次成功建立的索引。文件内容没有变化时，codebot 会复用之前的解析结果。
+
+如果你使用多个<DocLink page="storage">关联的 Git 工作树</DocLink>，请分别建立索引。添加或移除工作树后，运行 `codebot worktree sync`。在新工作树中运行 `codebot index` 后，查看 `cache_hits` 就能知道有多少个文件复用了之前的解析结果。
+
+## 在浏览器中探索项目
+
+运行 `codebot visualize`，在支持 WebGL 的浏览器中打开本地项目结构图。按 **Ctrl+K**（macOS 上按 **Cmd+K**）搜索文件或定义。双击 JavaScript 或 TypeScript 文件，就能查看它直接导入了哪些文件，以及哪些文件导入了它。
+
+在终端按 **Ctrl+C** 关闭查看器。修改代码后，重新建立索引并打开查看器，就能看到更新后的结构图。
+
+用完后，运行 `codebot stop` 停止后台服务。索引会保留在磁盘上，下次运行 `codebot start` 即可继续使用。如果连接失败，可以运行 `codebot doctor` 检查 Git 和服务状态。

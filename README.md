@@ -1,114 +1,156 @@
 # codebot
 
-Local definition search for Git worktrees. One executable for
-Linux, macOS and Windows contains the server, CLI, web visualizer and an optional [agent skill](skills/codebot/SKILL.md).
+**English** · [Español](README.es.md) · [简体中文](README.zh.md)
+
+When a function appears in dozens of files, which one defines it? Give
+codebot the name and it shows you the file and line where the definition starts.
+For example, in this repository, `codebot search main --lang rust` takes you to
+[`src/main.rs`, line 128](https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128).
+
+codebot searches locally across [53 languages and file formats](https://codebot-silk.vercel.app/languages/).
+One executable includes the command line, a background server, a browser
+viewer, and optional instructions for your coding agent.
+
+[Quickstart](https://codebot-silk.vercel.app/quickstart/) · [CLI reference](https://codebot-silk.vercel.app/commands/) · [Releases](https://github.com/alejo-ortega/codebot/releases)
 
 ## Install
 
-With Git on Linux (x86_64 or ARM64) or macOS (Apple Silicon):
+Install [Git](https://git-scm.com/downloads), then run the command for your system.
+
+**Linux (x86_64 or ARM64) and macOS (Apple silicon)**
 
 ```sh
 curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
-codebot start
-codebot skill install  # optional: ~/.agents/skills/codebot/SKILL.md
 ```
 
-On Windows (x64), run this in PowerShell instead of the first line:
+**Windows (x64), in PowerShell**
 
 ```powershell
 irm https://codebot-silk.vercel.app/install.ps1 | iex
 ```
 
-The [shell](docs/public/install.sh) and
-[PowerShell](docs/public/install.ps1) scripts verify the checksum and install to
-`~/.local/bin`, which must be on PATH. Set `CODEBOT_VERSION` or
-`CODEBOT_INSTALL_DIR` to change the release or destination. To build from
-source instead, install stable Rust and a C toolchain, then run
-`cargo install --locked --path .` from this directory.
+The [shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) and
+[PowerShell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.ps1)
+installers verify the download and put `codebot` in `~/.local/bin`.
+If your terminal can’t find the command, follow the installer’s instructions
+to add that directory to `PATH`, then open a new terminal.
 
-From any Git checkout:
+<details>
+<summary>Choose a version, install manually, or build from source</summary>
+
+- Set `CODEBOT_VERSION` or `CODEBOT_INSTALL_DIR` to change the release or destination.
+- To install manually, download the [release archive](https://github.com/alejo-ortega/codebot/releases/latest) for your platform and its `.sha256` file. Verify the checksum and extract the executable to a directory on `PATH`.
+- To build from source, including on Intel Macs, install stable Rust, a C compiler, and Make. From the root of this repository, run `cargo install --locked --path .`.
+
+</details>
+
+## Find your first definition
+
+Open a terminal in the Git repository you want to search. Replace `main`
+with a function, class, or method you know.
 
 ```sh
+codebot start
 codebot add .
-codebot languages
 codebot index
-codebot search main --limit 5 --json
-codebot search render --lang python,typescript --kind method --json
-codebot worktree list
-codebot stop
+codebot search main --limit 5
 ```
 
-`add` discovers linked worktrees. Run `worktree sync` after adding or removing
-checkouts. Run `index` separately in each checkout and after changes. All
-[53 language and format modes](docs/src/content/docs/languages.md) are built in.
-`index --lang rust,go` refreshes only the selected languages. Indexing reads
-working files and reuses parsed definitions by content hash. There is no file
-watcher, automatic cache eviction, type resolution or call graph yet.
+`start` launches the local server. `add .` registers your repository.
+`index` reads the files on disk, including saved changes you haven’t committed.
+In each search result, open `path` relative to the repository root and go to
+`start_line`. Line numbers start at 1.
 
-Keep XDG paths and the skill directory outside managed repositories. See
-[storage](docs/src/content/docs/storage.md) and [CLI reference](docs/src/content/docs/commands.md).
+**Run `codebot index` again after editing files or switching branches.**
+Searches use the last completed index. When you’re done, run `codebot stop`.
+Your index stays on disk for the next `codebot start`.
 
-## Explore a graph
+## Narrow a search
 
-After indexing a checkout, run `codebot visualize`. It opens a local WebGL
-viewer and prints its URL. Press Ctrl+C to stop serving. Use
-`codebot visualize --no-open --port 4399` to choose a port and skip browser
-launch. With `--json`, read the URL from `data.url` on the first line.
+Search is case-sensitive. You can use part of a name, and exact matches
+come first. If several classes define `render`, try `Widget.render` or
+filter by language and kind:
 
-- **Architecture** groups files by directory or by child of `packages/`.
-  File size on the map reflects incoming links and definition count.
-  For more than 5,000 files across multiple groups, the overview combines
-  files and links by group. Click a group to open its file tree.
-- **Dependencies** shows directed imports. Double-click a file to isolate
-  its neighborhood. The inspector lists imports, importers and definitions.
-- **Symbols** expands definitions within a selected group. Search files
-  and definitions with Ctrl+K or Cmd+K. Press F to fit and Esc to step back.
+```sh
+codebot search Widget.render
+codebot search render --lang python,typescript --kind method --json
+```
 
-The snapshot contains relative paths, definition metadata and links.
-Anyone with local access to the port can read it. Reindex and reopen after edits.
-Static JavaScript, TypeScript and TSX imports and re-exports resolve against
-indexed paths, including relative paths and a root JSON `tsconfig.json`
-with `baseUrl` or `paths`. External packages, dynamic imports, CommonJS
-calls, inherited configs and JSON with comments are outside this resolver.
-Other languages support file and definition navigation.
+Run `codebot languages` to see the available language IDs. Use `--json`
+in scripts, or run `codebot skill install` to let a
+[coding agent](https://codebot-silk.vercel.app/skill/) use the same index.
+By default, this writes `~/.agents/skills/codebot/SKILL.md`.
 
-The [visualizer development guide](web/README.md) covers builds and browser tests.
+## Explore a project in your browser
+
+Run `codebot visualize` after indexing. It prints a local URL and opens a
+map in a WebGL browser. The viewer is built in; you don’t need Node.js.
+
+- **Architecture** groups files by directory or package. Click a group to browse its files.
+- **Dependencies** shows imports. Double-click a file to see what it imports and which files import it.
+- **Symbols** shows definitions in a group. Press **Ctrl+K** (**Cmd+K** on macOS) to search, **F** to fit the map, or **Esc** to go back.
+
+Anyone who can access the local port can read the paths, definitions, and links
+in the snapshot. Press **Ctrl+C** to close the viewer. After edits, run
+`codebot index` and reopen it to refresh the map.
+
+<details>
+<summary>Viewer options and import support</summary>
+
+Use `codebot visualize --no-open --port 4399` to pick a port and skip browser
+launch. With `--json`, the first line contains `data.url`.
+
+Larger files on the map have more incoming links or definitions. With more
+than 5,000 files across multiple groups, the overview combines files and links
+by group.
+
+codebot follows static JavaScript, TypeScript, and TSX imports and re-exports
+between indexed files. It supports relative paths and `baseUrl` or `paths` in
+a root `tsconfig.json` written in plain JSON. It skips external packages,
+dynamic imports, CommonJS calls, inherited configs, and JSON with comments.
+You can still browse files and definitions in other languages.
+
+</details>
+
+## Use multiple Git worktrees
+
+`codebot add .` finds linked worktrees. Run `codebot worktree list` to see
+them and `codebot worktree sync` after adding or removing one. Index each
+worktree separately. Identical files can reuse earlier analysis, so the
+second pass has less work to do. To refresh just Rust and Go files, run
+`codebot index --lang rust,go`.
+
+Keep [storage directories](https://codebot-silk.vercel.app/storage/) and the
+agent skill outside your repositories. codebot doesn’t watch for changes,
+automatically evict cached files, resolve types, or build a call graph.
 
 ## Upgrade
 
-Run the install script again, then restart the server with `codebot stop` and
-`codebot start`. Run `codebot skill update` if using the skill.
-Run a full `codebot index` in each checkout to populate the import cache.
-The viewer is bundled with the binary. It needs a WebGL browser and no Node.js runtime.
-
-The 0.2 server upgrades 0.1 databases on startup. Run `codebot index` in each
-checkout to populate new languages and scopes.
-
-## Release archives
-
-The release workflow builds Linux x86_64 and ARM64, macOS ARM64 and Windows x64
-archives on `v*` tags. To install one manually, download it with its `.sha256`
-file, verify the checksum and extract the binary to a directory on PATH.
+Stop the server with `codebot stop`, rerun the installer, then run
+`codebot start`. Run a full `codebot index` in each worktree to refresh
+definitions and imports. If you installed the agent skill, run `codebot skill update`.
 
 ## Development
-
-See the [benchmarks](https://codebot-silk.vercel.app/benchmarks/) for
-six-tool comparisons and optimization priorities. The
-[comparison guide](benchmarks/README.md) covers setup, reproduction and
-the original pilot.
 
 ```sh
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
-# Time a cold and cached pass over one small fixture per parsing mode:
+# Compare the first and cached passes for every language and format:
 cargo test --release --locked --test cli all_modes_share_one_server -- --nocapture
+```
+
+To preview the Astro and Starlight docs:
+
+```sh
 cd docs
 npx -y pnpm@10.34.10 install --frozen-lockfile
 npx -y pnpm@10.34.10 dev
 ```
 
-The docs use Astro and Starlight. Run `pnpm build` to generate `docs/dist`.
-Set `DOCS_BASE` when hosting below a URL prefix.
+Run `pnpm build` to generate `docs/dist`. Set `DOCS_BASE` to host the site
+under a URL prefix.
 
-Licensed under MIT or Apache-2.0, at your option.
+[Viewer development](https://github.com/alejo-ortega/codebot/blob/main/web/README.md) · [Benchmarks](https://codebot-silk.vercel.app/benchmarks/) · [Reproduce the comparisons](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md)
+
+Licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

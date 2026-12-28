@@ -9,13 +9,13 @@ case $target in
   *windows*)
     name=codebot-$target.zip
     root=$PWD
-    7z a -bso0 "$out/$name" README.md LICENSE-MIT LICENSE-APACHE
+    7z a -bso0 "$out/$name" README.md README.es.md README.zh.md LICENSE-MIT LICENSE-APACHE
     (cd "$dir" && 7z a -bso0 "$root/$out/$name" codebot.exe)
     ;;
   *)
     name=codebot-$target.tar.xz
     # Keep macOS metadata files out of the archive.
-    COPYFILE_DISABLE=1 tar -cJf "$out/$name" README.md LICENSE-MIT LICENSE-APACHE -C "$dir" codebot
+    COPYFILE_DISABLE=1 tar -cJf "$out/$name" README.md README.es.md README.zh.md LICENSE-MIT LICENSE-APACHE -C "$dir" codebot
     ;;
 esac
 cd "$out"

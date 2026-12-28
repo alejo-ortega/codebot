@@ -1,0 +1,87 @@
+---
+title: Inicio rápido
+description: Instala codebot, crea el índice de un repositorio Git y usa el primer resultado para abrir el archivo en la línea correcta.
+---
+import Install from '../../../Install.astro';
+import DocLink from '../../../DocLink.astro';
+
+Piensa en una función cuyo nombre recuerdes. Con codebot vas a averiguar en qué archivo y en qué línea está definida. Solo necesitas [Git](https://git-scm.com/downloads) y un repositorio en tu equipo.
+
+## 1. Instala codebot
+
+Elige el comando para tu sistema: Linux (x86_64 o ARM64), macOS (chips de Apple) o Windows (x64). En Windows, usa PowerShell. En Linux necesitas `curl`, `tar`, `xz` y `sha256sum`.
+
+<Install />
+
+El instalador verifica la descarga y guarda `codebot` en `~/.local/bin`. Si la terminal no reconoce el comando `codebot`, sigue las instrucciones del instalador para añadir ese directorio al `PATH` y abre otra terminal.
+
+<details>
+<summary>Otras opciones de instalación, incluidos los Mac con Intel</summary>
+
+Para elegir la versión o el directorio de instalación, define `CODEBOT_VERSION` o `CODEBOT_INSTALL_DIR`. Por ejemplo, en Bash:
+
+```sh wrap
+curl -fsSL https://codebot-silk.vercel.app/install.sh | CODEBOT_VERSION=0.5.0 CODEBOT_INSTALL_DIR=~/bin bash
+```
+
+En un Mac con Intel, compila codebot desde el código fuente. Instala la versión estable de Rust, un compilador de C y Make. Luego ejecuta `cargo install --locked --path .` desde la raíz del [repositorio de codebot](https://github.com/alejo-ortega/codebot).
+
+</details>
+
+## 2. Crea el índice de tu proyecto
+
+Abre una terminal en cualquier carpeta del repositorio Git donde quieras buscar. Ejecuta estos comandos en orden:
+
+```sh
+codebot start
+codebot add .
+codebot index
+```
+
+`start` inicia el servidor local en segundo plano. `add .` registra el repositorio. `index` lee los archivos del disco y anota dónde empieza y termina cada definición. Puedes incluir los cambios que hayas guardado sin hacer un *commit*.
+
+Fíjate en el número de archivos que aparece en `files`. Si es cero, comprueba la ruta del proyecto con `codebot info` y consulta qué archivos reconoce codebot con `codebot languages`.
+
+## 3. Busca una definición
+
+Sustituye `main` por el nombre que elegiste. La búsqueda distingue entre mayúsculas y minúsculas y muestra primero las coincidencias exactas.
+
+```sh
+codebot search main --limit 5
+```
+
+En el propio repositorio de codebot, varios scripts definen una función llamada `main`. Para localizar el punto de entrada del programa en Rust, filtra por lenguaje:
+
+```sh
+codebot search main --lang rust
+```
+
+Estos son los campos que te interesan dentro de `results`:
+
+```json
+{
+  "name": "main",
+  "path": "src/main.rs",
+  "start_line": 128,
+  "end_line": 172
+}
+```
+
+Abre el archivo que indica `path` a partir de la raíz del repositorio y ve a la línea que indica `start_line`. Las líneas se cuentan desde 1. En este ejemplo llegarás a [la función `main` en la línea 128](https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128).
+
+- **¿No hay resultados?** Revisa la ortografía y las mayúsculas o prueba con parte del nombre. codebot busca definiciones, así que las llamadas a una función definida en una biblioteca externa no aparecerán.
+- **¿Hay demasiados resultados?** Incluye el nombre de la clase, como en `Widget.render`, o usa `--kind method`. Consulta más ejemplos de <DocLink page="commands">filtros de búsqueda</DocLink>.
+
+## Mantén el índice al día
+
+**Ejecuta `codebot index` después de guardar cambios o cambiar de rama.** Las búsquedas usan el último índice que se generó correctamente. codebot reutiliza el análisis de los archivos que siguen iguales.
+
+Si usas <DocLink page="storage">árboles de trabajo vinculados de Git</DocLink>, crea un índice en cada uno. Después de añadir o eliminar un árbol, ejecuta `codebot worktree sync`. En el árbol nuevo, ejecuta `codebot index` y consulta `cache_hits` para saber en cuántos archivos se aprovechó el análisis anterior.
+
+## Explora el proyecto en el navegador
+
+Ejecuta `codebot visualize` para abrir un mapa local en un navegador con WebGL. Pulsa **Ctrl+K** (**Cmd+K** en macOS) para buscar un archivo o una definición. Haz doble clic en un archivo JavaScript o TypeScript para ver qué archivos importa y cuáles lo importan.
+
+Pulsa **Ctrl+C** en la terminal para cerrar el visor. Para ver tus cambios en el mapa, actualiza el índice y vuelve a abrir el visor.
+
+Cuando termines, ejecuta `codebot stop` para detener el servidor. El índice se conserva en el disco. La próxima vez, ejecuta `codebot start` para volver a usarlo. Si no puedes conectarte, comprueba el estado de Git y del servidor con `codebot doctor`.

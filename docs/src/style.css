@@ -8,3 +8,27 @@
   --sl-color-accent-high: #006747;
 }
 .site-title, .hero h1 { font-family: var(--sl-font-mono); letter-spacing: -.05em; }
+.hero > .hero-html { order: 2; width: min(100%, 25rem); }
+.hero .lookup {
+  width: 100%;
+  margin: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--sl-color-hairline);
+  border-radius: .75rem;
+  background: var(--sl-color-bg-nav);
+  font: .9rem/1.6 var(--sl-font-mono);
+  overflow-wrap: anywhere;
+}
+.lookup figcaption { font-family: var(--sl-font); color: var(--sl-color-gray-2); }
+.lookup code { display: block; margin-top: .5rem; font: inherit; }
+.lookup a {
+  display: block;
+  margin-top: 1rem;
+  border-top: 1px solid var(--sl-color-hairline);
+  padding-top: 1rem;
+  color: var(--sl-color-text-accent);
+}
+@media (max-width: 30rem) {
+  .hero .lookup { padding: 1rem; font-size: .8rem; }
+  starlight-tabs[data-sync-key="installer"] [role="tab"] { padding-inline: .5rem; }
+}

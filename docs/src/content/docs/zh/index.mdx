@@ -1,69 +1,74 @@
 ---
 title: codebot
-description: 为 Git 工作树建立支持多种语言的本地定义索引。
+description: 在本地查找 Git 仓库中函数、类或方法的定义，支持 53 种编程语言和文件格式。
 template: splash
 hero:
-  title: 找到定义。
-  tagline: 用一个本地可执行文件搜索 53 种语言和文件格式。在多个工作树之间复用解析结果，并将索引保存在仓库之外。
+  title: main 在哪里定义？
+  tagline: 输入函数、类或方法的名称，codebot 就会在本地搜索你的 Git 仓库，告诉你定义在哪个文件、从哪一行开始。
+  image:
+    html: |
+      <figure class="lookup">
+        <figcaption>以 codebot 自己的仓库为例</figcaption>
+        <code>codebot search main --lang rust</code>
+        <a href="https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128">src/main.rs:128</a>
+        <code>fn main() -&gt; ExitCode {</code>
+      </figure>
   actions:
-    - text: 快速入门
+    - text: 开始第一次搜索
       link: /zh/quickstart/
       icon: right-arrow
-    - text: 智能体技能
+    - text: 配置编程智能体
       link: /zh/skill/
       variant: secondary
 ---
-import { Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
+import { Card, CardGrid, TabItem } from '@astrojs/starlight/components';
+import Install from '../../../Install.astro';
+import DocLink from '../../../DocLink.astro';
 
-<Tabs>
-<TabItem label="Unix" icon="download">
+## 安装 codebot
 
-```sh wrap
-curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
-```
+请先安装 Git 并打开终端（Windows 上请用 PowerShell）。选择适合你系统的命令，也可以复制提示词，让编程智能体帮你安装。
 
-</TabItem>
-<TabItem label="Windows" icon="window">
-
-```powershell wrap
-irm https://codebot-silk.vercel.app/install.ps1 | iex
-```
-
-</TabItem>
-<TabItem label="提示词" icon="star">
+<Install>
+<TabItem label="智能体提示词" icon="star">
 
 ```text wrap
-安装 codebot（面向 Git 工作树的本地定义搜索工具），并为当前仓库完成配置。
+请在当前 Git 仓库中配置 codebot。先确认系统已安装 Git，再根据我的操作系统选择相应的命令：
 
-1. 运行：curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
-   在 Windows 上，请改为在 PowerShell 中运行：irm https://codebot-silk.vercel.app/install.ps1 | iex
-2. 运行 `codebot --version`。如果找不到该命令，请使用 ~/.local/bin/codebot，并告诉我如何将 ~/.local/bin 添加到 PATH。
-3. 运行 `codebot start`。
-4. 在当前仓库中，先运行 `codebot add .`，再运行 `codebot index`。
-5. 运行 `codebot skill install` 安装智能体技能。如果你是 Claude Code，请加上 `--dir ~/.claude/skills`。
-6. 运行 `codebot info` 并总结结果。
+Linux 或 macOS：curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+Windows PowerShell：irm https://codebot-silk.vercel.app/install.ps1 | iex
 
-如果某一步失败，请停止并向我显示错误信息。不要使用 sudo，也不要从源代码编译。
+1. 运行 `codebot --version`。如果找不到命令，请使用 ~/.local/bin 下的可执行文件，并告诉我如何将该目录加入 PATH。
+2. 依次运行 `codebot start`、`codebot add .` 和 `codebot index`。
+3. 运行 `codebot skill install`。如果你是 Claude Code，请加上 `--dir ~/.claude/skills`。
+4. 运行 `codebot info`，按语言汇总已建立索引的文件数量。
+
+如果某一步失败，请停止并显示错误信息。不要使用 sudo，也不要从源码编译。
 ```
 
 </TabItem>
-</Tabs>
+</Install>
 
-提供适用于 Linux（x86_64、ARM64）、macOS（Apple 芯片）和 Windows（x64）的预编译版本。[Shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) 和 [PowerShell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.ps1) 安装脚本会校验下载内容，并安装到 `~/.local/bin`。
+[Shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) 和 [PowerShell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.ps1) 安装脚本会校验下载的文件，并将 `codebot` 安装到 `~/.local/bin`。支持 Linux（x86_64 和 ARM64）、macOS（Apple 芯片）和 Windows（x64）。
+
+## 在你的仓库里试一试
+
+在项目目录中打开终端。可以把下面的 `main` 换成项目里你熟悉的函数名。
 
 ```sh
 codebot start
 codebot add .
 codebot index
 codebot search main --limit 5
-codebot visualize
 ```
 
+查看每条结果中的 `path`（文件路径）和 `start_line`（起始行号）。同一份索引支持 <DocLink page="languages">53 种语言和文件格式</DocLink>。修改文件或切换分支后，请重新运行 `codebot index`。
+
 <CardGrid>
-  <Card title="一个可执行文件" icon="laptop">
-    CLI 通过私有 Unix 套接字与本地服务器通信。静态构建的版本运行时只需要 Git 这一项外部依赖。
+  <Card title="了解陌生项目的结构" icon="laptop">
+    运行 `codebot visualize` 在浏览器中打开项目结构图。选择文件就能查看其中的定义。对于 JavaScript 和 TypeScript 文件，还可以沿着导入关系浏览代码。
   </Card>
-  <Card title="一项智能体技能" icon="document">
-    只需安装一个 Markdown 文件。智能体可以查询与你共用的索引，并以 JSON 格式获取数量受限的结果。
+  <Card title="同时开发两个分支" icon="document">
+    每个 <DocLink page="storage">Git 工作树</DocLink>都有独立的索引。为第二个工作树建立索引时，如果文件内容相同，codebot 就会复用已有的解析结果。
   </Card>
 </CardGrid>
