@@ -272,6 +272,15 @@ def run_case(repo_name, task, arm, trial, args, transcript_dir: Path):
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         (tmp / "home").mkdir(parents=True, exist_ok=True)
+        # Isolate the evaluated agent from the developer's plugins, skills and
+        # MCP configuration while preserving only the local CLI credential it
+        # needs to authenticate. Token telemetry should measure the controlled
+        # retrieval prompt, not unrelated user-level context.
+        credentials = Path.home() / ".local/share/devin/credentials.toml"
+        if credentials.exists():
+            target = tmp / "home/.local/share/devin/credentials.toml"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(credentials, target)
         devin_config = work / ".devin"
         devin_config.mkdir()
         (devin_config / "config.json").write_text(json.dumps({
@@ -316,9 +325,10 @@ def run_case(repo_name, task, arm, trial, args, transcript_dir: Path):
         stderr = ""
         exit_code = 1
         timed_out = False
+        agent_started = time.perf_counter_ns()
         try:
             result = subprocess.run(
-                [str(c) for c in cmd], cwd=work, stdin=subprocess.DEVNULL,
+                [str(c) for c in cmd], cwd=work, env=env, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=args.timeout,
             )
             stdout = result.stdout.decode(errors="replace")
@@ -328,6 +338,7 @@ def run_case(repo_name, task, arm, trial, args, transcript_dir: Path):
             timed_out = True
             stdout = (exc.stdout or b"").decode(errors="replace")
             stderr = (exc.stderr or b"").decode(errors="replace")
+        agent_ms = (time.perf_counter_ns() - agent_started) / 1e6
         wall_ms = (time.perf_counter_ns() - started) / 1e6
 
         transcript_dir.mkdir(parents=True, exist_ok=True)
@@ -352,6 +363,7 @@ def run_case(repo_name, task, arm, trial, args, transcript_dir: Path):
             trial=trial,
             model=args.model,
             wall_ms=round(wall_ms, 3),
+            agent_ms=round(agent_ms, 3),
             setup_ms=round(setup["setup_ms"], 3),
             setup_errors=setup["setup_errors"],
             exit=exit_code,
@@ -395,7 +407,7 @@ def print_report(rows):
         total = median(row.get("total_tokens", 0) for row in group)
         uncached = median(row.get("uncached_total_tokens", 0) for row in group)
         completion = median(row.get("completion_tokens", 0) for row in group)
-        wall = median(row.get("wall_ms", 0) for row in group)
+        wall = median(row.get("agent_ms", row.get("wall_ms", 0)) for row in group)
         calls = median(row.get("tool_calls", 0) for row in group)
         contaminated = sum(1 for row in group if row.get("contaminated")) / n
         print(f"| {arm} | {n} | {correct:.0%} | {total:,.0f} | {uncached:,.0f} | {completion:,.0f} | {fmt_ms(wall)} | {calls:.0f} | {contaminated:.0%} |")
