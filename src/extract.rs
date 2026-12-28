@@ -437,6 +437,14 @@ fn definition<'a>(
             }
             (kind, node)
         }
+        ("javascript" | "typescript" | "tsx", "function_signature") => (
+            if method == "method" {
+                "method_signature"
+            } else {
+                "function_signature"
+            },
+            name()?,
+        ),
         ("javascript" | "typescript" | "tsx", "public_field_definition" | "field_definition")
             if matches!(
                 field("value")?.kind(),
@@ -731,6 +739,29 @@ impl Parsers {
             }
         }
         self.walk(lang, body, offset, &mut out)?;
+        let implementations: Vec<(Option<String>, String, usize)> = out
+            .iter()
+            .filter(|symbol| matches!(symbol.kind, "function" | "method"))
+            .map(|symbol| (symbol.parent.clone(), symbol.name.clone(), symbol.start))
+            .collect();
+        out.retain(|symbol| {
+            if !matches!(symbol.kind, "function_signature" | "method_signature") {
+                return true;
+            }
+            !implementations.iter().any(|(parent, name, start)| {
+                *parent == symbol.parent
+                    && *name == symbol.name
+                    && *start >= symbol.end
+                    && start.saturating_sub(symbol.end) <= 12
+            })
+        });
+        for symbol in &mut out {
+            symbol.kind = match symbol.kind {
+                "function_signature" => "function",
+                "method_signature" => "method",
+                kind => kind,
+            };
+        }
         Ok(out)
     }
 

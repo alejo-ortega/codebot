@@ -794,6 +794,7 @@ struct AskCandidate {
 struct AskIndex {
     indexed: i64,
     candidates: Vec<AskCandidate>,
+    reference_edges: Vec<Vec<usize>>,
     token_count: usize,
 }
 
@@ -971,6 +972,7 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
         }
     }
     let mut references = vec![0.0f64; candidates.len()];
+    let mut reference_edges: Vec<HashSet<usize>> = vec![HashSet::new(); candidates.len()];
     let mut delegations = vec![0.0f64; candidates.len()];
     for (source_index, source) in candidates.iter().enumerate() {
         let source_weight = if source.path_class & (PATH_TEST | PATH_EXAMPLE | PATH_DOC) != 0 {
@@ -993,6 +995,7 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
             for target in targets {
                 if *target != source_index && mentioned.insert(*target) {
                     references[*target] += source_weight;
+                    reference_edges[source_index].insert(*target);
                 }
             }
         }
@@ -1132,6 +1135,14 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
         candidate.delegation_centrality = count.min(1.0);
     }
 
+    let reference_edges = reference_edges
+        .into_iter()
+        .map(|edges| {
+            let mut edges: Vec<_> = edges.into_iter().collect();
+            edges.sort_unstable();
+            edges
+        })
+        .collect();
     let token_count = candidates
         .iter()
         .map(|candidate| candidate.tokens.len())
@@ -1139,6 +1150,7 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
     Ok(AskIndex {
         indexed,
         candidates,
+        reference_edges,
         token_count,
     })
 }
@@ -1512,6 +1524,126 @@ fn ask_results(
             .iter()
             .map(|(score, candidate, _)| (*score, *candidate))
             .collect();
+        let mut candidate_indices = HashMap::new();
+        for (candidate_index, candidate) in index.candidates.iter().enumerate() {
+            candidate_indices.insert(
+                (
+                    candidate.path.as_str(),
+                    candidate.qualified.as_str(),
+                    candidate.kind.as_str(),
+                ),
+                candidate_index,
+            );
+        }
+        let score_by_key: HashMap<(&str, &str, &str), f64> = ranked
+            .iter()
+            .map(|(score, candidate, _)| {
+                (
+                    (
+                        candidate.path.as_str(),
+                        candidate.qualified.as_str(),
+                        candidate.kind.as_str(),
+                    ),
+                    *score,
+                )
+            })
+            .collect();
+        let matched_by_key: HashMap<(&str, &str, &str), Value> = ranked
+            .iter()
+            .map(|(_, candidate, matched)| {
+                (
+                    (
+                        candidate.path.as_str(),
+                        candidate.qualified.as_str(),
+                        candidate.kind.as_str(),
+                    ),
+                    matched.clone(),
+                )
+            })
+            .collect();
+        let implementation_lead = |start_index: usize| {
+            let mut visited = HashSet::from([start_index]);
+            let mut current = start_index;
+            for depth in 0..2 {
+                let current_name_tokens: HashSet<String> = lexical_tokens(&index.candidates[current].name)
+                    .into_iter()
+                    .filter(|token| token.len() >= 3)
+                    .collect();
+                let mut best: Option<(f64, usize)> = None;
+                for target in &index.reference_edges[current] {
+                    if visited.contains(target) {
+                        continue;
+                    }
+                    let target_candidate = &index.candidates[*target];
+                    let target_name_tokens: HashSet<String> = lexical_tokens(&target_candidate.name)
+                        .into_iter()
+                        .filter(|token| {
+                            token.len() >= 3
+                                && !matches!(token.as_str(), "creat" | "impl" | "object" | "new")
+                        })
+                        .collect();
+                    if !current_name_tokens
+                        .iter()
+                        .any(|token| target_name_tokens.contains(token))
+                    {
+                        continue;
+                    }
+                    let container = matches!(
+                        target_candidate.kind.as_str(),
+                        "class" | "struct" | "trait" | "interface" | "impl"
+                    );
+                    if !container
+                        && !matches!(
+                            target_candidate.kind.as_str(),
+                            "function" | "method" | "macro"
+                        )
+                    {
+                        continue;
+                    }
+                    let key = (
+                        target_candidate.path.as_str(),
+                        target_candidate.qualified.as_str(),
+                        target_candidate.kind.as_str(),
+                    );
+                    let Some(score) = score_by_key.get(&key).copied() else {
+                        continue;
+                    };
+                    if score <= 0.0 {
+                        continue;
+                    }
+                    let lines = target_candidate
+                        .end_line
+                        .saturating_sub(target_candidate.start_line)
+                        + 1;
+                    let mut weight = score * if container { 2.0 } else { 1.0 };
+                    if lines >= 8 {
+                        weight *= 1.15;
+                    }
+                    if target_candidate.path_class & (PATH_TEST | PATH_EXAMPLE | PATH_DOC) != 0 {
+                        weight *= 0.25;
+                    }
+                    if best.is_none_or(|(best_weight, _)| weight > best_weight) {
+                        best = Some((weight, *target));
+                    }
+                }
+                let (_, target) = best?;
+                visited.insert(target);
+                let target_candidate = &index.candidates[target];
+                let container = matches!(
+                    target_candidate.kind.as_str(),
+                    "class" | "struct" | "trait" | "interface" | "impl"
+                );
+                let lines = target_candidate
+                    .end_line
+                    .saturating_sub(target_candidate.start_line)
+                    + 1;
+                if container || lines >= 8 || depth == 1 {
+                    return Some(target);
+                }
+                current = target;
+            }
+            None
+        };
         // Overloads and copies of one logical definition in a single file waste
         // the small retrieval budget: report only the best-scored copy per file.
         let mut deduped: Vec<(f64, &AskCandidate, Value)> = Vec::new();
@@ -1538,7 +1670,7 @@ fn ask_results(
                 )
             })
             .collect();
-        let related: Vec<Vec<&AskCandidate>> = deduped
+        let mut related: Vec<Vec<&AskCandidate>> = deduped
             .iter()
             .enumerate()
             .map(|(result_index, (parent_score, candidate, _))| {
@@ -1571,14 +1703,59 @@ fn ask_results(
                         Some((*score, *child))
                     })
                     .collect();
+                let usefulness = |child: &AskCandidate, score: f64| {
+                    let lines = child.end_line.saturating_sub(child.start_line) + 1;
+                    let factor = if lines <= 3 {
+                        0.45
+                    } else if lines <= 5 {
+                        0.7
+                    } else {
+                        1.0
+                    };
+                    score * factor
+                };
                 children.sort_by(|a, b| {
-                    b.0.total_cmp(&a.0)
+                    usefulness(b.1, b.0)
+                        .total_cmp(&usefulness(a.1, a.0))
                         .then(b.1.tokens.len().cmp(&a.1.tokens.len()))
                         .then(a.1.start_line.cmp(&b.1.start_line))
                 });
-                children.into_iter().take(2).map(|(_, child)| child).collect()
+                children
+                    .into_iter()
+                    .take(if source { 3 } else { 2 })
+                    .map(|(_, child)| child)
+                    .collect()
             })
             .collect();
+        for (result_index, (_, candidate, _)) in deduped.iter().enumerate() {
+            let lines = candidate.end_line.saturating_sub(candidate.start_line) + 1;
+            if result_index >= 5
+                || !related[result_index].is_empty()
+                || !matches!(candidate.kind.as_str(), "function" | "method" | "macro")
+                || lines > 6
+            {
+                continue;
+            }
+            let key = (
+                candidate.path.as_str(),
+                candidate.qualified.as_str(),
+                candidate.kind.as_str(),
+            );
+            let Some(start_index) = candidate_indices.get(&key).copied() else {
+                continue;
+            };
+            if let Some(target) = implementation_lead(start_index) {
+                let target_candidate = &index.candidates[target];
+                let target_key = (
+                    target_candidate.path.as_str(),
+                    target_candidate.qualified.as_str(),
+                    target_candidate.kind.as_str(),
+                );
+                if target_key != key {
+                    related[result_index].push(target_candidate);
+                }
+            }
+        }
         let mut results: Vec<Value> = deduped
             .iter()
             .map(|(score, candidate, matched)| {
@@ -1631,36 +1808,77 @@ fn ask_results(
             let mut evidence_bytes = 0usize;
             let mut with_evidence = 0usize;
             let mut truncated_evidence = false;
+            let mut substantive_top_evidence = false;
+            let mut evidence_keys = HashSet::new();
             for (index, hit) in results.iter_mut().enumerate() {
                 let (_, candidate, _) = deduped[index];
+                let allowance = if matches!(
+                    candidate.kind.as_str(),
+                    "class" | "struct" | "trait" | "interface" | "impl" | "module" | "component"
+                ) {
+                    allowances[index].min(512)
+                } else {
+                    allowances[index]
+                };
                 if let Some(evidence) = definition_evidence(
                     root,
                     &candidate.path,
                     candidate.start_line,
                     candidate.end_line,
                     &terms,
-                    allowances[index],
+                    allowance,
                     full,
                 ) {
+                    let span_lines = candidate.end_line.saturating_sub(candidate.start_line) + 1;
+                    substantive_top_evidence |= index < 2
+                        && matches!(candidate.kind.as_str(), "function" | "method" | "macro")
+                        && evidence.complete
+                        && span_lines >= 8;
                     evidence_bytes += evidence.bytes;
                     with_evidence += 1;
                     truncated_evidence |= evidence.truncated;
+                    evidence_keys.insert((
+                        candidate.path.as_str(),
+                        candidate.qualified.as_str(),
+                        candidate.kind.as_str(),
+                    ));
                     hit["evidence"] = evidence.json();
                 }
             }
             let mut remaining_bytes = budget_bytes.saturating_sub(evidence_bytes);
-            for (index, hit) in results.iter_mut().enumerate().take(2) {
-                let (_, candidate, _) = deduped[index];
-                if !matches!(
-                    candidate.kind.as_str(),
-                    "struct" | "trait" | "interface" | "impl"
-                ) || remaining_bytes < 320
-                    || deduped.iter().take(2).any(|(_, child, _)| {
-                        child.qualified != candidate.qualified
-                            && child.parent.as_deref().is_some_and(|parent| {
-                                parent == candidate.name || parent == candidate.qualified
-                            })
+            let mut used_related_container = false;
+            let decisive_related = |child: &AskCandidate| {
+                let key = (
+                    child.path.as_str(),
+                    child.qualified.as_str(),
+                    child.kind.as_str(),
+                );
+                matched_by_key.get(&key).and_then(|matched| matched.as_object()).is_some_and(|matched| {
+                    matched.values().any(|weight| {
+                        weight.as_f64().is_some_and(|weight| weight >= 6.0)
                     })
+                })
+            };
+            for (index, hit) in results.iter_mut().enumerate().take(5) {
+                let (_, candidate, _) = deduped[index];
+                let container_candidate = matches!(
+                    candidate.kind.as_str(),
+                    "class" | "struct" | "trait" | "interface" | "impl"
+                );
+                let wrapper_candidate = matches!(candidate.kind.as_str(), "function" | "method" | "macro")
+                    && candidate.end_line.saturating_sub(candidate.start_line) < 6;
+                let lead_already_top = related[index].iter().any(|lead| {
+                    deduped.iter().take(2).any(|(_, child, _)| {
+                        child.path == lead.path
+                            && child.qualified == lead.qualified
+                            && child.kind == lead.kind
+                    })
+                });
+                if used_related_container
+                    || (!container_candidate && !wrapper_candidate)
+                    || (wrapper_candidate && index >= 2)
+                    || remaining_bytes < 320
+                    || lead_already_top
                 {
                     continue;
                 }
@@ -1671,9 +1889,31 @@ fn ask_results(
                 else {
                     continue;
                 };
-                if let Some(child_hit) = children.first_mut() {
-                    let child = related[index][0];
-                    let allowance = remaining_bytes.min(768);
+                let child_limit = if substantive_top_evidence { 1 } else { 3 };
+                let mut candidate_related_substantive = false;
+                for child_index in 0..children.len().min(child_limit) {
+                    if remaining_bytes < 320 {
+                        break;
+                    }
+                    let child = related[index][child_index];
+                    if !wrapper_candidate && !decisive_related(child) {
+                        continue;
+                    }
+                    let evidence_key = (
+                        child.path.as_str(),
+                        child.qualified.as_str(),
+                        child.kind.as_str(),
+                    );
+                    if evidence_keys.contains(&evidence_key) {
+                        continue;
+                    }
+                    let allowance = remaining_bytes.min(if wrapper_candidate {
+                        4096
+                    } else if substantive_top_evidence {
+                        768
+                    } else {
+                        1536
+                    });
                     if let Some(evidence) = definition_evidence(
                         root,
                         &child.path,
@@ -1683,10 +1923,86 @@ fn ask_results(
                         allowance,
                         full,
                     ) {
+                        let substantive_child = evidence.complete
+                            && child.end_line.saturating_sub(child.start_line) + 1 >= 6;
+                        candidate_related_substantive |= substantive_child;
                         evidence_bytes += evidence.bytes;
+                        evidence_keys.insert(evidence_key);
                         remaining_bytes = remaining_bytes.saturating_sub(evidence.bytes);
                         truncated_evidence |= evidence.truncated;
-                        child_hit["evidence"] = evidence.json();
+                        children[child_index]["evidence"] = evidence.json();
+                    }
+                }
+                used_related_container |= container_candidate && candidate_related_substantive;
+            }
+            let mut covered_terms = vec![false; terms.len()];
+            for (result_index, hit) in results.iter().enumerate() {
+                if hit.get("evidence").is_none() {
+                    continue;
+                }
+                let Some(matched) = deduped[result_index].2.as_object() else {
+                    continue;
+                };
+                for (term_index, term) in terms.iter().enumerate() {
+                    if matched
+                        .get(term)
+                        .and_then(Value::as_f64)
+                        .is_some_and(|weight| weight >= 1.0)
+                    {
+                        covered_terms[term_index] = true;
+                    }
+                }
+            }
+            let mut missing_terms: Vec<usize> = terms
+                .iter()
+                .enumerate()
+                .filter_map(|(term_index, _)| {
+                    (!covered_terms[term_index] && weighted_frequency[term_index] >= 5.0)
+                        .then_some(term_index)
+                })
+                .collect();
+            missing_terms.sort_by(|a, b| {
+                weighted_frequency[*b]
+                    .total_cmp(&weighted_frequency[*a])
+                    .then(a.cmp(b))
+            });
+            let mut complementary_added = false;
+            for term_index in missing_terms {
+                if complementary_added || remaining_bytes < 480 {
+                    break;
+                }
+                for result_index in 2..results.len().min(8) {
+                    if results[result_index].get("evidence").is_some() {
+                        continue;
+                    }
+                    let (score, candidate, matched) = &deduped[result_index];
+                    if *score < top_score * 0.45 {
+                        continue;
+                    }
+                    let covers_term = matched
+                        .get(&terms[term_index])
+                        .and_then(Value::as_f64)
+                        .is_some_and(|weight| weight >= 1.0);
+                    if !covers_term {
+                        continue;
+                    }
+                    let allowance = remaining_bytes.min(2048);
+                    if let Some(evidence) = definition_evidence(
+                        root,
+                        &candidate.path,
+                        candidate.start_line,
+                        candidate.end_line,
+                        &terms,
+                        allowance,
+                        full,
+                    ) {
+                        evidence_bytes += evidence.bytes;
+                        with_evidence += 1;
+                        remaining_bytes = remaining_bytes.saturating_sub(evidence.bytes);
+                        truncated_evidence |= evidence.truncated;
+                        results[result_index]["evidence"] = evidence.json();
+                        complementary_added = true;
+                        break;
                     }
                 }
             }

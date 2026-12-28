@@ -766,9 +766,9 @@ function createNode() {
 }
 
 #[test]
-fn ask_ignores_legacy_stub_markers_in_stored_evidence() {
+fn typescript_overloads_rank_the_implementation() {
     let s = Sandbox(tempfile::tempdir().unwrap());
-    let repo = s.0.path().join("legacystub");
+    let repo = s.0.path().join("overloadimplementation");
     fs::create_dir(&repo).unwrap();
     git(&repo, &["init"]);
     fs::write(
@@ -780,26 +780,203 @@ function refresh(value: string) {
 ",
     )
     .unwrap();
+    fs::write(
+        repo.join("declarations.ts"),
+        "export declare function configureOnly(input: string): void;
+",
+    )
+    .unwrap();
     let run = |args: &[&str]| s.run(&repo, args, true);
     run(&["start"]);
     run(&["add"]);
     run(&["index"]);
-    run(&["stop"]);
-    let db =
-        rusqlite::Connection::open(s.0.path().join(".local/share/codebot/graph.sqlite")).unwrap();
-    let changed = db
-        .execute(
-            "UPDATE symbols SET terms=coalesce(terms,'')||' @stub:1' WHERE name='refresh' AND start=1",
-            [],
-        )
-        .unwrap();
-    assert_eq!(changed, 1);
-    drop(db);
-    run(&["start"]);
     let hits = run(&["ask", "where is refresh", "--limit", "5"]);
     assert_eq!(
         hits["results"][0]["start_line"],
         2,
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    assert!(
+        hits["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|hit| hit["start_line"] != 1),
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    let declarations = run(&["search", "configureOnly"]);
+    assert_eq!(
+        declarations["results"][0]["kind"],
+        "function",
+        "{}",
+        serde_json::to_string_pretty(&declarations).unwrap()
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_adds_implementation_leads_for_tiny_typescript_factories() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("implementationlead");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("ref.ts"),
+        "export function ref(value?: unknown) {
+  return createRef(value)
+}
+
+function createRef(value: unknown) {
+  return new RefImpl(value)
+}
+
+class RefImpl {
+  private current: unknown
+  constructor(value: unknown) {
+    this.current = value
+  }
+  get value() {
+    return this.current
+  }
+  set value(next: unknown) {
+    this.current = next
+  }
+}
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "how do refs create reactive objects",
+        "--source",
+        "--budget",
+        "1500",
+    ]);
+    let ref_hit = hits["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|hit| hit["name"] == "ref")
+        .unwrap_or_else(|| panic!("{}", serde_json::to_string_pretty(&hits).unwrap()));
+    assert_eq!(
+        ref_hit["related"][0]["name"],
+        "RefImpl",
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    let implementation_evidence = hits["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|hit| hit["related"].as_array().into_iter().flatten())
+        .filter(|hit| hit["name"] == "RefImpl" && hit["evidence"].is_object())
+        .count();
+    assert_eq!(
+        implementation_evidence,
+        1,
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_prioritizes_decisive_related_method_evidence() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("relatedmethods");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("gitignore.rs"),
+        "/// Ignore rules from gitignore files matched against paths.
+pub struct Gitignore {
+    rules: usize,
+}
+
+impl Gitignore {
+    pub fn size_limit(&mut self, size: usize) {
+        self.rules = size;
+    }
+
+    pub fn matched(&self, path: &str) -> bool {
+        self.matched_stripped(path)
+    }
+
+    pub fn matched_path_or_any_parents(&self, path: &str) -> bool {
+        if path.is_empty() {
+            return false;
+        }
+        self.matched(path)
+    }
+
+    fn matched_stripped(&self, path: &str) -> bool {
+        let trimmed = path.trim_start_matches('/');
+        if trimmed.is_empty() {
+            return false;
+        }
+        trimmed.len() > self.rules
+    }
+}
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "where are ignore rules from gitignore files matched against paths",
+        "--source",
+        "--budget",
+        "1500",
+    ]);
+    assert_eq!(
+        hits["results"][0]["name"],
+        "Gitignore",
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    let related = hits["results"][0]["related"].as_array().unwrap();
+    let matched = hits["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|hit| hit["name"] == "matched")
+        .unwrap_or_else(|| panic!("{}", serde_json::to_string_pretty(&hits).unwrap()));
+    assert!(
+        matched["evidence"].is_object(),
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    assert_eq!(
+        related[0]["name"],
+        "matched_path_or_any_parents",
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    assert!(
+        related[0]["evidence"].is_object(),
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    assert!(
+        related
+            .iter()
+            .any(|hit| hit["name"] == "matched_stripped" && hit["evidence"].is_object()),
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    assert!(
+        related
+            .iter()
+            .all(|hit| hit["name"] != "size_limit" || !hit["evidence"].is_object()),
         "{}",
         serde_json::to_string_pretty(&hits).unwrap()
     );
