@@ -323,7 +323,10 @@ def parse_candidates(tool: str, stdout: str):
             for r in data.get("data", {}).get("results", []):
                 add(r.get("path"), r.get("start_line"))
         except json.JSONDecodeError:
-            pass
+            for line in stdout.splitlines():
+                m = re.match(r"^(\S+):(\d+)-\d+\b", line)
+                if m:
+                    add(m.group(1), m.group(2))
     elif tool == "ctags":
         for line in stdout.splitlines():
             parts = line.split("\t")
@@ -534,7 +537,7 @@ def ensure_repo(name: str) -> Path:
 
 def lookup_cmd(tool: str, query: str, tags_path: Path):
     if tool == "codebot":
-        return [BIN, "search", query, "--limit", "10", "--format", "locations", "--json"]
+        return [BIN, "search", query, "--limit", "10", "--format", "locations"]
     if tool == "ctags":
         return [CTAGS / "readtags", "-t", tags_path, "-", query]
     if tool == "rg":
@@ -564,7 +567,7 @@ def task_cmd(tool: str, question: str, source: bool = False):
         cmd = [BIN, "ask", question, "--limit", "10"]
         if source:
             cmd += ["--source", "--budget", "1500"]
-        return cmd + ["--json"]
+        return cmd
     if tool == "trail":
         cmd = [NODE / "trail", "ask", question, "--json", "--no-refresh"]
         if source:
@@ -603,7 +606,10 @@ def parse_task_candidates(tool: str, stdout: str):
             for r in data.get("data", {}).get("results", []):
                 add(r.get("path"), r.get("start_line"))
         except json.JSONDecodeError:
-            pass
+            for line in stdout.splitlines():
+                m = re.match(r"^\d+\s+(\S+):(\d+)-\d+\b", line)
+                if m:
+                    add(m.group(1), m.group(2))
     elif tool == "trail":
         try:
             data = json.loads(stdout)
