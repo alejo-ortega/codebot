@@ -34,24 +34,107 @@ fn comment_line(line: &str) -> bool {
         || line.starts_with("<!--")
 }
 
+fn pythonish_stub_statement(line: &str) -> bool {
+    let line = line.split('#').next().unwrap_or_default().trim();
+    matches!(
+        line.trim_end_matches(';').trim(),
+        "pass" | "..." | "raise NotImplementedError" | "raise NotImplementedError()"
+    )
+}
+
+fn pythonish_stub(source: &str) -> bool {
+    let mut lines = source.lines();
+    let first = lines.next().unwrap_or_default().trim();
+    if let Some((_, tail)) = first.split_once(':')
+        && !tail.trim().is_empty()
+    {
+        return pythonish_stub_statement(tail) && lines.all(|line| line.trim().is_empty());
+    }
+
+    let mut in_docstring = None;
+    let mut saw_stub = false;
+    for raw in lines {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if let Some(mark) = in_docstring {
+            if line.contains(mark) {
+                in_docstring = None;
+            }
+            continue;
+        }
+        if let Some(mark) = ["\u{22}\u{22}\u{22}", "'''"]
+            .into_iter()
+            .find(|mark| line.starts_with(mark))
+        {
+            if !line[mark.len()..].contains(mark) {
+                in_docstring = Some(mark);
+            }
+            continue;
+        }
+        if line.len() > 1
+            && ((line.starts_with('"') && line.ends_with('"'))
+                || (line.starts_with('\'') && line.ends_with('\'')))
+        {
+            continue;
+        }
+        if line == "end" {
+            continue;
+        }
+        if pythonish_stub_statement(line) {
+            saw_stub = true;
+        } else {
+            return false;
+        }
+    }
+    saw_stub
+}
+
+fn braced_stub(source: &str) -> bool {
+    let Some(open) = source.find('{') else {
+        return false;
+    };
+    let Some(close) = source.rfind('}') else {
+        return false;
+    };
+    if close <= open {
+        return false;
+    }
+    let inner = source[open + 1..close]
+        .trim()
+        .trim_end_matches(';')
+        .trim()
+        .to_lowercase();
+    matches!(
+        inner.as_str(),
+        "todo!()"
+            | "unimplemented!()"
+            | "panic!(\"not implemented\")"
+            | "throw new notimplementederror()"
+            | "throw new notimplementedexception()"
+            | "throw new unsupportedoperationexception()"
+    )
+}
+
+fn stub_source(source: &str) -> bool {
+    let trimmed = source.trim();
+    braced_stub(trimmed)
+        || pythonish_stub(trimmed)
+        // Interface and trait method signatures commonly end at a semicolon.
+        || (trimmed.ends_with(';') && !trimmed.contains('{'))
+}
+
 fn stub_definition(node: Node, src: &str) -> bool {
     // Interface placeholders and deliberately empty definitions are useful
     // navigation targets, but they are not implementations. Keep the check
-    // small and language-neutral rather than treating a pass-through branch in
-    // a large function as a stub.
+    // deliberately conservative: a false negative only loses a small ranking
+    // hint, while a false positive hides working code behind real stubs.
     if node.end_byte().saturating_sub(node.start_byte()) > 600 {
         return false;
     }
-    let body = text(node, src);
-    let lower = body.to_lowercase();
-    lower.contains("notimplemented")
-        || lower.contains("not implemented")
-        || lower.contains("unimplemented!")
-        || lower.contains("todo!()")
-        || body.trim_end().ends_with("pass")
-        || body.trim_end().ends_with("...")
+    stub_source(text(node, src))
 }
-
 fn evidence_terms(node: Node, src: &str) -> String {
     let mut comment_lines = Vec::new();
     // A tree-sitter node starts at its first non-whitespace byte. Scan from
@@ -606,5 +689,35 @@ impl Parsers {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stub_source;
+
+    #[test]
+    fn stub_detection_is_conservative() {
+        assert!(stub_source("def refresh(self):\n    pass\n"));
+        assert!(stub_source(
+            "def refresh(self):\n    \"\"\"Refresh credentials.\"\"\"\n    pass\n"
+        ));
+        assert!(stub_source("def refresh(self): pass\n"));
+        assert!(stub_source(
+            "def refresh(self):\n    raise NotImplementedError\n"
+        ));
+        assert!(stub_source("fn refresh() {\n    todo!()\n}\n"));
+        assert!(stub_source("void Refresh();\n"));
+
+        assert!(!stub_source("def bypass_handler():\n    return bypass\n"));
+        assert!(!stub_source(
+            "def refresh(self):\n    message = 'not implemented'\n    return self.rotate()\n"
+        ));
+        assert!(!stub_source(
+            "fn refresh() {\n    if self.expired() {\n        todo!()\n    }\n    self.rotate()\n}\n"
+        ));
+        assert!(!stub_source(
+            "def refresh(self):\n    if self.expired:\n        pass\n    self.rotate()\n"
+        ));
     }
 }

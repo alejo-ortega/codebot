@@ -56,7 +56,7 @@ function summarize(tool: string, repo: string) {
     throw new Error(`Incomplete ${tool} ${repo} ttfa_task`);
   }
   const memoryPeak = (build: any) => {
-    const queried = events.find(e => e.phase === 'memory_after_tasks' && e.trial === build.trial);
+    const queried = events.find(e => e.phase === 'memory_after_tasks' && e.repo === build.repo && e.trial === build.trial);
     return Math.max(build.rss_kb, queried?.rss_kb ?? 0);
   };
 

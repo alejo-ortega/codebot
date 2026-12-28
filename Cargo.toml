@@ -3,7 +3,7 @@ resolver = "3"
 
 [package]
 name = "codebot"
-version = "0.5.1"
+version = "0.6.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Local multilingual symbol index for Git worktrees"

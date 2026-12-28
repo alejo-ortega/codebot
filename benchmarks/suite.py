@@ -923,7 +923,7 @@ def report(data):
         print("\n### Automatic Failure Classification (Natural-Language Tasks)\n")
         print("Classification is based only on returned ranks, not on guessed intent: "
               "`file-only` means an acceptable file but not an acceptable line was "
-              "returned in the top five; `ranked >5` means an acceptable line was "
+              "returned in the results; `ranked >5` means an acceptable line was "
               "returned below rank five; `unrelated` means results were returned but "
               "none named an acceptable file; `empty/failed` means no usable results.\n")
         print("| Tool | Hit@5 | File-only | Ranked >5 | Unrelated | Empty/failed |")
@@ -943,7 +943,7 @@ def report(data):
                     hit += 1
                 elif exact is not None and exact > 5:
                     ranked_late += 1
-                elif file_rank is not None and file_rank <= 5:
+                elif file_rank is not None:
                     file_only += 1
                 elif not event.get("ok") or event.get("count", 0) == 0:
                     failed += 1
