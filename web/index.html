@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Codebot · Graph</title>
+    <script type="module" src="/main.ts"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg
+          width="30"
+          height="30"
+          viewBox="0 0 32 32"
+          fill="none"
+          stroke="#67eac1"
+          stroke-width="2.35"
+          stroke-linejoin="round"
+        >
+          <path d="M4 9 16 2 28 9 16 16Z" fill="#67eac1" />
+          <path
+            d="M4 10V23L16 30V16M28 14V23L16 30M10 14v6l6 3.5 6-3.5v-6"
+          /></svg
+        >codebot
+      </div>
+      <span class="slash">/</span>
+      <div id="repo"></div>
+      <button id="search" aria-label="Search files and symbols">
+        <i data-lucide="search"></i><span>Search files and symbols</span
+        ><kbd>Ctrl K</kbd>
+      </button>
+      <span id="status"><b></b>Indexed</span>
+      <button id="help" title="Keyboard shortcuts">
+        <i data-lucide="circle-help"></i>
+      </button>
+    </header>
+    <main>
+      <aside id="left">
+        <div class="head">
+          Explorer<button id="collapse" title="Hide explorer">
+            <i data-lucide="panel-left-close"></i>
+          </button>
+        </div>
+        <div class="scroll">
+          <button id="all">
+            <i data-lucide="network"></i>Entire repository<small></small>
+          </button>
+          <div class="section">
+            Packages<button id="toggle" title="Toggle package visibility">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+          <div id="packages"></div>
+          <div class="section">Languages</div>
+          <div id="langs"></div>
+        </div>
+      </aside>
+      <article>
+        <div id="surface">
+          <div id="graph"></div>
+          <div id="labels"></div>
+        </div>
+        <div id="loading">Mapping repository…</div>
+        <button id="expand" title="Show explorer">
+          <i data-lucide="panel-left-open"></i>
+        </button>
+        <nav>
+          <button class="active"><i data-lucide="boxes"></i>Architecture</button
+          ><button><i data-lucide="workflow"></i>Dependencies</button
+          ><button><i data-lucide="braces"></i>Symbols</button>
+        </nav>
+        <div id="crumb"></div>
+        <div class="bar">
+          <button id="minus" title="Zoom out">
+            <i data-lucide="minus"></i></button
+          ><button id="zoom" title="Reset zoom">100%</button
+          ><button id="plus" title="Zoom in"><i data-lucide="plus"></i></button>
+          <hr />
+          <button id="fit" title="Fit graph (F)">
+            <i data-lucide="scan"></i>
+          </button>
+        </div>
+        <canvas
+          id="map"
+          width="300"
+          height="180"
+          title="Click to navigate"
+        ></canvas>
+      </article>
+      <aside id="right" hidden>
+        <div class="head">
+          Inspector<button id="close" title="Close inspector">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <div id="details" class="scroll"></div>
+      </aside>
+    </main>
+    <footer>
+      <div id="stats"></div>
+      <span
+        ><i data-lucide="mouse-pointer-2"></i> Drag to pan <em>·</em> Scroll to
+        zoom <em>·</em> Double-click to focus</span
+      >
+    </footer>
+    <dialog>
+      <input
+        autocomplete="off"
+        placeholder="Search files and symbols…"
+        aria-label="Search files and symbols"
+      />
+      <div id="results"></div>
+    </dialog>
+  </body>
+</html>

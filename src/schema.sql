@@ -27,4 +27,10 @@ CREATE VIEW IF NOT EXISTS definitions AS
   UNION ALL
   SELECT root,path,language,component,'component',1,lines,NULL,component
   FROM files WHERE component IS NOT NULL;
+CREATE TABLE IF NOT EXISTS imports(
+  hash TEXT REFERENCES objects ON DELETE CASCADE,
+  specifier TEXT NOT NULL,
+  PRIMARY KEY(hash,specifier)
+);
+-- The imports cache is additive. Older readers can safely ignore it.
 PRAGMA user_version=2;

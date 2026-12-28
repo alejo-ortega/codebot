@@ -280,3 +280,85 @@ fn documented_commands_parse() {
         }
     }
 }
+
+#[test]
+fn visualize_imports_are_resolved_in_each_worktree() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpStream;
+    use std::process::Stdio;
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let root = s.0.path().join("primary");
+    fs::create_dir_all(root.join("lib")).unwrap();
+    git(&root, &["init"]);
+    fs::write(
+        root.join("tsconfig.json"),
+        r#"{"compilerOptions":{"paths":{"@app/*":["lib/*"]}}}"#,
+    )
+    .unwrap();
+    fs::write(root.join("lib/a.ts"), "export { main } from '../main';").unwrap();
+    fs::write(
+        root.join("main.ts"),
+        "import '@app/a'; import './lib/a'; import 'external'; export function main() {}",
+    )
+    .unwrap();
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-m", "test"]);
+    git(&root, &["worktree", "add", "--detach", "../linked"]);
+    let linked = s.0.path().join("linked");
+    fs::write(linked.join("main.ts"), "export function main() {}").unwrap();
+    s.run(&root, &["start"], true);
+    s.run(&root, &["add"], true);
+    assert_eq!(
+        s.run(&root, &["visualize", "--no-open"], false)["code"],
+        "INDEX_MISSING"
+    );
+    s.run(&root, &["index"], true);
+    assert_eq!(s.run(&linked, &["index"], true)["cache_hits"], 2);
+    let snapshot = |dir: &Path| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_codebot"))
+            .current_dir(dir)
+            .env("HOME", s.0.path())
+            .env("USERPROFILE", s.0.path())
+            .env_remove("XDG_RUNTIME_DIR")
+            .args(["visualize", "--no-open", "--json"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        let address = reply["data"]["url"]
+            .as_str()
+            .unwrap()
+            .trim_start_matches("http://")
+            .trim_end_matches('/');
+        let get = |host: &str| {
+            let mut stream = TcpStream::connect(address).unwrap();
+            write!(stream, "GET /graph.json HTTP/1.0\r\nHost: {host}\r\n\r\n").unwrap();
+            let mut response = String::new();
+            stream.read_to_string(&mut response).unwrap();
+            response
+        };
+        let invalid = get("invalid.test");
+        let valid = get(address);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(invalid.contains("404"));
+        assert!(!valid.contains(dir.to_str().unwrap()));
+        serde_json::from_str::<Value>(valid.split_once("\r\n\r\n").unwrap().1).unwrap()
+    };
+    assert_eq!(
+        snapshot(&root)["edges"],
+        serde_json::json!([[0, 1], [1, 0]])
+    );
+    assert_eq!(snapshot(&linked)["edges"], serde_json::json!([[0, 1]]));
+    fs::write(linked.join("main.ts"), "import '@app/a'").unwrap();
+    s.run(&linked, &["index"], true);
+    assert_eq!(
+        snapshot(&linked)["edges"],
+        serde_json::json!([[0, 1], [1, 0]])
+    );
+    s.run(&root, &["stop"], true);
+}

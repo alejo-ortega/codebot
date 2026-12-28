@@ -4,6 +4,7 @@ mod indexer;
 mod languages;
 mod server;
 mod skill;
+mod visualize;
 
 use anyhow::{Result, ensure};
 use clap::{Parser, Subcommand};
@@ -62,6 +63,13 @@ enum Command {
         kind: Vec<String>,
         #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u32).range(1..=200))]
         limit: u32,
+    },
+    /// Open a local interactive snapshot of the indexed checkout
+    Visualize {
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        #[arg(long)]
+        no_open: bool,
     },
     /// Manage the embedded agent skill
     Skill(skill::Options),
@@ -130,6 +138,10 @@ fn main() -> ExitCode {
         Err(e) => e.exit(),
     };
     let reply = match cli.command {
+        Command::Visualize { port, no_open } => match visualize::serve(port, no_open, cli.json) {
+            Ok(()) => return ExitCode::SUCCESS,
+            Err(e) => response(Err(e)),
+        },
         Command::Languages => response(Ok(json!(languages::ALL))),
         Command::Skill(opts) => response(skill::run(opts)),
         Command::Serve => response(server::serve()),

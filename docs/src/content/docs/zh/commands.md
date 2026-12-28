@@ -12,6 +12,7 @@ title: CLI 参考
 | `languages` | 显示内置语言标识符、扩展名和特殊文件名，离线时也可使用 |
 | `index [--lang IDS]` | 更新当前工作树的索引，可用逗号分隔的标识符列表限制范围 |
 | `search NAME [--lang IDS] [--kind KINDS] [--limit N]` | 在限定名中查找子字符串，区分大小写，完全匹配的名称优先显示。默认最多返回 20 条结果，上限为 200 条 |
+| `visualize [--port PORT] [--no-open]` | 在本地浏览器中查看工作树索引的交互式快照。默认自动选择端口。按 Ctrl+C 停止查看器。 |
 | `remove` | 注销当前项目并删除其关联的所有索引，然后清理未使用的对象 |
 | `skill show\|install\|status\|update\|uninstall` | 管理内置指令 |
 

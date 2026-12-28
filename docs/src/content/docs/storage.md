@@ -7,6 +7,10 @@ Git's common directory identifies a repository. Each checkout root has its own f
 
 A transaction replaces the selected languages' file maps. Failed refreshes preserve the previous maps. The server processes one request at a time. `indexed_at` records the last refresh, including a partial refresh. After changing branches or moving files between languages, run a full `codebot index`.
 
+The visualizer adds an import cache to the existing schema. Static imports are cached
+by content hash and resolved separately for each worktree. Restart the server
+and run a full index after upgrading.
+
 Version 0.2 upgrades a 0.1 database on startup, preserving project registrations and previous Rust results. Stop the old server before upgrading and refresh each checkout to get qualified names and multilingual results. The schema upgrade is one-way.
 
 | Location | Contents |

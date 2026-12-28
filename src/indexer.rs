@@ -85,6 +85,10 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
             {
                 insert.execute(params![key, s.name, s.kind, s.start, s.end, s.parent])?;
             }
+            let mut import = tx.prepare_cached("INSERT OR IGNORE INTO imports VALUES(?,?)")?;
+            for spec in &parsers.imports {
+                import.execute(params![key, spec])?;
+            }
             parsed += 1;
             count.0 += 1;
         } else {

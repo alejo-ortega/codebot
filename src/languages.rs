@@ -29,9 +29,9 @@ macro_rules! registry {
 
 registry! {
     "rust" ["rs"] [] tree_sitter_rust 2;
-    "javascript" ["js","jsx","mjs","cjs"] [] tree_sitter_javascript 1;
-    "typescript" ["ts","mts","cts"] [] tree_sitter_typescript::LANGUAGE_TYPESCRIPT 1;
-    "tsx" ["tsx"] [] tree_sitter_typescript::LANGUAGE_TSX 1;
+    "javascript" ["js","jsx","mjs","cjs"] [] tree_sitter_javascript 2;
+    "typescript" ["ts","mts","cts"] [] tree_sitter_typescript::LANGUAGE_TYPESCRIPT 2;
+    "tsx" ["tsx"] [] tree_sitter_typescript::LANGUAGE_TSX 2;
     "python" ["py","pyi","pyw"] [] tree_sitter_python 1;
     "go" ["go"] [] tree_sitter_go 1;
     "java" ["java"] [] tree_sitter_java 1;

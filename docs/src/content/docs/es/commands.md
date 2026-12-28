@@ -12,6 +12,7 @@ title: Referencia de la CLI
 | `languages` | Muestra los identificadores de lenguajes incorporados, sus extensiones y nombres de archivo especiales, incluso sin conexión |
 | `index [--lang IDS]` | Actualiza el índice del árbol de trabajo actual; se puede limitar a una lista de identificadores separados por comas |
 | `search NAME [--lang IDS] [--kind KINDS] [--limit N]` | Busca coincidencias parciales en nombres cualificados, distingue mayúsculas de minúsculas y muestra primero las coincidencias exactas. Devuelve hasta 20 resultados por defecto y admite un máximo de 200 |
+| `visualize [--port PORT] [--no-open]` | Abre una vista interactiva del índice en el navegador local. El puerto se elige automáticamente. Ctrl+C detiene el visor. |
 | `remove` | Elimina el registro del proyecto actual y todos sus índices vinculados, y luego limpia los objetos sin usar |
 | `skill show\|install\|status\|update\|uninstall` | Gestiona las instrucciones incluidas |
 

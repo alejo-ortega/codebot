@@ -12,6 +12,7 @@ title: CLI reference
 | `languages` | Show built-in language IDs, extensions and special filenames, even offline |
 | `index [--lang IDS]` | Refresh the current checkout, optionally limited to comma-separated IDs |
 | `search NAME [--lang IDS] [--kind KINDS] [--limit N]` | Case-sensitive qualified name substring search, exact names first. Default 20, maximum 200 |
+| `visualize [--port PORT] [--no-open]` | Serve an interactive snapshot of the indexed worktree on loopback until Ctrl+C. The default port is automatic. |
 | `remove` | Forget the current project and all linked indexes, then prune unused objects |
 | `skill show\|install\|status\|update\|uninstall` | Manage the embedded instructions |
 
@@ -24,3 +25,9 @@ codebot search Widget --lang typescript,tsx --kind class,interface
 ```
 
 `info` reports file and symbol totals by language. `index` also reports parse counts, cache hits and skipped binary or invalid UTF-8 files. Each search hit includes `language`, `kind`, `name`, `qualified_name`, `parent`, `path`, `start_line` and `end_line`. The graph records file-to-definition relationships and syntactic nesting. It does not expand macros, resolve calls or verify types.
+
+The WebGL viewer groups indexed files and definitions by directory. Static
+JavaScript and TypeScript import links use relative paths and root
+`tsconfig.json` aliases. Reindex and relaunch to refresh the snapshot.
+The viewer exposes paths, symbols and links to local users with access to
+its port. With `--json`, the first line contains `data.url`.

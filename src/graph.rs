@@ -129,6 +129,11 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
         .optional()?
         .context("WORKTREE_UNKNOWN: run codebot worktree sync")?;
     match cmd {
+        Command::Visualize { .. } => crate::visualize::snapshot(
+            db,
+            root,
+            indexed.context("INDEX_MISSING: run codebot index")?,
+        ),
         Command::Info => Ok(
             json!({"project":project,"root":root,"indexed_at":indexed,"languages":indexer::stats(db,root)?}),
         ),

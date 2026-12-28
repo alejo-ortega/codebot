@@ -370,10 +370,14 @@ fn definition<'a>(
 }
 
 #[derive(Default)]
-pub struct Parsers(HashMap<&'static str, Parser>);
+pub struct Parsers {
+    languages: HashMap<&'static str, Parser>,
+    pub imports: Vec<String>,
+}
 
 impl Parsers {
     pub fn extract(&mut self, lang: &'static Language, source: &str) -> Result<Vec<Symbol>> {
+        self.imports.clear();
         let mut out = Vec::new();
         let mut body = source;
         let mut offset = 0;
@@ -408,13 +412,20 @@ impl Parsers {
         offset: usize,
         out: &mut Vec<Symbol>,
     ) -> Result<()> {
-        let parser = self.0.entry(lang.id).or_default();
+        let parser = self.languages.entry(lang.id).or_default();
         parser.set_language(&lang.grammar.into())?;
         let tree = parser.parse(src, None).context("Parse cancelled")?;
         let mut cursor = tree.walk();
         let mut scopes: Vec<(usize, &str, String)> = Vec::new();
         'walk: loop {
             let n = cursor.node();
+            if matches!(lang.id, "typescript" | "tsx" | "javascript")
+                && matches!(n.kind(), "import_statement" | "export_statement")
+                && let Some(source) = n.child_by_field_name("source")
+            {
+                self.imports
+                    .push(text(source, src).trim_matches(['\'', '"']).to_owned());
+            }
             let depth = cursor.depth() as usize;
             while scopes.last().is_some_and(|(d, _, _)| *d >= depth) {
                 scopes.pop();

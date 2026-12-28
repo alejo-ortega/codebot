@@ -1,7 +1,7 @@
 # codebot
 
 Local definition search for Git worktrees. One executable for
-Linux, macOS and Windows contains the server, CLI and an optional [agent skill](skills/codebot/SKILL.md).
+Linux, macOS and Windows contains the server, CLI, web visualizer and an optional [agent skill](skills/codebot/SKILL.md).
 
 ## Install
 
@@ -48,10 +48,39 @@ watcher, automatic cache eviction, type resolution or call graph yet.
 Keep XDG paths and the skill directory outside managed repositories. See
 [storage](docs/src/content/docs/storage.md) and [CLI reference](docs/src/content/docs/commands.md).
 
+## Explore a graph
+
+After indexing a checkout, run `codebot visualize`. It opens a local WebGL
+viewer and prints its URL. Press Ctrl+C to stop serving. Use
+`codebot visualize --no-open --port 4399` to choose a port and skip browser
+launch. With `--json`, read the URL from `data.url` on the first line.
+
+- **Architecture** groups files by directory or by child of `packages/`.
+  File size on the map reflects incoming links and definition count.
+  For more than 5,000 files across multiple groups, the overview combines
+  files and links by group. Click a group to open its file tree.
+- **Dependencies** shows directed imports. Double-click a file to isolate
+  its neighborhood. The inspector lists imports, importers and definitions.
+- **Symbols** expands definitions within a selected group. Search files
+  and definitions with Ctrl+K or Cmd+K. Press F to fit and Esc to step back.
+
+The snapshot contains relative paths, definition metadata and links.
+Anyone with local access to the port can read it. Reindex and reopen after edits.
+Static JavaScript, TypeScript and TSX imports and re-exports resolve against
+indexed paths, including relative paths and a root JSON `tsconfig.json`
+with `baseUrl` or `paths`. External packages, dynamic imports, CommonJS
+calls, inherited configs and JSON with comments are outside this resolver.
+Other languages support file and definition navigation.
+
+The [visualizer development guide](web/README.md) covers builds and browser tests.
+
 ## Upgrade
 
 Run the install script again, then restart the server with `codebot stop` and
 `codebot start`. Run `codebot skill update` if using the skill.
+Run a full `codebot index` in each checkout to populate the import cache.
+The viewer is bundled with the binary. It needs a WebGL browser and no Node.js runtime.
+
 The 0.2 server upgrades 0.1 databases on startup. Run `codebot index` in each
 checkout to populate new languages and scopes.
 
