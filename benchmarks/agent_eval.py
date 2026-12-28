@@ -41,7 +41,7 @@ ARMS = {
     },
     "codebot-compact": {
         "setup": "codebot",
-        "instruction": "First use the already-indexed codebot locator: `codebot ask QUESTION --limit 10 --json` (use the absolute binary path given below). Treat it as a ranked locator, then inspect only the most promising target definitions with targeted file reads.",
+        "instruction": "First use the already-indexed codebot locator: `codebot ask QUESTION --limit 10` (use the absolute binary path given below). Treat it as a ranked locator, then inspect only the most promising target definitions with targeted file reads.",
         "marker": "codebot",
     },
     "codebot-source": {
@@ -76,7 +76,7 @@ ARMS = {
     },
 }
 
-DEFAULT_ARMS = ["baseline", "codebot-compact", "codebot-source", "trail-source", "codegraph-explore", "graphify"]
+DEFAULT_ARMS = ["baseline", "codebot-compact", "codebot-source-text", "trail-source", "codegraph-explore", "graphify"]
 
 
 def isolated_env(tmp: Path) -> dict:
@@ -150,7 +150,7 @@ def prompt_for(arm: str, question: str, work: Path, tmp: Path) -> str:
         tool_discipline = """
 - The designated retrieval call replaces broad search. Do not run rg, grep, find, or any recursive text search in this arm.
 - Compact locator arms: perform at most one targeted file/line inspection; if the top-ranked result is clearly responsive, answer without inspection.
-- Source-bearing arms: treat complete inlined evidence as authoritative; answer without another file read unless every plausible result is incomplete.
+- Source-bearing arms: treat complete inlined evidence as authoritative; answer without another file read unless the evidence is incomplete or insufficient for the behavior, and then use the narrowest line range possible.
 """
     return f"""You are participating in a controlled code-retrieval evaluation. Work only in the current repository copy. Do not modify files. Do not spawn subagents. Do not use MCP servers. Be efficient.
 
