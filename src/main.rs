@@ -186,7 +186,24 @@ fn compact_ask(data: &Value) -> Option<String> {
                     child.get("kind").and_then(Value::as_str),
                     child.get("name").and_then(Value::as_str),
                 ) {
-                    let _ = writeln!(out, "  related {path}:{start}-{end} {kind} {name}");
+                    let _ = write!(out, "  related {path}:{start}-{end} {kind} {name}");
+                    if let Some(evidence) = child.get("evidence") {
+                        if evidence.get("complete").and_then(Value::as_bool) == Some(true) {
+                            out.push_str(" [complete]");
+                        } else if evidence.get("truncated").and_then(Value::as_bool) == Some(true) {
+                            out.push_str(" [truncated]");
+                        }
+                    }
+                    out.push('\n');
+                    if let Some(text) = child
+                        .get("evidence")
+                        .and_then(|evidence| evidence.get("text"))
+                        .and_then(Value::as_str)
+                    {
+                        for line in text.lines() {
+                            let _ = writeln!(out, "    {line}");
+                        }
+                    }
                 }
             }
         }

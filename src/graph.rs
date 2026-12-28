@@ -1537,7 +1537,7 @@ fn ask_results(
                 )
             })
             .collect();
-        let related: Vec<Vec<Value>> = deduped
+        let related: Vec<Vec<&AskCandidate>> = deduped
             .iter()
             .enumerate()
             .map(|(result_index, (parent_score, candidate, _))| {
@@ -1575,13 +1575,7 @@ fn ask_results(
                         .then(b.1.tokens.len().cmp(&a.1.tokens.len()))
                         .then(a.1.start_line.cmp(&b.1.start_line))
                 });
-                children
-                    .into_iter()
-                    .take(2)
-                    .map(|(_, child)| {
-                        json!({"name":child.name,"kind":child.kind,"path":child.path,"start_line":child.start_line,"end_line":child.end_line})
-                    })
-                    .collect()
+                children.into_iter().take(2).map(|(_, child)| child).collect()
             })
             .collect();
         let mut results: Vec<Value> = deduped
@@ -1603,7 +1597,12 @@ fn ask_results(
             .collect();
         for (index, hit) in results.iter_mut().enumerate() {
             if !related[index].is_empty() {
-                hit["related"] = json!(related[index]);
+                hit["related"] = json!(related[index]
+                    .iter()
+                    .map(|child| {
+                        json!({"name":child.name,"kind":child.kind,"path":child.path,"start_line":child.start_line,"end_line":child.end_line})
+                    })
+                    .collect::<Vec<_>>());
             }
         }
         let mut source_summary = None;
@@ -1646,6 +1645,42 @@ fn ask_results(
                     with_evidence += 1;
                     truncated_evidence |= evidence.truncated;
                     hit["evidence"] = evidence.json();
+                }
+            }
+            let mut remaining_bytes = budget_bytes.saturating_sub(evidence_bytes);
+            for (index, hit) in results.iter_mut().enumerate().take(2) {
+                let (_, candidate, _) = deduped[index];
+                if !matches!(
+                    candidate.kind.as_str(),
+                    "struct" | "trait" | "interface" | "impl"
+                ) || remaining_bytes < 320
+                {
+                    continue;
+                }
+                let Some(children) = hit
+                    .get_mut("related")
+                    .and_then(Value::as_array_mut)
+                    .filter(|children| !children.is_empty())
+                else {
+                    continue;
+                };
+                if let Some(child_hit) = children.first_mut() {
+                    let child = related[index][0];
+                    let allowance = remaining_bytes.min(768);
+                    if let Some(evidence) = definition_evidence(
+                        root,
+                        &child.path,
+                        child.start_line,
+                        child.end_line,
+                        &terms,
+                        allowance,
+                        full,
+                    ) {
+                        evidence_bytes += evidence.bytes;
+                        remaining_bytes = remaining_bytes.saturating_sub(evidence.bytes);
+                        truncated_evidence |= evidence.truncated;
+                        child_hit["evidence"] = evidence.json();
+                    }
                 }
             }
             source_summary = Some(json!({
