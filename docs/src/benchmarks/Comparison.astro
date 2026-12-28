@@ -1,0 +1,293 @@
+---
+import { repositories, results, tools, type Row } from './results';
+
+const ms = (n: number) => n >= 1000 ? `${(n / 1000).toFixed(2)} s` : `${n.toFixed(2)} ms`;
+const percent = (n: number) => `${+(100 * n).toFixed(1)}%`;
+const bytes = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0, roundingMode: 'halfEven' });
+const disk = (n: number) => n >= 1024 ** 2
+  ? `${(n / 1024 ** 2).toFixed(2)} MiB` : `${Math.round(n / 1024)} KiB`;
+
+type Column = [Exclude<keyof Row, 'tool'>, string, (value: number) => string];
+type View = {
+  name: string;
+  columns: Column[];
+  ticks: number[];
+  note: string;
+};
+const views: View[] = [
+  {
+    name: 'Lookup speed',
+    columns: [['lookup', 'Median', ms], ['p95', 'P95', ms], ['first', 'Top 1', percent], ['top5', 'Top 5', percent]],
+    ticks: [0.1, 1, 10, 100, 1000, 10000],
+    note: 'Time to look up a name like send. P95 is the 95th percentile. Top 1 and Top 5 show how often the right file and line appeared first or in the first five results.',
+  },
+  {
+    name: 'Accuracy',
+    columns: [['first', 'Top 1', percent], ['top5', 'Top 5', percent], ['file', 'File @5', percent],
+      ['qualified', 'Method @1', percent], ['qualified5', 'Method @5', percent], ['missing', 'Missing', percent]],
+    ticks: [0, 0.25, 0.5, 0.75, 1],
+    note: 'Top 1 and Top 5 require the exact declaration. File @5 accepts any line in the right file. Method uses qualified names like Session.send. Missing is the share of nonexistent names with no matches.',
+  },
+  {
+    name: 'Setup',
+    columns: [['cold', 'Cold build', ms], ['response', 'First response', ms],
+      ['ram', 'Peak RAM', n => `${n.toFixed(1)} MiB`], ['disk', 'Index size', disk]],
+    ticks: [10, 100, 1000, 10000, 100000],
+    note: 'First response adds startup and registration, if needed, to the cold build and first bare lookup. It can include wrong answers. Peak RAM covers the build. ripgrep scans files directly.',
+  },
+  {
+    name: 'Updates',
+    columns: [['edit', 'One-file edit', ms], ['unchanged', 'No changes', ms], ['worktree', 'Linked worktree', ms]],
+    ticks: [1, 10, 100, 1000, 10000, 100000],
+    note: 'Median indexing time after adding a function, with no edits, or in an identical linked Git worktree. Every indexed tool found the added function. Ctags rebuilt its tags file. ripgrep has no index to refresh.',
+  },
+  {
+    name: 'Efficiency',
+    columns: [['timePerHit', 'Time / hit', ms], ['hits', 'Top 5 hits', String],
+      ['bytesPerHit', 'Bytes / hit', bytes.format], ['output', 'Median bytes', bytes.format]],
+    ticks: [0.1, 1, 10, 100, 1000, 10000],
+    note: 'Total lookup time or output bytes across all attempts, including misses, divided by top-five hits. A dash means zero hits. Median bytes is per attempt. Excludes setup and updates. Output size measures CLI text, not tokens or fees.',
+  },
+];
+
+function chart(view: View, rows: Row[]) {
+  const [key] = view.columns[0];
+  const accuracy = key === 'first';
+  const values = rows.map(row => row[key]).filter(n => n !== null);
+  const ticks = [...view.ticks];
+  // Keep the same origin and trim any unused decades on the right.
+  while (ticks.length > 2 && Math.max(...values) <= ticks[ticks.length - 2]) ticks.pop();
+  const position = (n: number) => accuracy ? n : Math.log10(n / ticks[0]) / (ticks.length - 1);
+  const sorted = [...rows].sort((a, b) =>
+    accuracy ? b.first - a.first : (a[key] ?? Infinity) - (b[key] ?? Infinity)
+  );
+  return { sorted, accuracy, ticks, position };
+}
+---
+
+<div class="comparison not-content" data-pagefind-ignore>
+  <div class="controls" hidden>
+    <div class="switch" role="group" aria-label="Compare by">
+      {views.map(({ name }, i) => <button type="button" aria-pressed={i === 0}>{name}</button>)}
+    </div>
+    <select aria-label="Repository">
+      <option value="all">All repositories</option>
+      {Object.entries(repositories).map(([repo, name]) =>
+        <option value={repo}>{name.split(' · ')[0]}</option>
+      )}
+    </select>
+  </div>
+  <div aria-live="polite" aria-atomic="true" class="sr-only"></div>
+  {results.map(({ repo, rows }) => (
+    <div data-repo={repo} hidden={repo !== 'all'}>
+      {views.map(view => {
+        const { sorted, accuracy, ticks, position } = chart(view, rows);
+        const label = repo === 'all' ? 'All repositories' : repositories[repo];
+        const { attempts, trials } = rows[0];
+        const samples = accuracy
+          ? `${attempts} bare · ${trials * 2} qualified · ${trials * 2} missing`
+          : view.name === 'Setup' || view.name === 'Updates'
+            ? `${trials} trials` : `${attempts} bare lookups`;
+        return (
+          <figure style={`--steps:${ticks.length - 1};--stats:${view.columns.length - 1}`}>
+            <figcaption>
+              <strong>{view.name} · </strong>{label}
+              <span>{samples} per tool</span>
+            </figcaption>
+            <table aria-label={`${view.name}, ${label}`}>
+              <thead>
+                <tr>
+                  <th scope="col">Tool</th>
+                  {view.columns.map(([, name], i) =>
+                    <th scope="col">{name}{i === 0 && (accuracy ? ' ↑' : ' ↓')}</th>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map(row => (
+                  <tr class:list={{ featured: row.tool === 'codebot' }}>
+                    <th scope="row">{tools[row.tool]}</th>
+                    {view.columns.map(([field, name, format], i) => {
+                      const value = row[field];
+                      return (
+                        <td>
+                          {i === 0 ? (
+                            <div class="track" aria-hidden="true">
+                              {value !== null && <i style={`width:${position(value) * 100}%`}></i>}
+                            </div>
+                          ) : <span class="mobile-label">{name}</span>}
+                          <span>{value === null ? '—' : format(value)}</span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot aria-hidden="true">
+                <tr>
+                  <td></td>
+                  <td>
+                    <div class="axis">
+                      {ticks.map(n => <span>{accuracy ? percent(n) : n >= 1000 ? `${n / 1000}s` : `${n}ms`}</span>)}
+                    </div>
+                  </td>
+                  <td colspan={view.columns.length - 1}></td>
+                </tr>
+              </tfoot>
+            </table>
+            <p class="direction">{accuracy ? 'Higher is better' : 'Lower is better · logarithmic scale'}</p>
+            <p class="note">{view.note}</p>
+          </figure>
+        );
+      })}
+    </div>
+  ))}
+</div>
+
+<script>
+  const comparison = document.querySelector('.comparison')!;
+  const controls = comparison.querySelector<HTMLElement>('.controls')!;
+  const buttons = [...controls.querySelectorAll('button')];
+  const select = controls.querySelector('select')!;
+  const status = comparison.querySelector('.sr-only')!;
+  function show(index: number) {
+    buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+    comparison.querySelectorAll<HTMLElement>('[data-repo]').forEach(group => {
+      group.hidden = group.dataset.repo !== select.value;
+      group.querySelectorAll('figure').forEach((figure, i) => figure.hidden = i !== index);
+    });
+    status.textContent = `${buttons[index].textContent}, ${select.selectedOptions[0].textContent}`;
+  }
+  buttons.forEach((button, i) => button.addEventListener('click', () => show(i)));
+  select.addEventListener('change', () => show(buttons.findIndex(b => b.getAttribute('aria-pressed') === 'true')));
+  show(0);
+  controls.hidden = false;
+</script>
+
+<style>
+  .comparison {
+    container-type: inline-size;
+    --line: var(--sl-color-hairline-light);
+    --ink: var(--sl-color-white);
+    --muted: color-mix(in srgb, var(--sl-color-text) 75%, var(--sl-color-bg));
+    --label: 7.25rem;
+    --value: 6.25rem;
+    --pad: 1rem;
+    font-size: .9rem;
+    line-height: 1.45;
+    margin-top: 1.75rem;
+  }
+  .controls:not([hidden]), .switch, figcaption, .axis {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .controls { gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .switch { padding: 4px; border-radius: .6rem; background: var(--sl-color-gray-6); }
+  button, select {
+    color: var(--sl-color-text);
+    font: inherit;
+    font-weight: 550;
+    font-size: .875rem;
+    cursor: pointer;
+    padding: .5rem .85rem;
+    border-radius: .4rem;
+    background: transparent;
+    border: 0;
+  }
+  select { background: var(--sl-color-bg); border: 1px solid var(--sl-color-gray-5); padding: .62rem; }
+  button:hover, select:hover { color: var(--sl-color-text-accent); }
+  button[aria-pressed=true] {
+    background: var(--sl-color-bg);
+    color: var(--sl-color-text-accent);
+    box-shadow: var(--sl-shadow-sm);
+  }
+  figure {
+    border: 1px solid var(--line);
+    border-radius: .8rem;
+    margin: 0 0 1rem;
+    overflow: hidden;
+  }
+  figcaption, .note { padding: .9rem var(--pad); font-size: .85rem; }
+  figcaption { color: var(--muted); flex-wrap: wrap; gap: .25rem; border-bottom: 1px solid var(--line); padding-block: .65rem; }
+  .controls:not([hidden]) ~ div figcaption strong { display: none; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { white-space: nowrap; text-align: right; padding: .7rem var(--pad) .7rem 0; }
+  th:first-child { width: var(--label); text-align: left; padding-left: var(--pad); }
+  thead th { font-size: .8rem; font-weight: 550; color: var(--muted); }
+  thead th:nth-child(2) { text-align: left; }
+  tbody th { color: var(--ink); font-weight: 600; }
+  tbody tr { --marker: #8195ce; }
+  :global([data-theme='light']) tbody tr { --marker: #5974b6; }
+  tbody tr.featured {
+    --marker: var(--sl-color-accent-high);
+    color: var(--sl-color-text-accent);
+    background: color-mix(in srgb, var(--sl-color-accent-low) 55%, transparent);
+    font-weight: 650;
+    box-shadow: inset 3px 0 var(--marker);
+  }
+  .featured th { color: inherit; }
+  tbody td:first-of-type { width: 100%; }
+  tbody td:first-of-type > span { display: inline-block; width: var(--value); }
+  .track {
+    position: relative;
+    display: inline-block;
+    vertical-align: middle;
+    width: calc(100% - var(--value));
+    height: 1.25rem;
+    background: linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / calc(100% / var(--steps)) 100%;
+    box-shadow: inset -1px 0 var(--line);
+  }
+  .track::before, .track i, .track i::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: 0;
+    border-radius: 1rem;
+  }
+  .track::before { width: 100%; height: 2px; background: var(--line); }
+  .track i { height: .38rem; background: var(--marker); }
+  .track i::after { width: .7rem; height: .7rem; left: auto; right: -.35rem; background: inherit; }
+  .axis, .direction { color: var(--muted); font-size: .75rem; }
+  tfoot td { padding-block: 0; }
+  .axis { width: calc(100% - var(--value)); }
+  .axis span { width: 0; display: flex; justify-content: center; }
+  .direction { padding: 1.1rem var(--pad) .8rem; }
+  .note { background: var(--sl-color-bg-nav); border-top: 1px solid var(--line); }
+  .mobile-label { display: none; }
+  @container (max-width: 48rem) {
+    .controls { flex-direction: column; align-items: stretch; }
+    button { flex: 1; padding-inline: .25rem; }
+    figure { --pad: .75rem; --label: 6.5rem; --value: 5.5rem; font-size: .84rem; }
+  }
+  @container (max-width: 43rem) {
+    table, thead, tbody, tfoot { display: block; }
+    tr { display: grid; grid-template-columns: repeat(var(--stats), 1fr); padding: .7rem var(--pad); gap: .5rem 0; }
+    tbody tr { border-top: 1px solid var(--line); }
+    th, td, th:first-child { padding: 0; width: auto; }
+    th:first-child { grid-column: 1/-1; grid-row: 1; }
+    th:nth-child(2), td:nth-child(2) { grid-column: 1/-1; grid-row: 1; padding-left: var(--label); }
+    thead th:nth-child(2) { text-align: right; }
+    td:not(:nth-child(2)) { text-align: center; }
+    thead th:nth-child(n+3), tfoot td:not(:nth-child(2)) { display: none; }
+    .mobile-label { display: block; color: var(--muted); font-size: .75rem; font-weight: 400; }
+    tfoot { border-top: 1px solid var(--line); }
+    .direction { padding-top: 0; }
+  }
+  @container (max-width: 32rem) {
+    .switch { flex-wrap: wrap; }
+    button { flex-basis: 32%; }
+    figcaption { font-size: .8rem; }
+    tr { grid-template-columns: repeat(6, 1fr); }
+    tbody td:nth-child(n+3) { grid-column: span 2; }
+    tbody td:nth-child(3):nth-last-child(2), tbody td:nth-child(4):last-child { grid-column: span 3; }
+    tbody td:nth-child(6), tbody td:nth-child(7) { grid-column: span 3; }
+    tbody td:nth-child(2) { display: flex; justify-content: end; }
+    .track { position: absolute; left: 1.75rem; right: 1.75rem; width: auto; top: 2.2rem; }
+    tbody tr { position: relative; row-gap: 1.7rem; }
+    tfoot td:nth-child(2) { padding: 0 1rem; }
+    .axis { width: 100%; }
+    .axis, .mobile-label { font-size: .7rem; }
+  }
+</style>

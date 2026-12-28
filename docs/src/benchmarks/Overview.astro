@@ -1,0 +1,115 @@
+---
+import { results } from './results';
+import run from '../../../benchmarks/suite-results.json';
+
+const [all, ...repos] = results;
+const bot = all.rows.find(row => row.tool === 'codebot')!;
+const ctags = all.rows.find(row => row.tool === 'ctags')!;
+const codegraph = all.rows.find(row => row.tool === 'codegraph')!;
+const graphify = all.rows.find(row => row.tool === 'graphify')!;
+const wins = repos.filter(({ rows }) => {
+  const edit = rows.find(row => row.tool === 'codebot')!.edit!;
+  return rows.every(row => row.edit === null || row.edit >= edit);
+});
+---
+
+<div class="overview not-content">
+  <div class="meta">
+    <span>{run.versions.codebot}</span>
+    <time datetime="2026-12-27">27 Dec 2026</time>
+    <span>{repos.length} repositories</span>
+    <span>{run.trials} trials each</span>
+  </div>
+  <p><strong>codebot found all 40 definitions in the top five</strong> with a median lookup {Math.round(graphify.lookup / bot.lookup)}×
+    faster than Graphify and {Math.round(codegraph.lookup / bot.lookup)}× faster than CodeGraph.
+    Ctags had the fastest lookups and placed 38 of 40 in the top five.</p>
+  <dl>
+    <div>
+      <dt>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v4m6 2 2-2m-8 8 3-4"/></svg>
+        Median lookup
+      </dt>
+      <dd>{bot.lookup.toFixed(2)} <small>ms</small></dd>
+      <dd>Ctags: {ctags.lookup.toFixed(2)} ms</dd>
+    </div>
+    <div>
+      <dt>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+        Correct first result
+      </dt>
+      <dd>{bot.first * 100}<small>%</small></dd>
+      <dd>CodeGraph: {codegraph.first * 100}%</dd>
+    </div>
+    <div>
+      <dt>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v12m0 0c0-6 13-1 13-7"/><circle cx="5" cy="18" r="3"/><circle cx="18" cy="5" r="3"/></svg>
+        Fastest refresh
+      </dt>
+      <dd>{wins.length}<small> / {repos.length} repos</small></dd>
+      <dd>After a one-file edit</dd>
+    </div>
+  </dl>
+</div>
+
+<style>
+  :global(main:has(.overview)) { --sl-content-width: 56rem; }
+  :global(main:has(.overview) .content-panel:first-child) { padding-bottom: 0; }
+  :global(main:has(.overview) .content-panel + .content-panel) { padding-top: .75rem; border: 0; }
+  :global(main:has(.overview) h1) { margin: 0; }
+  @media (max-width: 32rem) {
+    :global(main:has(.overview) table:not(.comparison table) :is(th, td)) {
+      padding-inline: .3rem;
+      font-size: .84rem;
+    }
+  }
+  .overview { container-type: inline-size; }
+  .meta, dt { display: flex; align-items: center; gap: .5rem; }
+  .meta { flex-wrap: wrap; font-size: .85rem; }
+  .meta span:first-child {
+    font-family: var(--sl-font-system-mono);
+    color: var(--sl-color-text-accent);
+    background: var(--sl-color-accent-low);
+    padding: .12rem .55rem;
+    border-radius: .35rem;
+    margin-right: .35rem;
+  }
+  .meta span:nth-child(3)::after { content: '·'; margin-left: .5rem; }
+  time { order: 1; margin-left: auto; }
+  p { margin: .9rem 0 1.2rem; font-size: 1.06rem; line-height: 1.55; text-wrap: pretty; }
+  strong { color: var(--sl-color-white); font-weight: 600; }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    border: 1px solid var(--sl-color-hairline-light);
+    border-radius: .8rem;
+    padding-block: 1rem;
+    line-height: 1.4;
+    background: linear-gradient(115deg, color-mix(in srgb, var(--sl-color-accent-low) 50%, transparent), transparent);
+  }
+  dl div { padding-inline: 1.35rem; }
+  dl div + div { border-left: 1px solid var(--sl-color-hairline-light); }
+  dt { font-size: .9rem; font-weight: 550; }
+  svg { width: 1.15rem; fill: none; stroke: var(--sl-color-text-accent); stroke-linecap: round; stroke-width: 1.8; }
+  dd { font-size: .85rem; margin: 0; }
+  dd:first-of-type {
+    color: var(--sl-color-white);
+    font-size: 2rem;
+    font-weight: 650;
+    letter-spacing: -.04em;
+    line-height: 1.45;
+  }
+  small { font-size: .62em; font-weight: 500; letter-spacing: -.025em; }
+  @container (max-width: 40rem) {
+    dl { grid-template-columns: 1fr; padding: 0 1rem; }
+    dl div { display: grid; grid-template-columns: 1fr auto; padding: .65rem 0; }
+    dl div + div { border: none; border-top: 1px solid var(--sl-color-hairline-light); }
+    dd:first-of-type { grid-area: 1 / 2 / 3; align-self: center; font-size: 1.65rem; }
+    dd:last-of-type { padding-left: 1.65rem; }
+  }
+  @container (max-width: 30rem) {
+    .meta { display: grid; grid-template-columns: auto 1fr; row-gap: .35rem; }
+    time { order: 0; margin: 0; }
+    .meta span:nth-child(3)::after { content: none; }
+    p { font-size: 1rem; }
+  }
+</style>

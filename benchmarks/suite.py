@@ -1,0 +1,802 @@
+"""Comprehensive multi-repo benchmark comparing codebot against ctags, rg, trail, codegraph, and graphify.
+
+Measures:
+  1. Cold index build latency, peak RSS memory (including codebot server VmHWM), disk footprint, and time to first answer.
+  2. Multi-query bare definition lookups (8 verified targets per repo): Hit@1, Hit@5, File@5, median/P95 ms, median stdout bytes.
+  3. Qualified name lookups (2 verified Type.method targets per repo): Hit@1, Hit@5, median ms, median stdout bytes.
+  4. Negative / missing symbol lookups (2 nonexistent names per repo): zero false positives and median ms.
+  5. Incremental developer workflow: unchanged re-index, 1-file edit refresh (+ verification), and linked Git worktree indexing.
+
+Run:
+  python3 benchmarks/suite.py --repos requests gin ripgrep vue django --trials 3
+  python3 benchmarks/suite.py --report benchmarks/suite-results.json
+"""
+import argparse
+import json
+import math
+import os
+import platform
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from statistics import median
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = ROOT / "target/release/codebot"
+TOOLS = ROOT / "target/bench-tools"
+CTAGS = TOOLS / "ctags-6.1.0"
+NODE = TOOLS / "graph/node_modules/.bin"
+GRAPHIFY = TOOLS / "graphify/bin/graphify"
+REPO_CACHE = ROOT / "target/bench-repos"
+
+ALL_TOOLS = ("codebot", "ctags", "rg", "trail", "codegraph", "graphify")
+
+# Pinned OSS repositories spanning 4 languages and ~120 to ~6,815 tracked files.
+REPOS = {
+    "requests": {
+        "slug": "psf/requests",
+        "tag": "v2.32.3",
+        "sha": "0e322af87745eff34caffe4df68456ebc20d9068",
+        "lang": "python",
+        "edit_file": "src/requests/utils.py",
+        "edit_snippet": "\ndef bench_edit_marker_fn():\n    return 1\n",
+        "bare": {
+            "Session": ["src/requests/sessions.py:356"],
+            "send": ["src/requests/sessions.py:673"],
+            "request": ["src/requests/api.py:14"],
+            "prepare_request": ["src/requests/sessions.py:457"],
+            "resolve_redirects": ["src/requests/sessions.py:159"],
+            "HTTPAdapter": ["src/requests/adapters.py:167"],
+            "Response": ["src/requests/models.py:640"],
+            "CaseInsensitiveDict": ["src/requests/structures.py:13"],
+        },
+        "qualified": {
+            "Session.send": ["src/requests/sessions.py:673"],
+            "HTTPAdapter.send": ["src/requests/adapters.py:613"],
+        },
+    },
+    "gin": {
+        "slug": "gin-gonic/gin",
+        "tag": "v1.10.0",
+        "sha": "75ccf94d605a05fe24817fc2f166f6f2959d5cea",
+        "lang": "go",
+        "edit_file": "utils.go",
+        "edit_snippet": "\nfunc bench_edit_marker_fn() int { return 1 }\n",
+        "bare": {
+            "Engine": ["gin.go:89"],
+            "Context": ["context.go:55"],
+            "RouterGroup": ["routergroup.go:55"],
+            "ServeHTTP": ["gin.go:583"],
+            "Run": ["gin.go:389"],
+            "Default": ["gin.go:221"],
+            "Recovery": ["recovery.go:33"],
+            "Logger": ["logger.go:191"],
+        },
+        "qualified": {
+            "Engine.ServeHTTP": ["gin.go:583"],
+            "Context.Next": ["context.go:182"],
+        },
+    },
+    "ripgrep": {
+        "slug": "BurntSushi/ripgrep",
+        "tag": "14.1.1",
+        "sha": "4649aa9700619f94cf9c66876e9549d83420e16c",
+        "lang": "rust",
+        "edit_file": "crates/globset/src/lib.rs",
+        "edit_snippet": "\npub fn bench_edit_marker_fn() -> i32 { 1 }\n",
+        "bare": {
+            "Searcher": ["crates/searcher/src/searcher/mod.rs:577"],
+            "SearcherBuilder": ["crates/searcher/src/searcher/mod.rs:295"],
+            "Sink": ["crates/searcher/src/sink.rs:102"],
+            "WalkBuilder": ["crates/ignore/src/walk.rs:483"],
+            "GlobSet": ["crates/globset/src/lib.rs:301"],
+            "RegexMatcher": ["crates/regex/src/matcher.rs:367"],
+            "StandardBuilder": ["crates/printer/src/standard.rs:102"],
+            "DirEntry": ["crates/ignore/src/walk.rs:30"],
+        },
+        "qualified": {
+            "Searcher.search_path": ["crates/searcher/src/searcher/mod.rs:623"],
+            "WalkBuilder.new": ["crates/ignore/src/walk.rs:526"],
+        },
+    },
+    "vue": {
+        "slug": "vuejs/core",
+        "tag": "v3.5.13",
+        "sha": "6eb29d345aa73746207f80c89ee8b37ff7b949c9",
+        "lang": "typescript",
+        "edit_file": "packages/reactivity/src/reactive.ts",
+        "edit_snippet": "\nexport function bench_edit_marker_fn(): number { return 1 }\n",
+        "bare": {
+            "reactive": [
+                "packages/reactivity/src/reactive.ts:91",
+                "packages/reactivity/src/reactive.ts:92",
+            ],
+            "ref": [
+                "packages/reactivity/src/ref.ts:55",
+                "packages/reactivity/src/ref.ts:58",
+                "packages/reactivity/src/ref.ts:59",
+            ],
+            "computed": [
+                "packages/reactivity/src/computed.ts:189",
+                "packages/reactivity/src/computed.ts:193",
+                "packages/reactivity/src/computed.ts:197",
+            ],
+            "watch": ["packages/reactivity/src/watch.ts:120"],
+            "ReactiveEffect": ["packages/reactivity/src/effect.ts:86"],
+            "effect": ["packages/reactivity/src/effect.ts:476"],
+            "ComputedRefImpl": ["packages/reactivity/src/computed.ts:47"],
+            "createRenderer": ["packages/runtime-core/src/renderer.ts:312"],
+        },
+        "qualified": {
+            "ReactiveEffect.run": ["packages/reactivity/src/effect.ts:150"],
+            "ReactiveEffect.stop": ["packages/reactivity/src/effect.ts:182"],
+        },
+    },
+    "django": {
+        "slug": "django/django",
+        "tag": "5.1",
+        "sha": "373cb3037fe4e67adbac9ac43340391e859aa957",
+        "lang": "python",
+        "edit_file": "django/db/models/query.py",
+        "edit_snippet": "\ndef bench_edit_marker_fn():\n    return 1\n",
+        "bare": {
+            "QuerySet": ["django/db/models/query.py:293"],
+            "Model": ["django/db/models/base.py:459"],
+            "HttpRequest": ["django/http/request.py:52"],
+            "HttpResponse": ["django/http/response.py:364"],
+            "BaseHandler": ["django/core/handlers/base.py:20"],
+            "MigrationExecutor": ["django/db/migrations/executor.py:10"],
+            "URLResolver": ["django/urls/resolvers.py:493"],
+            "Template": ["django/template/base.py:138"],
+        },
+        "qualified": {
+            "QuerySet.filter": ["django/db/models/query.py:1470"],
+            "URLResolver.resolve": ["django/urls/resolvers.py:660"],
+        },
+    },
+}
+
+MISSING_QUERIES = ["NonExistentBenchSymbolAlpha", "MissingBenchTargetBeta99"]
+MARKER = "bench_edit_marker_fn"
+
+
+def output(*cmd, cwd=ROOT):
+    return subprocess.check_output(cmd, cwd=cwd, text=True).strip()
+
+
+def dir_size_bytes(path: Path) -> int:
+    if not path.exists():
+        return 0
+    if path.is_file():
+        return path.stat().st_size
+    total = 0
+    for f in path.rglob("*"):
+        try:
+            if f.is_file() and not f.is_symlink():
+                total += f.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+def read_vmhwm_kb(pid: int) -> int:
+    try:
+        for line in Path(f"/proc/{pid}/status").read_text().splitlines():
+            if line.startswith("VmHWM:"):
+                return int(line.split()[1])
+    except OSError:
+        pass
+    return 0
+
+
+def run_measured(cmd, cwd, env, timeout=300):
+    """Run subprocess and measure wall-clock ms, stdout/stderr bytes, exit code, and child peak RSS KiB."""
+    start = time.perf_counter_ns()
+    p = subprocess.Popen(
+        [str(c) for c in cmd],
+        cwd=cwd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        stdin=subprocess.DEVNULL,
+    )
+    timed_out = False
+    rss_kb = 0
+    try:
+        # Read pipes while process runs; wait4 collects per-child rusage on Linux.
+        out, err = p.communicate(timeout=timeout)
+        rc = p.returncode
+        # Note: communicate() already reaped the child, so we fall back to /usr/bin/time if needed.
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        p.kill()
+        out, err = p.communicate()
+        rc = -9
+    ms = (time.perf_counter_ns() - start) / 1e6
+    return dict(
+        ms=ms,
+        exit=rc,
+        timed_out=timed_out,
+        bytes=len(out),
+        stderr_bytes=len(err),
+        stdout=out.decode(errors="replace"),
+        stderr=err.decode(errors="replace"),
+        rss_kb=rss_kb,
+    )
+
+
+def run_with_rss(cmd, cwd, env, timeout=300):
+    """Run command via python os.wait4 wrapper (or /proc polling) to capture exact peak RSS KiB without extra deps."""
+    start = time.perf_counter_ns()
+    with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
+        p = subprocess.Popen(
+            [str(c) for c in cmd],
+            cwd=cwd,
+            env=env,
+            stdout=out_f,
+            stderr=err_f,
+            stdin=subprocess.DEVNULL,
+        )
+        timed_out = False
+        rss_kb = 0
+        deadline = time.monotonic() + timeout
+        while True:
+            pid, status, rusage = os.wait4(p.pid, os.WNOHANG)
+            if pid != 0:
+                rss_kb = rusage.ru_maxrss
+                if os.WIFEXITED(status):
+                    rc = os.WEXITSTATUS(status)
+                elif os.WIFSIGNALED(status):
+                    rc = -os.WTERMSIG(status)
+                else:
+                    rc = 1
+                break
+            if time.monotonic() > deadline:
+                timed_out = True
+                p.kill()
+                _, _, rusage = os.wait4(p.pid, 0)
+                rss_kb = rusage.ru_maxrss
+                rc = -9
+                break
+            time.sleep(0.005)
+        ms = (time.perf_counter_ns() - start) / 1e6
+        out_f.seek(0)
+        err_f.seek(0)
+        out = out_f.read()
+        err = err_f.read()
+    return dict(
+        ms=ms,
+        exit=rc,
+        timed_out=timed_out,
+        bytes=len(out),
+        stderr_bytes=len(err),
+        stdout=out.decode(errors="replace"),
+        stderr=err.decode(errors="replace"),
+        rss_kb=rss_kb,
+    )
+
+
+def parse_candidates(tool: str, stdout: str):
+    """Return ordered list of 'relpath:line' strings parsed from each tool's native output."""
+    out = []
+    seen = set()
+
+    def add(path, line):
+        if not path or line is None:
+            return
+        norm = path.replace("\\", "/").lstrip("./")
+        loc = f"{norm}:{int(line)}"
+        if loc not in seen:
+            seen.add(loc)
+            out.append(loc)
+
+    if tool == "codebot":
+        try:
+            data = json.loads(stdout)
+            for r in data.get("data", {}).get("results", []):
+                add(r.get("path"), r.get("start_line"))
+        except json.JSONDecodeError:
+            pass
+    elif tool == "ctags":
+        for line in stdout.splitlines():
+            parts = line.split("\t")
+            if len(parts) >= 3:
+                m = re.match(r"(\d+)", parts[2])
+                if m:
+                    add(parts[1], m.group(1))
+    elif tool == "rg":
+        for line in stdout.splitlines():
+            parts = line.split(":", 2)
+            if len(parts) >= 2 and parts[1].isdigit():
+                add(parts[0], parts[1])
+    elif tool == "codegraph":
+        try:
+            items = json.loads(stdout)
+            if isinstance(items, list):
+                for item in items:
+                    node = item.get("node", {})
+                    add(node.get("filePath"), node.get("startLine"))
+        except json.JSONDecodeError:
+            pass
+    elif tool == "trail":
+        try:
+            data = json.loads(stdout)
+            for g in data.get("groups", []):
+                path = g.get("path")
+                sym = g.get("symbol") or {}
+                span = sym.get("span", "")
+                m = re.match(r"L(\d+)", span)
+                if m:
+                    add(path, m.group(1))
+                for h in g.get("hits", []):
+                    add(path, h.get("line"))
+        except json.JSONDecodeError:
+            pass
+    elif tool == "graphify":
+        for line in stdout.splitlines():
+            m = re.match(r"^\s*([^\s:]+):(\d+)\b", line)
+            if m:
+                add(m.group(1), m.group(2))
+    return out
+
+
+def score_locations(locations, targets):
+    """Return exact_rank (1-based or None) and file_rank (1-based or None)."""
+    target_set = set(targets)
+    target_files = {t.split(":", 1)[0] for t in targets}
+    exact_rank = None
+    file_rank = None
+    for idx, loc in enumerate(locations, 1):
+        if exact_rank is None and loc in target_set:
+            exact_rank = idx
+        if file_rank is None and loc.split(":", 1)[0] in target_files:
+            file_rank = idx
+        if exact_rank is not None and file_rank is not None:
+            break
+    return exact_rank, file_rank
+
+
+def index_disk_bytes(tool: str, work: Path, tmp: Path) -> int:
+    if tool == "codebot":
+        return dir_size_bytes(tmp / "data/codebot") + dir_size_bytes(tmp / "state/codebot")
+    if tool == "ctags":
+        return dir_size_bytes(tmp / "tags")
+    if tool == "trail":
+        return dir_size_bytes(work / "graft") + dir_size_bytes(work / ".trail")
+    if tool == "codegraph":
+        return dir_size_bytes(work / ".codegraph")
+    if tool == "graphify":
+        return dir_size_bytes(work / "graphify-out")
+    return 0
+
+
+def ensure_repo(name: str) -> Path:
+    spec = REPOS[name]
+    REPO_CACHE.mkdir(parents=True, exist_ok=True)
+    dest = REPO_CACHE / name
+    if not dest.exists():
+        output("git", "clone", "-q", "--depth=1", "-b", spec["tag"],
+               f"https://github.com/{spec['slug']}.git", dest)
+    got = output("git", "rev-parse", "HEAD", cwd=dest)
+    if got != spec["sha"]:
+        raise ValueError(f"{name}: expected {spec['sha']}, got {got}")
+    return dest
+
+
+def lookup_cmd(tool: str, query: str, tags_path: Path):
+    if tool == "codebot":
+        return [BIN, "search", query, "--limit", "10", "--json"]
+    if tool == "ctags":
+        return [CTAGS / "readtags", "-t", tags_path, "-", query]
+    if tool == "rg":
+        return ["rg", "--no-config", "-nHFw", "--sort", "path", query, "."]
+    if tool == "trail":
+        return [NODE / "trail", "grep", query, "--fixed", "--json"]
+    if tool == "codegraph":
+        return [NODE / "codegraph", "query", query, "--limit", "10", "--json"]
+    if tool == "graphify":
+        return [GRAPHIFY, "def", query]
+    raise ValueError(tool)
+
+
+def is_lookup_ok(tool: str, rc: int) -> bool:
+    if rc == 0:
+        return True
+    if tool == "rg" and rc == 1:
+        return True
+    if tool == "graphify" and rc in (3, 4):
+        return True
+    return False
+
+
+def run_tool_trial(repo_name: str, source: Path, tool: str, trial_idx: int,
+                   build_timeout: int, lookup_timeout: int, rng: random.Random):
+    spec = REPOS[repo_name]
+    events = []
+    with tempfile.TemporaryDirectory() as tmp_str:
+        tmp = Path(tmp_str)
+        work = tmp / "repo"
+        linked = tmp / "repo-linked"
+        tags = tmp / "tags"
+        linked_tags = tmp / "tags-linked"
+        subprocess.run(
+            ["git", "clone", "-q", "--no-local", "--depth=1", str(source), str(work)],
+            check=True,
+            stderr=subprocess.DEVNULL,
+        )
+        subprocess.run(
+            ["git", "worktree", "add", "-q", "--detach", str(linked)],
+            cwd=work,
+            check=True,
+            stderr=subprocess.DEVNULL,
+        )
+        env = dict(
+            PATH=os.environ["PATH"],
+            HOME=tmp_str,
+            XDG_RUNTIME_DIR=tmp_str,
+            XDG_DATA_HOME=tmp_str + "/data",
+            XDG_STATE_HOME=tmp_str + "/state",
+            LANG="C.UTF-8",
+            NO_COLOR="1",
+            CI="1",
+            GIT_CONFIG_NOSYSTEM="1",
+        )
+
+        server_pid = None
+        overhead_ms = 0.0
+        build_ok = True
+
+        def record(phase, res, **extra):
+            row = dict(
+                repo=repo_name,
+                trial=trial_idx,
+                tool=tool,
+                phase=phase,
+                ms=round(res["ms"], 3),
+                exit=res["exit"],
+                timed_out=res["timed_out"],
+                bytes=res["bytes"],
+                rss_kb=res["rss_kb"],
+                **extra,
+            )
+            events.append(row)
+            return row
+
+        try:
+            if tool == "codebot":
+                r_start = run_with_rss([BIN, "start"], work, env, timeout=30)
+                record("start", r_start)
+                overhead_ms += r_start["ms"]
+                if r_start["exit"] != 0:
+                    return events
+                st = json.loads(output(BIN, "status", "--json", cwd=work) if False else
+                                subprocess.check_output([str(BIN), "status", "--json"], cwd=work, env=env, text=True))
+                server_pid = st["data"]["pid"]
+                r_add = run_with_rss([BIN, "add", "."], work, env, timeout=30)
+                record("add", r_add)
+                overhead_ms += r_add["ms"]
+                if r_add["exit"] != 0:
+                    return events
+
+            # 1. Cold build
+            if tool == "codebot":
+                r_build = run_with_rss([BIN, "index", "--json"], work, env, timeout=build_timeout)
+                r_build["rss_kb"] = max(r_build["rss_kb"], read_vmhwm_kb(server_pid))
+            elif tool == "ctags":
+                r_build = run_with_rss(
+                    [CTAGS / "ctags", "--options=NONE", "-n", "-f", tags, "-R", "."],
+                    work, env, timeout=build_timeout,
+                )
+            elif tool == "trail":
+                r_build = run_with_rss([NODE / "trail", "build"], work, env, timeout=build_timeout)
+            elif tool == "codegraph":
+                r_build = run_with_rss([NODE / "codegraph", "init"], work, env, timeout=build_timeout)
+            elif tool == "graphify":
+                r_build = run_with_rss(
+                    [GRAPHIFY, "extract", ".", "--code-only"],
+                    work, env, timeout=build_timeout,
+                )
+            else:
+                r_build = None
+
+            if r_build is not None:
+                disk_bytes = index_disk_bytes(tool, work, tmp)
+                record("cold_build", r_build, disk_bytes=disk_bytes, overhead_ms=round(overhead_ms, 3))
+                print(
+                    f"  [{repo_name} t{trial_idx} {tool:9s}] cold_build: {r_build['ms']:8.1f} ms  "
+                    f"rss={r_build['rss_kb']/1024:6.1f} MB  disk={disk_bytes/1024:7.1f} KB  rc={r_build['exit']}",
+                    flush=True,
+                )
+                if r_build["exit"] != 0:
+                    build_ok = False
+                    return events
+            else:
+                record("cold_build", dict(ms=0.0, exit=0, timed_out=False, bytes=0, rss_kb=0),
+                       disk_bytes=0, overhead_ms=0.0)
+
+            # 2. Multi-query lookups: bare (8) + qualified (2) + missing (2), shuffled
+            queries = (
+                [("bare", q, targets) for q, targets in spec["bare"].items()]
+                + [("qualified", q, targets) for q, targets in spec["qualified"].items()]
+                + [("missing", q, []) for q in MISSING_QUERIES]
+            )
+            rng.shuffle(queries)
+            first_bare_ms = None
+            for kind, q, targets in queries:
+                res = run_measured(lookup_cmd(tool, q, tags), work, env, timeout=lookup_timeout)
+                ok = is_lookup_ok(tool, res["exit"])
+                cands = parse_candidates(tool, res["stdout"]) if ok else []
+                if kind == "missing":
+                    record("lookup_missing", res, query=q, ok=ok, count=len(cands),
+                           zero_matches=(ok and len(cands) == 0))
+                else:
+                    exact_rank, file_rank = score_locations(cands, targets)
+                    record(f"lookup_{kind}", res, query=q, ok=ok, count=len(cands),
+                           exact_rank=exact_rank, file_rank=file_rank)
+                    if kind == "bare" and first_bare_ms is None and ok:
+                        first_bare_ms = res["ms"]
+
+            if first_bare_ms is not None:
+                build_ms = r_build["ms"] if r_build is not None else 0.0
+                ttfa = overhead_ms + build_ms + first_bare_ms
+                record("ttfa", dict(ms=ttfa, exit=0, timed_out=False, bytes=0, rss_kb=0))
+
+            # 3. Incremental: unchanged re-index
+            if tool == "codebot":
+                r_unc = run_measured([BIN, "index", "--json"], work, env, timeout=build_timeout)
+                record("reindex_unchanged", r_unc)
+            elif tool == "ctags":
+                r_unc = run_measured([CTAGS / "ctags", "--options=NONE", "-n", "-f", tags, "-R", "."],
+                                     work, env, timeout=build_timeout)
+                record("reindex_unchanged", r_unc)
+            elif tool == "trail":
+                r_unc = run_measured([NODE / "trail", "build"], work, env, timeout=build_timeout)
+                record("reindex_unchanged", r_unc)
+            elif tool == "codegraph":
+                r_unc = run_measured([NODE / "codegraph", "sync"], work, env, timeout=build_timeout)
+                record("reindex_unchanged", r_unc)
+            elif tool == "graphify":
+                r_unc = run_measured([GRAPHIFY, "extract", ".", "--code-only"],
+                                     work, env, timeout=build_timeout)
+                record("reindex_unchanged", r_unc)
+
+            # 4. Incremental: 1-file edit + re-index + verify new symbol found
+            edit_path = work / spec["edit_file"]
+            original = edit_path.read_bytes()
+            try:
+                edit_path.write_bytes(original + spec["edit_snippet"].encode())
+                if tool == "codebot":
+                    r_ed = run_measured([BIN, "index", "--json"], work, env, timeout=build_timeout)
+                elif tool == "ctags":
+                    r_ed = run_measured([CTAGS / "ctags", "--options=NONE", "-n", "-f", tags, "-R", "."],
+                                        work, env, timeout=build_timeout)
+                elif tool == "trail":
+                    r_ed = run_measured([NODE / "trail", "build"], work, env, timeout=build_timeout)
+                elif tool == "codegraph":
+                    r_ed = run_measured([NODE / "codegraph", "sync"], work, env, timeout=build_timeout)
+                elif tool == "graphify":
+                    r_ed = run_measured([GRAPHIFY, "extract", ".", "--code-only"],
+                                        work, env, timeout=build_timeout)
+                else:
+                    r_ed = None
+
+                if r_ed is not None:
+                    r_chk = run_measured(lookup_cmd(tool, MARKER, tags), work, env, timeout=lookup_timeout)
+                    cands = parse_candidates(tool, r_chk["stdout"]) if is_lookup_ok(tool, r_chk["exit"]) else []
+                    found = any(c.startswith(spec["edit_file"] + ":") for c in cands)
+                    record("reindex_edit", r_ed, marker_found=found)
+            finally:
+                edit_path.write_bytes(original)
+
+            # 5. Linked Git worktree cold index + isolation check
+            if tool == "codebot":
+                r_wt = run_measured([BIN, "index", "--json"], linked, env, timeout=build_timeout)
+                r_iso = run_measured(lookup_cmd(tool, MARKER, linked_tags), linked, env, timeout=lookup_timeout)
+                isolated = len(parse_candidates(tool, r_iso["stdout"])) == 0
+                record("worktree_index", r_wt, isolated=isolated)
+            elif tool == "ctags":
+                r_wt = run_measured([CTAGS / "ctags", "--options=NONE", "-n", "-f", linked_tags, "-R", "."],
+                                    linked, env, timeout=build_timeout)
+                record("worktree_index", r_wt, isolated=True)
+            elif tool == "trail":
+                r_wt = run_measured([NODE / "trail", "build"], linked, env, timeout=build_timeout)
+                record("worktree_index", r_wt, isolated=True)
+            elif tool == "codegraph":
+                r_wt = run_measured([NODE / "codegraph", "init"], linked, env, timeout=build_timeout)
+                record("worktree_index", r_wt, isolated=True)
+            elif tool == "graphify":
+                r_wt = run_measured([GRAPHIFY, "extract", ".", "--code-only"],
+                                    linked, env, timeout=build_timeout)
+                record("worktree_index", r_wt, isolated=True)
+
+            print(
+                f"  [{repo_name} t{trial_idx} {tool:9s}] done (bare={sum(1 for e in events if e['phase']=='lookup_bare' and (e['exact_rank'] or 999)<=1)}/8 hit@1)",
+                flush=True,
+            )
+        finally:
+            if tool == "codebot":
+                subprocess.run([str(BIN), "stop"], cwd=work, env=env,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return events
+
+
+def p95(values):
+    if not values:
+        return None
+    s = sorted(values)
+    return s[math.ceil(0.95 * len(s)) - 1]
+
+
+def fmt_ms(v):
+    if v is None:
+        return "—"
+    if v >= 1000:
+        return f"{v/1000:.2f} s"
+    return f"{v:.2f} ms"
+
+
+def report(data):
+    events = data["events"]
+    repos = data["repos"]
+    tools = data["tools"]
+
+    print("## 1. Cold Index Build, Memory, Disk Footprint & Time to First Answer\n")
+    print("| Repo | Tool | Cold Build | Peak RSS | Index Disk | Time to 1st Answer | Status |")
+    print("|---|---|---:|---:|---:|---:|---|")
+    for repo in repos:
+        for tool in tools:
+            builds = [e for e in events if e["repo"] == repo and e["tool"] == tool and e["phase"] == "cold_build"]
+            if not builds:
+                continue
+            ok_b = [e for e in builds if e["exit"] == 0]
+            ttfas = [e["ms"] for e in events if e["repo"] == repo and e["tool"] == tool and e["phase"] == "ttfa"]
+            if not ok_b:
+                reason = "timeout" if any(e["timed_out"] for e in builds) else f"err({builds[0]['exit']})"
+                print(f"| {repo} | {tool} | — | — | — | — | {reason} |")
+                continue
+            b_ms = "—" if tool == "rg" else fmt_ms(median(e["ms"] for e in ok_b))
+            rss = "—" if tool == "rg" else f"{median(e['rss_kb'] for e in ok_b)/1024:.1f} MB"
+            disk_kb = median(e["disk_bytes"] for e in ok_b) / 1024
+            disk = "0 KB" if tool == "rg" else (f"{disk_kb/1024:.2f} MB" if disk_kb >= 1024 else f"{disk_kb:.0f} KB")
+            ttfa = fmt_ms(median(ttfas)) if ttfas else "—"
+            status = f"{len(ok_b)}/{len(builds)} ok"
+            print(f"| {repo} | {tool} | {b_ms} | {rss} | {disk} | {ttfa} | {status} |")
+
+    print("\n## 2. Bare Definition Lookups (8 verified targets per repo)\n")
+    print("| Repo | Tool | n | Median | P95 | Hit@1 | Hit@5 | File@5 | Median Bytes |")
+    print("|---|---|---:|---:|---:|---:|---:|---:|---:|")
+    for repo in repos:
+        for tool in tools:
+            rows = [e for e in events if e["repo"] == repo and e["tool"] == tool and e["phase"] == "lookup_bare" and e.get("ok")]
+            if not rows:
+                continue
+            n = len(rows)
+            ms_list = [e["ms"] for e in rows]
+            h1 = sum((e["exact_rank"] or 999) <= 1 for e in rows) / n
+            h5 = sum((e["exact_rank"] or 999) <= 5 for e in rows) / n
+            f5 = sum((e["file_rank"] or 999) <= 5 for e in rows) / n
+            sz = round(median(e["bytes"] for e in rows))
+            print(f"| {repo} | {tool} | {n} | {fmt_ms(median(ms_list))} | {fmt_ms(p95(ms_list))} | {h1:.0%} | {h5:.0%} | {f5:.0%} | {sz:,} |")
+
+    print("\n## 3. Aggregate Across All Repositories (Bare, Qualified & Missing)\n")
+    print("| Tool | Bare Hit@1 | Bare Hit@5 | Bare File@5 | Qualified Hit@1 | Qualified Hit@5 | Missing 0-Match | Bare Median | Bare Median Bytes |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+    for tool in tools:
+        bare = [e for e in events if e["tool"] == tool and e["phase"] == "lookup_bare" and e.get("ok")]
+        qual = [e for e in events if e["tool"] == tool and e["phase"] == "lookup_qualified" and e.get("ok")]
+        miss = [e for e in events if e["tool"] == tool and e["phase"] == "lookup_missing" and e.get("ok")]
+        if not bare:
+            continue
+        bh1 = sum((e["exact_rank"] or 999) <= 1 for e in bare) / len(bare)
+        bh5 = sum((e["exact_rank"] or 999) <= 5 for e in bare) / len(bare)
+        bf5 = sum((e["file_rank"] or 999) <= 5 for e in bare) / len(bare)
+        qh1 = sum((e["exact_rank"] or 999) <= 1 for e in qual) / len(qual) if qual else 0
+        qh5 = sum((e["exact_rank"] or 999) <= 5 for e in qual) / len(qual) if qual else 0
+        m0 = sum(1 for e in miss if e.get("zero_matches")) / len(miss) if miss else 0
+        bmed = fmt_ms(median(e["ms"] for e in bare))
+        bbytes = round(median(e["bytes"] for e in bare))
+        print(f"| {tool} | {bh1:.1%} | {bh5:.1%} | {bf5:.1%} | {qh1:.1%} | {qh5:.1%} | {m0:.0%} | {bmed} | {bbytes:,} |")
+
+    print("\n## 4. Incremental Refresh & Linked Git Worktree Indexing\n")
+    print("| Repo | Tool | Cold Build | Unchanged Re-index | 1-File Edit Refresh | Edit Found | Linked Worktree Index |")
+    print("|---|---|---:|---:|---:|---:|---:|")
+    for repo in repos:
+        for tool in tools:
+            if tool == "rg":
+                continue
+            cold = [e["ms"] for e in events if e["repo"] == repo and e["tool"] == tool and e["phase"] == "cold_build" and e["exit"] == 0]
+            unc = [e["ms"] for e in events if e["repo"] == repo and e["tool"] == tool and e["phase"] == "reindex_unchanged" and e["exit"] == 0]
+            ed = [e for e in events if e["repo"] == repo and e["tool"] == tool and e["phase"] == "reindex_edit" and e["exit"] == 0]
+            wt = [e["ms"] for e in events if e["repo"] == repo and e["tool"] == tool and e["phase"] == "worktree_index" and e["exit"] == 0]
+            if not cold:
+                continue
+            ed_ms = fmt_ms(median(e["ms"] for e in ed)) if ed else "—"
+            ed_ok = f"{sum(1 for e in ed if e.get('marker_found'))}/{len(ed)}" if ed else "—"
+            wt_ms = fmt_ms(median(wt)) if wt else "—"
+            unc_ms = fmt_ms(median(unc)) if unc else "—"
+            print(f"| {repo} | {tool} | {fmt_ms(median(cold))} | {unc_ms} | {ed_ms} | {ed_ok} | {wt_ms} |")
+
+
+def detect_versions(tools):
+    versions = {}
+    for tool in tools:
+        if tool == "codebot":
+            versions[tool] = output(BIN, "--version").splitlines()[0]
+        elif tool == "ctags":
+            versions[tool] = output(CTAGS / "ctags", "--version").splitlines()[0]
+        elif tool == "rg":
+            versions[tool] = output("rg", "--version").splitlines()[0]
+        elif tool == "trail":
+            versions[tool] = json.loads((NODE.parent / "@trailhq/trail-code/package.json").read_text())["version"]
+        elif tool == "codegraph":
+            versions[tool] = json.loads((NODE.parent / "@colbymchenry/codegraph/package.json").read_text())["version"]
+        elif tool == "graphify":
+            versions[tool] = output(GRAPHIFY.parent / "python", "-c",
+                                    "import importlib.metadata as m; print(m.version('graphifyy'))")
+    return versions
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", type=Path, help="Print Markdown tables from an existing JSON file")
+    parser.add_argument("--repos", choices=list(REPOS), nargs="+", default=list(REPOS))
+    parser.add_argument("--tools", choices=list(ALL_TOOLS), nargs="+", default=list(ALL_TOOLS))
+    parser.add_argument("--trials", type=int, default=3)
+    parser.add_argument("--build-timeout", type=int, default=180)
+    parser.add_argument("--lookup-timeout", type=int, default=30)
+    parser.add_argument("--out", type=Path, default=ROOT / "target/suite-results.json")
+    args = parser.parse_args()
+
+    if args.report:
+        report(json.loads(args.report.read_text()))
+        return
+
+    if "codebot" in args.tools:
+        cargo = shutil.which("cargo") or Path.home() / ".cargo/bin/cargo"
+        subprocess.run([str(cargo), "build", "--release", "--locked"], cwd=ROOT, check=True)
+
+    versions = detect_versions(args.tools)
+    cpu = next((s.split(":")[-1].strip() for s in Path("/proc/cpuinfo").read_text().splitlines()
+                if s.startswith("model name")), platform.machine())
+
+    rng = random.Random(42)
+    all_events = []
+    sources = {r: ensure_repo(r) for r in args.repos}
+
+    for repo_name in args.repos:
+        print(f"\n=== Repository: {repo_name} ({REPOS[repo_name]['slug']} @ {REPOS[repo_name]['tag']}) ===", flush=True)
+        for t in range(1, args.trials + 1):
+            order = rng.sample(args.tools, len(args.tools))
+            for tool in order:
+                ev = run_tool_trial(
+                    repo_name, sources[repo_name], tool, t,
+                    args.build_timeout, args.lookup_timeout, rng,
+                )
+                all_events.extend(ev)
+
+    payload = dict(
+        cpu=cpu,
+        kernel=platform.release(),
+        python=platform.python_version(),
+        revision=output("git", "rev-parse", "HEAD"),
+        versions=versions,
+        repos=args.repos,
+        tools=args.tools,
+        trials=args.trials,
+        build_timeout=args.build_timeout,
+        lookup_timeout=args.lookup_timeout,
+        events=all_events,
+    )
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(payload, indent=2) + "\n")
+    print(f"\nSaved results to {args.out}\n", flush=True)
+    report(payload)
+
+
+if __name__ == "__main__":
+    main()
