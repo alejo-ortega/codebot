@@ -9,5 +9,13 @@
     "@astrojs/starlight": "0.43.4",
     "@astrojs/markdown-remark": "^7.3.0"
   },
+  "devDependencies": {
+    "hast-util-select": "^7.0.0",
+    "rehype-parse": "^9.0.1",
+    "rehype-remark": "^10.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-stringify": "^11.0.0",
+    "unified": "^11.0.5"
+  },
   "pnpm": {"overrides":{"@astrojs/mdx":"8.1.0"}}
 }

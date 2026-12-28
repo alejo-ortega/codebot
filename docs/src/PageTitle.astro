@@ -1,0 +1,61 @@
+---
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+
+const { id, lang } = Astro.locals.starlightRoute;
+
+const labels = {
+  en: { copy: 'Copy as Markdown', view: 'View as Markdown', copied: 'Copied', failed: 'Copy failed' },
+  es: { copy: 'Copiar como Markdown', view: 'Ver como Markdown', copied: 'Copiado', failed: 'No se pudo copiar' },
+  'zh-CN': { copy: '复制为 Markdown', view: '查看 Markdown', copied: '已复制', failed: '复制失败' },
+};
+const t = labels[lang as keyof typeof labels] ?? labels.en;
+const href = `${Astro.url.pathname.replace(/\/$/, '')}.md`;
+---
+
+<Default><slot /></Default>
+
+{!id.endsWith('404') && (
+  <page-actions class="not-content print:hidden" data-copied={t.copied} data-failed={t.failed}>
+    <button type="button" data-href={href} aria-live="polite">{t.copy}</button>
+    <a href={href}>{t.view}</a>
+  </page-actions>
+)}
+
+<script>
+  customElements.define('page-actions', class extends HTMLElement {
+    connectedCallback() {
+      const button = this.querySelector('button')!;
+      const label = button.textContent;
+      button.addEventListener('click', async () => {
+        const source = fetch(button.dataset.href!).then(async (response) => {
+          if (!response.ok) throw new Error(response.statusText);
+          return new Blob([await response.text()], { type: 'text/plain' });
+        });
+        try {
+          // Passing the promise keeps Safari's user-gesture permission.
+          await navigator.clipboard.write([new ClipboardItem({ 'text/plain': source })]);
+          button.textContent = this.dataset.copied!;
+        } catch {
+          button.textContent = this.dataset.failed!;
+        }
+        setTimeout(() => (button.textContent = label), 2000);
+      });
+    }
+  });
+</script>
+
+<style>
+  page-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+  button, a {
+    padding: .25rem .75rem;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: .375rem;
+    background: transparent;
+    color: var(--sl-color-gray-2);
+    font: inherit;
+    font-size: var(--sl-text-xs);
+    text-decoration: none;
+    cursor: pointer;
+  }
+  button:hover, a:hover { color: var(--sl-color-white); border-color: var(--sl-color-gray-3); }
+</style>

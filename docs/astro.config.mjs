@@ -1,10 +1,17 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import markdown from './src/markdown.ts';
 
 export default defineConfig({
+  site: 'https://codebot-silk.vercel.app',
   base: process.env.DOCS_BASE || '/',
   integrations: [starlight({
     title: 'codebot',
+    editLink: { baseUrl: 'https://github.com/alejo-ortega/codebot/edit/main/docs/' },
+    components: {
+      Footer: './src/Footer.astro',
+      PageTitle: './src/PageTitle.astro',
+    },
     locales: {
       root: { label: 'English', lang: 'en' },
       es: { label: 'Español', lang: 'es' },
@@ -25,5 +32,5 @@ export default defineConfig({
       },
       'benchmarks',
     ],
-  })],
+  }), markdown()],
 });
