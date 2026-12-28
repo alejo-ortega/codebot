@@ -112,6 +112,20 @@ fn ignorable_body_node(node: Node) -> bool {
         })
 }
 
+fn bare_not_implemented_raise(node: Node, src: &str) -> bool {
+    let mut cursor = node.walk();
+    let Some(exception) = node.named_children(&mut cursor).next() else {
+        return false;
+    };
+    match exception.kind() {
+        "identifier" => text(exception, src) == "NotImplementedError",
+        "call" | "call_expression" => exception
+            .child_by_field_name("function")
+            .is_some_and(|function| text(function, src) == "NotImplementedError"),
+        _ => false,
+    }
+}
+
 fn placeholder_statement(node: Node, src: &str) -> bool {
     let compact: String = text(node, src)
         .chars()
@@ -120,8 +134,9 @@ fn placeholder_statement(node: Node, src: &str) -> bool {
         .to_lowercase();
     match node.kind() {
         "pass_statement" | "ellipsis" => true,
-        "raise_statement" => compact.starts_with("raisenotimplementederror"),
-        "throw_statement" => {
+        "return_statement" | "yield" => false,
+        "raise_statement" => bare_not_implemented_raise(node, src),
+        "throw_statement" | "throw_expression" => {
             compact.starts_with("thrownewnotimplementederror(")
                 || compact.starts_with("thrownewnotimplementedexception(")
                 || compact.starts_with("thrownewunsupportedoperationexception(")
@@ -146,9 +161,18 @@ fn placeholder_statement(node: Node, src: &str) -> bool {
 }
 
 fn structural_stub(node: Node, src: &str) -> bool {
-    let Some(body) = node
+    let implementation = node
+        .child_by_field_name("value")
+        .filter(|value| {
+            matches!(
+                value.kind(),
+                "arrow_function" | "function_expression" | "generator_function"
+            )
+        })
+        .unwrap_or(node);
+    let Some(body) = implementation
         .child_by_field_name("body")
-        .or_else(|| node.child_by_field_name("block"))
+        .or_else(|| implementation.child_by_field_name("block"))
     else {
         return false;
     };
@@ -813,7 +837,37 @@ mod tests {
             "type Options = { force: boolean }\nfunction refresh({ force }: Options) {\n  throw new NotImplementedError();\n}\n",
             "refresh"
         ));
+        assert!(stubbed(
+            "typescript",
+            "const refresh = () => {\n  throw new NotImplementedError();\n};\n",
+            "refresh"
+        ));
+        assert!(stubbed(
+            "python",
+            "def refresh(self):\n    ...\n",
+            "refresh"
+        ));
+        assert!(stubbed(
+            "php",
+            "<?php\nfunction refresh() {\n    throw new NotImplementedError();\n}\n",
+            "refresh"
+        ));
+        assert!(stubbed(
+            "scala",
+            "def refresh(): Unit = {\n  throw new NotImplementedError()\n}\n",
+            "refresh"
+        ));
 
+        assert!(!stubbed(
+            "python",
+            "def default_index():\n    return ...\n",
+            "default_index"
+        ));
+        assert!(!stubbed(
+            "python",
+            "def translate(response):\n    raise NotImplementedErrorMapper.from_response(response)\n",
+            "translate"
+        ));
         assert!(!stubbed(
             "rust",
             "const DEFAULT_TIMEOUT: u32 = 30;\n",
