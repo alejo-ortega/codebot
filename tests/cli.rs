@@ -574,6 +574,47 @@ function createNode() {
 }
 
 #[test]
+fn ask_ignores_legacy_stub_markers_in_stored_evidence() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("legacystub");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("refresh.ts"),
+        "function refresh(value: string): string;
+function refresh(value: string) {
+  return value.trim();
+}
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    run(&["stop"]);
+    let db =
+        rusqlite::Connection::open(s.0.path().join(".local/share/codebot/graph.sqlite")).unwrap();
+    let changed = db
+        .execute(
+            "UPDATE symbols SET terms=coalesce(terms,'')||' @stub:1' WHERE name='refresh' AND start=1",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    drop(db);
+    run(&["start"]);
+    let hits = run(&["ask", "where is refresh", "--limit", "5"]);
+    assert_eq!(
+        hits["results"][0]["start_line"],
+        2,
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    run(&["stop"]);
+}
+
+#[test]
 fn ask_reflects_edits_after_reindexing() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("fresh");

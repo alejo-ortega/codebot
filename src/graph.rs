@@ -608,6 +608,9 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
                     }
                     for evidence in evidence.split_whitespace() {
                         if let Some((token, weight)) = evidence.rsplit_once(':')
+                            // Older indexes may carry a removed ranking marker;
+                            // it is metadata, never lexical evidence.
+                            && token != "@stub"
                             && let Ok(weight) = weight.parse::<f64>()
                         {
                             weighted
