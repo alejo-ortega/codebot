@@ -2,16 +2,20 @@ mod extract;
 mod graph;
 mod indexer;
 mod languages;
+mod lexical;
 mod server;
 mod skill;
 mod update;
 mod visualize;
 
 use anyhow::{Result, ensure};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{env, path::PathBuf, process::ExitCode};
+
+// Bump when extracted evidence changes; object keys must not reuse incompatible parses.
+const INDEX_EXTRACTION_VERSION: u32 = 9;
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -70,6 +74,19 @@ enum Command {
         kind: Vec<String>,
         #[arg(long,default_value_t=20,value_parser=clap::value_parser!(u32).range(1..=200))]
         limit: u32,
+        #[arg(long, value_enum, default_value = "detailed")]
+        format: SearchFormat,
+    },
+    /// Rank definitions relevant to a plain-language code question
+    #[command(visible_alias = "query")]
+    Ask {
+        question: String,
+        #[arg(long, value_delimiter = ',')]
+        lang: Vec<String>,
+        #[arg(long, value_delimiter = ',')]
+        kind: Vec<String>,
+        #[arg(long,default_value_t=5,value_parser=clap::value_parser!(u32).range(1..=50))]
+        limit: u32,
     },
     /// Open a local interactive snapshot of the indexed checkout
     Visualize {
@@ -80,6 +97,13 @@ enum Command {
     },
     /// Manage the embedded agent skill
     Skill(skill::Options),
+}
+
+#[derive(Clone, Copy, ValueEnum, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum SearchFormat {
+    Detailed,
+    Locations,
 }
 
 #[derive(Subcommand, Serialize, Deserialize)]

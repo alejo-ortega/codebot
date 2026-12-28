@@ -3,7 +3,10 @@ set -eu
 target=${1:?expected target triple}
 dir=${2:?expected binary directory}
 out=target/packages
-"$dir/codebot" --version
+run_check=${3:-yes}
+if [ "$run_check" != false ]; then
+  "$dir/codebot" --version
+fi
 mkdir -p "$out"
 case $target in
   *windows*)

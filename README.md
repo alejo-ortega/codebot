@@ -3,15 +3,16 @@
 **English** · [Español](README.es.md) · [简体中文](README.zh.md)
 
 When a function appears in dozens of files, which one defines it? Give
-codebot the name and it shows you the file and line where the definition starts.
-For example, in this repository, `codebot search main --lang rust` takes you to
-[`src/main.rs`, line 128](https://github.com/alejo-ortega/codebot/blob/v0.5.0/src/main.rs#L128).
+codebot the name, or ask where a behavior is implemented, and it shows you the
+file and line where each promising definition starts. For example, in this
+repository, `codebot search main --lang rust` takes you to
+[`src/main.rs`, line 159](https://github.com/alejo-ortega/codebot/blob/v0.6.0/src/main.rs#L159).
 
-codebot searches locally across [53 languages and file formats](https://codebot-silk.vercel.app/languages/).
+codebot searches locally across [53 languages and file formats](https://codebot.alejo-ortega.xyz/languages/).
 One executable includes the command line, a background server, a browser
 viewer, and optional instructions for your coding agent.
 
-[Quickstart](https://codebot-silk.vercel.app/quickstart/) · [CLI reference](https://codebot-silk.vercel.app/commands/) · [Releases](https://github.com/alejo-ortega/codebot/releases)
+[Quickstart](https://codebot.alejo-ortega.xyz/quickstart/) · [CLI reference](https://codebot.alejo-ortega.xyz/commands/) · [Releases](https://github.com/alejo-ortega/codebot/releases)
 
 ## Install
 
@@ -20,13 +21,13 @@ Install [Git](https://git-scm.com/downloads), then run the command for your syst
 **Linux (x86_64 or ARM64) and macOS (Apple silicon)**
 
 ```sh
-curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 ```
 
 **Windows (x64), in PowerShell**
 
 ```powershell
-irm https://codebot-silk.vercel.app/install.ps1 | iex
+irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 ```
 
 The [shell](https://github.com/alejo-ortega/codebot/blob/main/docs/public/install.sh) and
@@ -65,6 +66,20 @@ In each search result, open `path` relative to the repository root and go to
 Searches use the last completed index. When you’re done, run `codebot stop`.
 Your index stays on disk for the next `codebot start`.
 
+## Ask a plain-language question
+
+When you do not know the exact name, ask where a behavior lives:
+
+```sh
+codebot ask "where are responses cached" --limit 5
+```
+
+`ask` (alias `query`) matches the words of the question against names, qualified
+names, paths, documentation, signatures, and leading source text. It is local,
+deterministic lexical retrieval — not semantic understanding — so open and
+verify the top results. When you already know a name, use `search` for a
+sharper exact lookup.
+
 ## Narrow a search
 
 Search is case-sensitive. You can use part of a name, and exact matches
@@ -78,7 +93,7 @@ codebot search render --lang python,typescript --kind method --json
 
 Run `codebot languages` to see the available language IDs. Use `--json`
 in scripts, or run `codebot skill install` to let a
-[coding agent](https://codebot-silk.vercel.app/skill/) use the same index.
+[coding agent](https://codebot.alejo-ortega.xyz/skill/) use the same index.
 By default, this writes `~/.agents/skills/codebot/SKILL.md`.
 
 ## Explore a project in your browser
@@ -120,7 +135,7 @@ worktree separately. Identical files can reuse earlier analysis, so the
 second pass has less work to do. To refresh just Rust and Go files, run
 `codebot index --lang rust,go`.
 
-Keep [storage directories](https://codebot-silk.vercel.app/storage/) and the
+Keep [storage directories](https://codebot.alejo-ortega.xyz/storage/) and the
 agent skill outside your repositories. codebot doesn’t watch for changes,
 automatically evict cached files, resolve types, or build a call graph.
 
@@ -156,6 +171,6 @@ npx -y pnpm@10.34.10 dev
 Run `pnpm build` to generate `docs/dist`. Set `DOCS_BASE` to host the site
 under a URL prefix.
 
-[Viewer development](https://github.com/alejo-ortega/codebot/blob/main/web/README.md) · [Benchmarks](https://codebot-silk.vercel.app/benchmarks/) · [Reproduce the comparisons](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md)
+[Viewer development](https://github.com/alejo-ortega/codebot/blob/main/web/README.md) · [Benchmarks](https://codebot.alejo-ortega.xyz/benchmarks/) · [Reproduce the comparisons](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md)
 
 Licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

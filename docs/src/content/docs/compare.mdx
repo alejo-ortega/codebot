@@ -1,0 +1,38 @@
+---
+title: Tool comparison
+description: Feature-by-feature comparison of codebot, Universal Ctags, ripgrep, Trail, CodeGraph and Graphify for finding code definitions.
+---
+
+import DocLink from '../../DocLink.astro';
+
+These six tools overlap, but they optimize for different jobs. This page compares what each one can do; the <DocLink page="benchmarks">benchmarks</DocLink> measure how quickly and accurately they do it. Capabilities change quickly, so check each tool's own documentation before deciding.
+
+## Feature matrix
+
+| Capability | codebot | Universal Ctags | ripgrep | Trail | CodeGraph | Graphify |
+| --- | --- | --- | --- | --- | --- | --- |
+| Exact symbol lookup | Yes — `search` puts exact names first | Yes — tags plus `readtags` | Partial — text matches, no definition awareness | Partial — ranked retrieval, not exact matching | Yes — `query` finds symbols by name | Yes — `def` prints exact `file:line` |
+| Plain-language task queries | Yes — `ask` ranks definitions using weighted lexical evidence | No | No | Yes — `ask` ranks nodes with file and line | Yes — `context` assembles task-relevant source and relationships | Partial — `query` matches label words, not sentences |
+| Call and import relationships | Partial — file-to-definition links, syntactic nesting, static JS/TS imports | No | No | Yes — callers, references, blast radius | Yes — call graph and impact analysis | Yes — calls, imports, inheritance |
+| Incremental refresh | Yes — unchanged files are reused | No — the tags file is rebuilt | No index — every search scans live files | Yes — refreshes when the working tree moved | Yes — file watcher with incremental sync | Yes — `update` and `watch` |
+| Linked-worktree awareness | Yes — worktrees are discovered and share parsed results | No | No | No | No | No |
+| Offline and deterministic | Yes | Yes | Yes | Yes — the core map; optional LLM extras exist | Yes | Yes for code — optional LLM for documents and media |
+| API key or paid model required | No | No | No | No — core features | No | No — for code graphs |
+| Compact machine-readable output | Yes — `--json` with a locations-only format | Yes — tags, `readtags`, JSON lines | Yes — line-oriented, `--json` | Yes — `--json` | Yes — `--json` | Partial — terse `file:line` lines and scriptable exit codes |
+
+## What plain-language means here
+
+No tool in this matrix runs a language model when you query. Task questions are matched lexically — your words against identifier, path, documentation, source-evidence or label words — so a question ranks well only when it overlaps with the vocabulary the code itself uses. Asking about "authentication" will not find a function called `login` unless those words meet somewhere in a name or path.
+
+The real difference is what you get back. codebot returns a compact list of definition locations and nothing more. Trail, CodeGraph and Graphify wrap their matches in richer context: source excerpts, call paths, blast radius or a token-budgeted subgraph. If the question is "what breaks when I change this?", use one of the graph tools — codebot deliberately does not resolve calls.
+
+## What each tool is best for
+
+- **codebot** — cheap, deterministic definition lookup in multilingual Git checkouts. Built for coding agents that need a file and line fast with few output bytes, and for work across linked worktrees. Needs a running local server.
+- **Universal Ctags** — exact tag lookup and editor integration with very fast cold indexing. No server; the tags file is rebuilt rather than refreshed.
+- **ripgrep** — zero-setup text search in a fresh checkout. Covers comments, strings and non-code files, and never goes stale because there is no index. It cannot tell a definition from a mention.
+- **Trail** — agent workflows that want ranked task retrieval plus caller and blast-radius context, and teams adopting its shared memory of past decisions.
+- **CodeGraph** — agents that need call-path-aware context, impact analysis and a self-refreshing index over MCP.
+- **Graphify** — token-budgeted subgraph answers, call chains and importer or test tracing, with inspectable graph files you can commit or diff.
+
+For measured lookup speed, accuracy, indexing cost and output size on five pinned repositories, see the <DocLink page="benchmarks">benchmarks</DocLink>.

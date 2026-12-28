@@ -1,6 +1,6 @@
 # Installs a prebuilt codebot binary from GitHub releases.
 #
-#   irm https://codebot-silk.vercel.app/install.ps1 | iex
+#   irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 #
 # $env:CODEBOT_VERSION      release to install, e.g. 0.3.0 (default: latest)
 # $env:CODEBOT_INSTALL_DIR  destination directory (default: ~\.local\bin)

@@ -1,5 +1,7 @@
 import run from '../../../benchmarks/suite-results.json' with { type: 'json' };
 
+export const eventCount = run.events.length;
+
 export const tools: Record<string, string> = {
   codebot: 'codebot', ctags: 'Ctags', rg: 'ripgrep',
   trail: 'Trail', codegraph: 'CodeGraph', graphify: 'Graphify',
@@ -42,6 +44,21 @@ function summarize(tool: string, repo: string) {
   const times = bare.map(e => e.ms).sort((a, b) => a - b);
   const hits = bare.filter(e => e.exact_rank && e.exact_rank <= 5).length;
   const indexed = (name: string) => tool === 'rg' ? null : median(phase(name).map(e => e.ms));
+  const task = events.filter(e => e.phase === 'lookup_task');
+  const taskSupported = task.length > 0;
+  if (taskSupported && task.length !== trials * 2) {
+    throw new Error(`Incomplete ${tool} ${repo} lookup_task`);
+  }
+  const taskFirstEvents = task.filter(e => e.task_index === 1);
+  const taskWarmEvents = task.filter(e => (e.task_index ?? 2) > 1);
+  const taskTtfaEvents = events.filter(e => e.phase === 'ttfa_task');
+  if (taskSupported && taskTtfaEvents.length !== trials) {
+    throw new Error(`Incomplete ${tool} ${repo} ttfa_task`);
+  }
+  const memoryPeak = (build: any) => {
+    const queried = events.find(e => e.phase === 'memory_after_tasks' && e.repo === build.repo && e.trial === build.trial);
+    return Math.max(build.rss_kb, queried?.rss_kb ?? 0);
+  };
 
   return {
     tool, trials,
@@ -55,13 +72,21 @@ function summarize(tool: string, repo: string) {
     missing: missing.filter(e => e.zero_matches).length / missing.length,
     cold: indexed('cold_build'),
     response: median(phase('ttfa').map(e => e.ms)),
-    ram: tool === 'rg' ? null : median(builds.map(e => e.rss_kb)) / 1024,
+    ram: tool === 'rg' ? null : median(builds.map(memoryPeak)) / 1024,
     disk: median(builds.map(e => e.disk_bytes!)),
     edit: indexed('reindex_edit'),
     unchanged: indexed('reindex_unchanged'),
     worktree: indexed('worktree_index'),
     output: median(bare.map(e => e.bytes)),
     hits, attempts: bare.length,
+    taskHit1: taskSupported ? task.filter(e => e.exact_rank === 1).length / task.length : null,
+    taskHit5: taskSupported ? task.filter(e => e.exact_rank && e.exact_rank <= 5).length / task.length : null,
+    taskFile5: taskSupported ? task.filter(e => e.file_rank && e.file_rank <= 5).length / task.length : null,
+    taskCold: taskSupported ? median(taskFirstEvents.map(e => e.ms)) : null,
+    taskWarm: taskSupported ? median((taskWarmEvents.length ? taskWarmEvents : task).map(e => e.ms)) : null,
+    taskOutput: taskSupported ? median(task.map(e => e.bytes)) : null,
+    taskTtfa: taskSupported ? median(taskTtfaEvents.map(e => e.ms)) : null,
+    taskAttempts: task.length,
     // Include the work done on misses. No hits means the ratio is undefined.
     timePerHit: hits ? bare.reduce((sum, e) => sum + e.ms, 0) / hits : null,
     bytesPerHit: hits ? bare.reduce((sum, e) => sum + e.bytes, 0) / hits : null,

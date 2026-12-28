@@ -29,11 +29,18 @@ const views: View[] = [
     note: 'Top 1 and Top 5 require the exact declaration. File @5 accepts any line in the right file. Method uses qualified names like Session.send. Missing is the share of nonexistent names with no matches.',
   },
   {
+    name: 'Task questions',
+    columns: [['taskHit1', 'Hit @1', percent], ['taskHit5', 'Hit @5', percent], ['taskFile5', 'File @5', percent],
+      ['taskCold', 'First', ms], ['taskWarm', 'Warm median', ms], ['taskOutput', 'Bytes', bytes.format]],
+    ticks: [0, 0.25, 0.5, 0.75, 1],
+    note: 'Two manually verified natural-language questions per repository. Hit @1/Hit @5 require a manually accepted definition line; File @5 accepts any line in an accepted file. First includes the first use of a persistent codebot retrieval cache; warm median uses the second question. Ctags and ripgrep have no native task-query interface.',
+  },
+  {
     name: 'Setup',
     columns: [['cold', 'Cold build', ms], ['response', 'First response', ms],
       ['ram', 'Peak RAM', n => `${n.toFixed(1)} MiB`], ['disk', 'Index size', disk]],
     ticks: [10, 100, 1000, 10000, 100000],
-    note: 'First response adds startup and registration, if needed, to the cold build and first bare lookup. It can include wrong answers. Peak RAM covers the build. ripgrep scans files directly.',
+    note: 'First response adds startup and registration, if needed, to the cold build and first bare lookup. It can include wrong answers. Peak RAM combines the cold build with the measured post-query server high-water mark when a tool has one. ripgrep scans files directly.',
   },
   {
     name: 'Updates',
@@ -52,14 +59,15 @@ const views: View[] = [
 
 function chart(view: View, rows: Row[]) {
   const [key] = view.columns[0];
-  const accuracy = key === 'first';
+  const accuracy = key === 'first' || key === 'taskHit1';
   const values = rows.map(row => row[key]).filter(n => n !== null);
   const ticks = [...view.ticks];
   // Keep the same origin and trim any unused decades on the right.
   while (ticks.length > 2 && Math.max(...values) <= ticks[ticks.length - 2]) ticks.pop();
   const position = (n: number) => accuracy ? n : Math.log10(n / ticks[0]) / (ticks.length - 1);
+  const metric = (row: Row) => row[key] ?? (accuracy ? 0 : Infinity);
   const sorted = [...rows].sort((a, b) =>
-    accuracy ? b.first - a.first : (a[key] ?? Infinity) - (b[key] ?? Infinity)
+    accuracy ? metric(b) - metric(a) : metric(a) - metric(b)
   );
   return { sorted, accuracy, ticks, position };
 }
@@ -84,10 +92,12 @@ function chart(view: View, rows: Row[]) {
         const { sorted, accuracy, ticks, position } = chart(view, rows);
         const label = repo === 'all' ? 'All repositories' : repositories[repo];
         const { attempts, trials } = rows[0];
-        const samples = accuracy
-          ? `${attempts} bare · ${trials * 2} qualified · ${trials * 2} missing`
-          : view.name === 'Setup' || view.name === 'Updates'
-            ? `${trials} trials` : `${attempts} bare lookups`;
+        const samples = view.name === 'Task questions'
+          ? `${rows[0].taskAttempts} task questions`
+          : accuracy
+            ? `${attempts} bare · ${trials * 2} qualified · ${trials * 2} missing`
+            : view.name === 'Setup' || view.name === 'Updates'
+              ? `${trials} trials` : `${attempts} bare lookups`;
         return (
           <figure style={`--steps:${ticks.length - 1};--stats:${view.columns.length - 1}`}>
             <figcaption>

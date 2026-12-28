@@ -113,6 +113,8 @@ impl Language {
 
     pub fn cache_namespace(&self) -> String {
         let mut key = self.version();
+        key.push_str(":extract");
+        key.push_str(&crate::INDEX_EXTRACTION_VERSION.to_string());
         if matches!(self.id, "vue" | "svelte" | "astro" | "html") {
             for id in ["javascript", "typescript", "tsx", "css", "scss"] {
                 key.push_str(&get(id).unwrap().version());

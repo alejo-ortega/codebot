@@ -3,7 +3,7 @@ import starlight from '@astrojs/starlight';
 import markdown from './src/markdown.ts';
 
 export default defineConfig({
-  site: 'https://codebot-silk.vercel.app',
+  site: 'https://codebot.alejo-ortega.xyz',
   base: process.env.DOCS_BASE || '/',
   integrations: [starlight({
     title: 'codebot',
@@ -30,6 +30,7 @@ export default defineConfig({
         translations: { es: 'Referencia', 'zh-CN': '参考' },
         items: ['languages', 'commands', 'storage'],
       },
+      'compare',
       'benchmarks',
     ],
   }), markdown()],

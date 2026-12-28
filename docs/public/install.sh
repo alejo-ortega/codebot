@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs a prebuilt codebot binary from GitHub releases.
 #
-#   curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
+#   curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 #
 # CODEBOT_VERSION      release to install, e.g. 0.3.0 (default: latest)
 # CODEBOT_INSTALL_DIR  destination directory (default: ~/.local/bin)
@@ -48,7 +48,7 @@ main() {
       sum="shasum -a 256"
       ;;
     MINGW* | MSYS* | CYGWIN*)
-      fail "on Windows, run this in PowerShell: irm https://codebot-silk.vercel.app/install.ps1 | iex"
+      fail "on Windows, run this in PowerShell: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex"
       ;;
   esac
   [ -n "$target" ] || fail "no prebuilt binary for $(uname -s) $arch, build from source instead"

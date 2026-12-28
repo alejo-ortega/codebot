@@ -8,8 +8,9 @@ the work, copy the [agent brief](#agent-brief) into a fresh session.
 | What did the 6-tool, 5-repo suite measure? | `python3 benchmarks/suite.py --report benchmarks/suite-results.json` (offline) |
 | Can I reproduce the full 6-tool suite? | `python3 benchmarks/suite.py --repos requests gin ripgrep vue django --trials 3` (setup below) |
 | What did the original pilot measure? | `python3 benchmarks/run.py --report benchmarks/pilot.json` (offline) |
-| Can I reproduce the pilot with Ctags and ripgrep? | `python3 benchmarks/run.py` ([requirements and results](https://codebot-silk.vercel.app/benchmarks/)) |
+| Can I reproduce the pilot with Ctags and ripgrep? | `python3 benchmarks/run.py` ([requirements and results](https://codebot.alejo-ortega.xyz/benchmarks/)) |
 | What raw output does each graph tool return for one name? | `python3 benchmarks/compare.py --repo requests --tools codebot rg trail graphify codegraph` (setup below) |
+| How are task-style questions benchmarked? | See [Task-style questions](#task-style-questions) — published with the reviewed suite snapshot |
 
 `compare.py` runs native CLIs without an agent or paid model. It measures
 setup and lookup separately and saves the responses for inspection. It uses
@@ -57,7 +58,7 @@ before and after on the same host. Use `--out target/before.json` and
 `--out target/after.json` to retain both runs. Compare the same targets and
 check edit verification, qualified lookups and missing names alongside timings.
 
-The [benchmark page](https://codebot-silk.vercel.app/benchmarks/) reads
+The [benchmark page](https://codebot.alejo-ortega.xyz/benchmarks/) reads
 `benchmarks/suite-results.json` at build time. When publishing a reviewed
 six-tool run, archive the previous observations and update the snapshot,
 date, examples, versions and proposed goals in `docs/src/content/docs/benchmarks.mdx`
@@ -105,7 +106,7 @@ The runner measures wall time through process exit, including output capture.
 
 | Tool | Build | Lookup |
 |---|---|---|
-| codebot | `index --json` after `start` and `add .` | `search NAME --limit 10 --json` |
+| codebot | `index --json` after `start` and `add .` | `search NAME --limit 10 --format locations --json` |
 | rg | none | literal whole-word search, sorted by path, including mentions |
 | trail | `build` | `grep NAME --fixed --json` (grouped matches) |
 | graphify | `extract . --code-only` | `query NAME --budget 1500` (related nodes) |
@@ -151,6 +152,39 @@ To add a repository, extend `CASES` in [compare.py](compare.py) with a
 GitHub slug, tag, full commit SHA, bare name and manually verified
 `path:line`. For a new tool, add its executable, build and lookup arguments
 to `COMMANDS` and update version detection. Test with one trial first.
+
+## Task-style questions
+
+Exact-name lookup is only part of the job agents do. Real tasks start with
+questions like "where does the client retry failed requests?", not with a
+symbol. `suite.py` therefore includes two manually reviewed task questions
+per repository. Each question has several acceptable `path:line` answers
+because preparation, routing or evaluation can legitimately begin at more
+than one definition in a pipeline. Review those targets in `TASK_QUERIES`
+before changing ranking behavior; do not widen them to fit a tool.
+
+| Tool | Native task command tested |
+|---|---|
+| codebot | `ask QUESTION --limit 10 --json` |
+| Trail | `ask QUESTION --json --no-refresh` |
+| CodeGraph | `context QUESTION --format json` |
+| Graphify | `query QUESTION --budget 1500` |
+
+A hit requires an accepted definition path and starting line. Hit@1 and
+Hit@5 measure exact accepted-line ranks; File@5 accepts any line in an
+accepted file. The report separates the first question (cold retrieval-cache
+cost for codebot) from the warm median, and NL TTFA adds startup,
+registration, cold indexing and the first task query. Ctags and ripgrep have
+no native natural-language query interface, so they are marked unsupported
+rather than approximated with literal text search.
+
+`ask` (alias `query`) is deterministic and offline: it ranks definitions by
+matching the question's words against names, qualified names, paths,
+documentation, signatures and leading source text. It returns locations
+only — no prose answer and no call graph. stdout bytes are therefore not a
+complete agent-context measurement for any tool; they measure what the CLI
+emitted. To measure end-to-end cost, use the agent-evaluation protocol
+below.
 
 ## Agent brief
 

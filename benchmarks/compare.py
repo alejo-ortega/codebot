@@ -25,7 +25,7 @@ CASES = {
 }
 NODE = TOOLS / "graph/node_modules/.bin"
 COMMANDS = {
-    "codebot": (BIN, ["index", "--json"], ["search", "{}", "--limit", "10", "--json"]),
+    "codebot": (BIN, ["index", "--json"], ["search", "{}", "--limit", "10", "--format", "locations", "--json"]),
     "trail": (NODE / "trail", ["build"], ["grep", "{}", "--fixed", "--json"]),
     "codegraph": (NODE / "codegraph", ["init"], ["query", "{}", "--limit", "10", "--json"]),
     "graphify": (TOOLS / "graphify/bin/graphify", ["extract", ".", "--code-only"],
