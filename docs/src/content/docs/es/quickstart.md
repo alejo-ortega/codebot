@@ -18,7 +18,7 @@ irm https://codebot-silk.vercel.app/install.ps1 | iex
 En Linux, el script necesita `curl`, `tar`, `xz` y `sha256sum`. Ambos scripts verifican la suma de comprobación e instalan en `~/.local/bin`, que debe estar en tu `PATH`. Para elegir una versión u otro directorio, define `CODEBOT_VERSION` o `CODEBOT_INSTALL_DIR`:
 
 ```sh
-curl -fsSL https://codebot-silk.vercel.app/install.sh | CODEBOT_VERSION=0.2.0 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot-silk.vercel.app/install.sh | CODEBOT_VERSION=0.3.0 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 En un Mac con Intel, o si prefieres compilar desde el código fuente, instala la versión estable de Rust, un compilador de C y Make. Desde el directorio del código fuente de codebot, ejecuta `cargo install --locked --path .`.

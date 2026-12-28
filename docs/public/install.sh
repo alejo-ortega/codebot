@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://codebot-silk.vercel.app/install.sh | bash
 #
-# CODEBOT_VERSION      release to install, e.g. 0.2.0 (default: latest)
+# CODEBOT_VERSION      release to install, e.g. 0.3.0 (default: latest)
 # CODEBOT_INSTALL_DIR  destination directory (default: ~/.local/bin)
 set -euo pipefail
 
