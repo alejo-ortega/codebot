@@ -418,10 +418,8 @@ fn ask_ranks_relevant_definitions_without_overmatching() {
     let run = |args: &[&str]| s.run(&repo, args, true);
     run(&["start"]);
     run(&["add"]);
-    assert_eq!(
-        s.run(&repo, &["ask", "how are querysets constructed"], false)["code"],
-        "INDEX_MISSING"
-    );
+    let missing = s.run(&repo, &["ask", "how are querysets constructed"], false);
+    assert_eq!(missing["code"], "INDEX_MISSING", "{missing:?}");
     run(&["index"]);
 
     // The class whose whole identifier is the term outranks partial matches.
