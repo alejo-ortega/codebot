@@ -403,8 +403,10 @@ fn migrates_v3_index_and_backfills_file_metadata() {
     let db =
         rusqlite::Connection::open(s.0.path().join(".local/share/codebot/graph.sqlite")).unwrap();
     db.execute_batch(
-        "ALTER TABLE files DROP COLUMN size;
+        "DROP VIEW IF EXISTS definitions;
+        ALTER TABLE files DROP COLUMN size;
         ALTER TABLE files DROP COLUMN mtime;
+        ALTER TABLE symbols DROP COLUMN terms;
         PRAGMA user_version=3;",
     )
     .unwrap();
@@ -485,6 +487,66 @@ fn migrates_v2_hash_index() {
         "lib.rs"
     );
     assert_eq!(run(&["index"])["unchanged"], 1);
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_uses_evidence_and_main_clause_before_time_context() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("clauses");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("pipeline.py"),
+        "def prepare_request():\n    \"\"\"Construct the outgoing HTTP request payload.\"\"\"\n    pass\n\ndef send():\n    \"\"\"Send a prepared outgoing HTTP request.\"\"\"\n    pass\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "how are outgoing HTTP requests prepared before sending",
+    ]);
+    assert_eq!(
+        hits["results"][0]["name"],
+        "prepare_request",
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn reindex_evicts_unreferenced_parse_objects() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("eviction");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(repo.join("lib.rs"), "fn before() {}\n").unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let database = s.0.path().join(".local/share/codebot/graph.sqlite");
+    let objects = || {
+        rusqlite::Connection::open(&database)
+            .unwrap()
+            .query_row("SELECT count(*) FROM objects", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    assert_eq!(objects(), 1);
+    fs::write(repo.join("lib.rs"), "fn after_replacement() {}\n").unwrap();
+    let refresh = run(&["index"]);
+    assert_eq!(refresh["cache_evicted"], 1);
+    assert_eq!(objects(), 1);
+    assert_eq!(
+        run(&["search", "after_replacement", "--format", "locations"])["results"][0]["path"],
+        "lib.rs"
+    );
     run(&["stop"]);
 }
 

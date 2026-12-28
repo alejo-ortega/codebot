@@ -2,6 +2,7 @@ mod extract;
 mod graph;
 mod indexer;
 mod languages;
+mod lexical;
 mod server;
 mod skill;
 mod update;
@@ -12,6 +13,9 @@ use clap::{Parser, Subcommand, ValueEnum};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{env, path::PathBuf, process::ExitCode};
+
+// Bump when extracted evidence changes; object keys must not reuse incompatible parses.
+const INDEX_EXTRACTION_VERSION: u32 = 3;
 
 #[derive(Parser)]
 #[command(version, about)]

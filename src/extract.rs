@@ -1,4 +1,5 @@
 use crate::languages::{self, Language};
+use crate::lexical::evidence_lexical_tokens;
 use anyhow::{Context, Result};
 use std::collections::HashMap;
 use tree_sitter::{Node, Parser};
@@ -10,6 +11,7 @@ pub struct Symbol {
     pub parent: Option<String>,
     pub start: usize,
     pub end: usize,
+    pub terms: String,
 }
 
 fn child<'a>(node: Node<'a>, kind: &str) -> Option<Node<'a>> {
@@ -19,6 +21,59 @@ fn child<'a>(node: Node<'a>, kind: &str) -> Option<Node<'a>> {
 
 fn text<'a>(node: Node<'_>, src: &'a str) -> &'a str {
     src.get(node.byte_range()).unwrap_or_default().trim()
+}
+
+fn comment_line(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with("//")
+        || line.starts_with("/*")
+        || line.starts_with('*')
+        || line.starts_with('#')
+        || line.starts_with("--")
+        || line.starts_with(";;")
+        || line.starts_with("<!--")
+}
+
+fn evidence_terms(node: Node, src: &str) -> String {
+    let mut comment_lines = Vec::new();
+    for line in src[..node.start_byte()].lines().rev() {
+        if line.trim().is_empty() || !comment_line(line) {
+            break;
+        }
+        comment_lines.push(line);
+    }
+    comment_lines.reverse();
+    let comments = comment_lines.join("\n");
+
+    let start = node.start_byte();
+    let mut end = (start + 900).min(node.end_byte());
+    while end > start && !src.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut lead_end = (start + 320).min(end);
+    while lead_end > start && !src.is_char_boundary(lead_end) {
+        lead_end -= 1;
+    }
+    let leading = &src[start..lead_end];
+    let rest = &src[lead_end..end];
+
+    let mut weighted: HashMap<String, f64> = HashMap::new();
+    for (text, weight) in [(comments.as_str(), 2.0), (leading, 1.2), (rest, 0.5)] {
+        for token in evidence_lexical_tokens(text) {
+            weighted
+                .entry(token)
+                .and_modify(|old: &mut f64| *old = (*old).max(weight))
+                .or_insert(weight);
+        }
+    }
+    let mut terms: Vec<(String, f64)> = weighted.into_iter().collect();
+    terms.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    terms.truncate(48);
+    terms
+        .into_iter()
+        .map(|(token, weight)| format!("{token}:{weight}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn declarator(mut node: Node) -> Option<Node> {
@@ -507,6 +562,7 @@ impl Parsers {
                         parent,
                         start: offset + n.start_position().row + 1,
                         end: offset + n.end_position().row + 1,
+                        terms: evidence_terms(n, src),
                     });
                 }
                 if qualified.len() < 1024 && kind != "type_alias" {

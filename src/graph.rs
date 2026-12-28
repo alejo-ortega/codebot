@@ -1,14 +1,21 @@
 use super::*;
 use crate::indexer;
+use crate::lexical::{lexical_tokens, natural_stopword, split_lexical, stem};
 use anyhow::{Context, bail};
 use rusqlite::{Connection, OptionalExtension, params};
-use std::{collections::HashMap, fs, path::Path, process::Command as Git};
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    path::Path,
+    process::Command as Git,
+    sync::Arc,
+};
 
 pub fn open(path: PathBuf) -> Result<Connection> {
     let mut db = Connection::open(path)?;
     db.execute_batch("PRAGMA foreign_keys=ON")?;
     let version = db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?;
-    ensure!(version <= 4, "Database requires newer codebot");
+    ensure!(version <= 5, "Database requires newer codebot");
     let migrated = matches!(version, 1 | 2);
     if migrated {
         db.execute_batch("PRAGMA foreign_keys=OFF")?;
@@ -90,6 +97,13 @@ pub fn open(path: PathBuf) -> Result<Connection> {
             "ALTER TABLE files ADD COLUMN size INTEGER;
             ALTER TABLE files ADD COLUMN mtime INTEGER;",
         )?;
+    }
+    let symbol_columns: Vec<String> = tx
+        .prepare("PRAGMA table_info(symbols)")?
+        .query_map([], |r| r.get::<_, String>(1))?
+        .collect::<rusqlite::Result<_>>()?;
+    if !symbol_columns.iter().any(|column| column == "terms") {
+        tx.execute_batch("ALTER TABLE symbols ADD COLUMN terms TEXT;")?;
     }
     tx.commit()?;
     if migrated {
@@ -409,78 +423,6 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
     }
 }
 
-fn stem(token: &str) -> String {
-    let mut token = token.to_string();
-    if token.len() > 5 && token.ends_with("ies") {
-        token.truncate(token.len() - 3);
-        token.push('y');
-    } else if token.len() > 5 && token.ends_with("ing") {
-        token.truncate(token.len() - 3);
-        let mut chars = token.chars().rev();
-        if chars.next() == chars.next() {
-            token.pop();
-        }
-    } else if token.len() > 4 && token.ends_with("ed") {
-        token.truncate(token.len() - 2);
-    } else if token.len() > 3 && token.ends_with('s') && !token.ends_with("ss") {
-        token.truncate(token.len() - 1);
-    }
-    match token.as_str() {
-        "sent" => "send".into(),
-        "built" => "build".into(),
-        "made" => "make".into(),
-        _ => token,
-    }
-}
-
-fn split_lexical(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut tokens = Vec::new();
-    let mut piece = String::new();
-    let mut whole = String::new();
-    let flush_piece = |piece: &mut String, tokens: &mut Vec<String>| {
-        if !piece.is_empty() {
-            tokens.push(std::mem::take(piece));
-        }
-    };
-    for (i, ch) in chars.iter().enumerate() {
-        if ch.is_alphanumeric() {
-            let boundary = ch.is_uppercase()
-                && !piece.is_empty()
-                && (chars[i - 1].is_lowercase()
-                    || chars[i - 1].is_numeric()
-                    || (chars[i - 1].is_uppercase()
-                        && chars.get(i + 1).is_some_and(|next| next.is_lowercase())));
-            if boundary {
-                flush_piece(&mut piece, &mut tokens);
-            }
-            piece.extend(ch.to_lowercase());
-            whole.extend(ch.to_lowercase());
-        } else {
-            flush_piece(&mut piece, &mut tokens);
-            if !whole.is_empty() {
-                tokens.push(std::mem::take(&mut whole));
-            }
-        }
-    }
-    flush_piece(&mut piece, &mut tokens);
-    if !whole.is_empty() {
-        tokens.push(whole);
-    }
-    tokens.dedup();
-    tokens
-}
-
-fn lexical_tokens(text: &str) -> Vec<String> {
-    let mut tokens: Vec<String> = split_lexical(text)
-        .iter()
-        .map(|token| stem(token))
-        .collect();
-    tokens.retain(|token| token.chars().any(|c| c.is_alphabetic()) && token.len() > 1);
-    tokens.dedup();
-    tokens
-}
-
 fn token_match(query: &str, candidate: &str) -> f64 {
     if query == candidate {
         1.0
@@ -543,12 +485,13 @@ struct AskCandidate {
     whole: String,
     depth: usize,
     penalty: f64,
-    tokens: Vec<(String, f64)>,
+    tokens: Vec<(Arc<str>, f64)>,
 }
 
 struct AskIndex {
     indexed: i64,
     candidates: Vec<AskCandidate>,
+    token_count: usize,
 }
 
 // Tokenizing every definition costs seconds of CPU work in large checkouts,
@@ -569,7 +512,7 @@ thread_local! {
 
 fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex> {
     let mut stmt = db.prepare(
-        "SELECT name,kind,path,start,end,qualified,parent,language FROM definitions WHERE root=?",
+        "SELECT name,kind,path,start,end,qualified,parent,language,coalesce(terms,'') FROM definitions WHERE root=?",
     )?;
     let rows = stmt.query_map([root], |row| {
         Ok((
@@ -581,6 +524,7 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
             row.get::<_, String>(5)?,
             row.get::<_, Option<String>>(6)?,
             row.get::<_, String>(7)?,
+            row.get::<_, String>(8)?,
         ))
     })?;
     let mut rows_vec = Vec::new();
@@ -588,56 +532,100 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
         rows_vec.push(row?);
     }
     use rayon::prelude::*;
-    let candidates = rows_vec
-        .into_par_iter()
-        .map_init(
-            HashMap::<String, Vec<String>>::new,
-            |path_tokens, (name, kind, path, start_line, end_line, qualified, parent, language)| {
-                // Paths repeat across every symbol in one file, so tokenize
-                // each distinct path once per worker thread.
-                if !path_tokens.contains_key(&path) {
-                    path_tokens.insert(path.clone(), lexical_tokens(&path));
-                }
-                let mut weighted: HashMap<String, f64> = HashMap::new();
-                for (text, weight) in [
-                    (name.as_str(), 8.0),
-                    (qualified.as_str(), 3.0),
-                    (parent.as_deref().unwrap_or_default(), 3.0),
-                    (kind.as_str(), 0.4),
-                    (language.as_str(), 0.2),
-                ] {
-                    for token in lexical_tokens(text) {
-                        weighted
-                            .entry(token)
-                            .and_modify(|old| *old = old.max(weight))
-                            .or_insert(weight);
-                    }
-                }
-                for token in &path_tokens[&path] {
-                    weighted
-                        .entry(token.clone())
-                        .and_modify(|old| *old = old.max(1.0))
-                        .or_insert(1.0);
-                }
-                let whole: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
-                AskCandidate {
-                    depth: path.matches('/').count(),
-                    penalty: ask_path_penalty(&path),
-                    whole: stem(&whole.to_lowercase()),
-                    tokens: weighted.into_iter().collect(),
+    let candidates: Vec<AskCandidate> =
+        rows_vec
+            .into_par_iter()
+            .map_init(
+                || {
+                    (
+                        HashMap::<String, Vec<String>>::new(),
+                        HashSet::<Arc<str>>::new(),
+                    )
+                },
+                |(path_tokens, interned),
+                 (
                     name,
                     kind,
                     path,
-                    language,
                     start_line,
                     end_line,
-                }
-            },
-        )
-        .collect();
+                    qualified,
+                    parent,
+                    language,
+                    evidence,
+                )| {
+                    // Paths repeat across every symbol in one file, so tokenize
+                    // each distinct path once per worker thread.
+                    if !path_tokens.contains_key(&path) {
+                        path_tokens.insert(path.clone(), lexical_tokens(&path));
+                    }
+                    let mut weighted: HashMap<String, f64> = HashMap::new();
+                    for (text, weight) in [
+                        (name.as_str(), 8.0),
+                        (qualified.as_str(), 3.0),
+                        (parent.as_deref().unwrap_or_default(), 3.0),
+                        (kind.as_str(), 0.4),
+                        (language.as_str(), 0.2),
+                    ] {
+                        for token in lexical_tokens(text) {
+                            weighted
+                                .entry(token)
+                                .and_modify(|old| *old = old.max(weight))
+                                .or_insert(weight);
+                        }
+                    }
+                    for token in &path_tokens[&path] {
+                        weighted
+                            .entry(token.clone())
+                            .and_modify(|old| *old = old.max(1.0))
+                            .or_insert(1.0);
+                    }
+                    for evidence in evidence.split_whitespace() {
+                        if let Some((token, weight)) = evidence.rsplit_once(':')
+                            && let Ok(weight) = weight.parse::<f64>()
+                        {
+                            weighted
+                                .entry(token.to_owned())
+                                .and_modify(|old| *old = old.max(weight))
+                                .or_insert(weight);
+                        }
+                    }
+                    let whole: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
+                    AskCandidate {
+                        depth: path.matches('/').count(),
+                        penalty: ask_path_penalty(&path),
+                        whole: stem(&whole.to_lowercase()),
+                        tokens: weighted
+                            .into_iter()
+                            .map(|(token, weight)| {
+                                let token = if let Some(token) = interned.get(token.as_str()) {
+                                    token.clone()
+                                } else {
+                                    let token: Arc<str> = Arc::from(token.as_str());
+                                    interned.insert(token.clone());
+                                    token
+                                };
+                                (token, weight)
+                            })
+                            .collect(),
+                        name,
+                        kind,
+                        path,
+                        language,
+                        start_line,
+                        end_line,
+                    }
+                },
+            )
+            .collect();
+    let token_count = candidates
+        .iter()
+        .map(|candidate| candidate.tokens.len())
+        .sum();
     Ok(AskIndex {
         indexed,
         candidates,
+        token_count,
     })
 }
 
@@ -650,42 +638,68 @@ fn ask_results(
     limit: u32,
     indexed: i64,
 ) -> Result<Value> {
-    const STOPWORDS: &[&str] = &[
-        "a", "across", "an", "and", "are", "as", "at", "base", "based", "by", "can", "class",
-        "code", "codebase", "do", "does", "file", "files", "find", "for", "from", "function",
-        "how", "in", "into", "is", "it", "method", "of", "on", "or", "re", "show", "the", "their",
-        "there", "to", "what", "when", "where", "which", "who", "why", "with", "without", "during",
-    ];
-    let filter_terms = |tokens: Vec<String>| {
-        tokens.into_iter().fold(Vec::new(), |mut terms, token| {
-            let stemmed = stem(&token);
-            if !terms.contains(&stemmed) {
-                terms.push(stemmed);
-            }
-            terms
-        })
+    let filter_terms = |tokens: Vec<(String, f64)>| {
+        tokens.into_iter().fold(
+            Vec::new(),
+            |mut terms: Vec<(String, f64)>, (token, importance)| {
+                let stemmed = stem(&token);
+                if let Some((_, old)) = terms.iter_mut().find(|(old, _)| *old == stemmed) {
+                    *old = old.max(importance);
+                } else {
+                    terms.push((stemmed, importance));
+                }
+                terms
+            },
+        )
     };
     let raw_tokens = split_lexical(question);
+    let mut contextual = false;
+    let positioned_tokens: Vec<(String, f64)> = raw_tokens
+        .iter()
+        .filter_map(|token| {
+            if matches!(
+                token.as_str(),
+                "after" | "before" | "during" | "once" | "when" | "while"
+            ) {
+                contextual = true;
+                return None;
+            }
+            // Subordinate time/ordering clauses provide context, but the main
+            // clause usually names the behavior being asked about. Inflected
+            // verbs in that main clause identify the operation itself, so give
+            // them slightly more weight than nearby nouns and modifiers.
+            let mut importance = if contextual { 0.55 } else { 1.0 };
+            if token.ends_with("ed") || token.ends_with("ing") {
+                importance *= 1.2;
+            }
+            Some((token.clone(), importance))
+        })
+        .collect();
     let unstopped = filter_terms(
-        raw_tokens
+        positioned_tokens
             .iter()
-            .filter(|token| !STOPWORDS.contains(&token.as_str()))
+            .filter(|(token, _)| !natural_stopword(token))
             .cloned()
             .collect(),
     );
-    let mut terms = if unstopped.is_empty() {
-        filter_terms(raw_tokens)
+    let mut positioned = if unstopped.is_empty() {
+        filter_terms(positioned_tokens)
     } else {
         unstopped
     };
     // One- and two-letter fragments are acronym-splitting noise (URLs -> ur, ls)
     // whose rarity gives them outsized weight; keep them only when the question
     // has nothing else to say.
-    if terms.iter().any(|term| term.len() >= 3) {
-        terms.retain(|term| term.len() >= 3);
+    if positioned.iter().any(|(term, _)| term.len() >= 3) {
+        positioned.retain(|(term, _)| term.len() >= 3);
     }
-    terms.truncate(12);
-    ensure!(!terms.is_empty(), "Question has no searchable words");
+    positioned.truncate(12);
+    ensure!(!positioned.is_empty(), "Question has no searchable words");
+    let term_importance: Vec<f64> = positioned
+        .iter()
+        .map(|(_, importance)| *importance)
+        .collect();
+    let terms: Vec<String> = positioned.into_iter().map(|(term, _)| term).collect();
 
     let stale = ASK_CACHE.with(|cache| {
         cache
@@ -698,13 +712,17 @@ fn ask_results(
         let index = build_ask_index(db, root, indexed)?;
         ASK_CACHE.with(|cache| {
             let mut cache = cache.borrow_mut();
-            // Bound memory by dropping every parsed copy well past the scale of
-            // a few large monorepos; they are rebuilt on demand.
-            if cache.total + index.candidates.len() > 250_000 {
+            if let Some(old) = cache.entries.remove(root) {
+                cache.total = cache.total.saturating_sub(old.token_count);
+            }
+            // Bound memory using postings rather than files: evidence-rich
+            // definitions can carry very different numbers of lexical tokens.
+            // Rebuilding even a large checkout costs a fraction of a second.
+            if cache.total + index.token_count > 1_000_000 {
                 cache.entries.clear();
                 cache.total = 0;
             }
-            cache.total += index.candidates.len();
+            cache.total += index.token_count;
             cache.entries.insert(root.to_owned(), index);
         });
     }
@@ -761,7 +779,12 @@ fn ask_results(
             .iter()
             .map(|found| ((total + 1.0) / (found + 1.0)).ln() + 1.0)
             .collect();
-        let maximum_coverage: f64 = inverse_frequency.iter().sum();
+        let weighted_frequency: Vec<f64> = inverse_frequency
+            .iter()
+            .zip(term_importance.iter())
+            .map(|(idf, importance)| idf * importance)
+            .collect();
+        let maximum_coverage: f64 = weighted_frequency.iter().sum();
 
         let mut ranked: Vec<(f64, &AskCandidate, Value)> = Vec::new();
         for (candidate, best) in matches {
@@ -769,7 +792,7 @@ fn ask_results(
             let mut coverage = 0.0;
             let mut matched = json!({});
             for (index, best) in best.iter().enumerate() {
-                let idf = inverse_frequency[index];
+                let idf = weighted_frequency[index];
                 score += best * idf;
                 if *best > 0.0 {
                     // Breadth credit scales with match strength: a weak path-token
@@ -780,13 +803,45 @@ fn ask_results(
             }
             let coverage = coverage / maximum_coverage;
             let precision = match candidate.kind.as_str() {
-                "class" | "function" | "method" | "interface" | "struct" | "enum" | "trait" => 1.1,
+                "class" | "interface" | "struct" | "enum" | "trait" => 1.2,
+                "function" | "method" => 1.05,
                 // Documentation headings and markup are weak evidence for code questions.
                 "heading" | "selector" | "keyframes" => 0.4,
+                "key" => 0.25,
                 _ => 0.8,
             };
-            score *= (0.35 + coverage) * precision * candidate.penalty;
+            let visibility = if candidate.name.starts_with('_') && !candidate.name.starts_with("__") {
+                0.85
+            } else {
+                1.0
+            };
+            score *= (0.35 + coverage) * precision * candidate.penalty * visibility;
             ranked.push((score, candidate, matched));
+        }
+        // Independent matches clustered in one file corroborate each other: a
+        // file with several relevant definitions is more likely to be the
+        // subsystem asked about than an isolated lexical collision elsewhere.
+        let mut file_scores: HashMap<&str, HashMap<(&str, &str), f64>> = HashMap::new();
+        for (score, candidate, _) in &ranked {
+            let logical = file_scores.entry(candidate.path.as_str()).or_default();
+            let best = logical
+                .entry((candidate.name.as_str(), candidate.kind.as_str()))
+                .or_insert(0.0);
+            *best = best.max(*score);
+        }
+        let mut file_mass: HashMap<&str, f64> = HashMap::new();
+        for (path, logical) in file_scores {
+            let mut scores: Vec<f64> = logical.into_values().collect();
+            scores.sort_by(|a, b| b.total_cmp(a));
+            file_mass.insert(path, scores.into_iter().take(3).sum());
+        }
+        let maximum_mass = file_mass.values().copied().fold(0.0, f64::max);
+        if maximum_mass > 0.0 {
+            for (score, candidate, _) in &mut ranked {
+                let coherence = file_mass.get(candidate.path.as_str()).copied().unwrap_or(0.0)
+                    / maximum_mass;
+                *score *= 1.0 + 0.2 * coherence;
+            }
         }
         ranked.sort_by(|a, b| {
             b.0.total_cmp(&a.0)

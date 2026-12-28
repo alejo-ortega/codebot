@@ -177,35 +177,44 @@ MARKER = "bench_edit_marker_fn"
 TASK_QUERIES = {
     "requests": [
         ("how are outgoing HTTP requests prepared before sending",
-         ["src/requests/sessions.py:457", "src/requests/models.py:313"]),
+         ["src/requests/sessions.py:457", "src/requests/models.py:295",
+          "src/requests/models.py:313", "src/requests/models.py:351"]),
         ("where is connection pooling and reuse of HTTP connections implemented",
-         ["src/requests/adapters.py:167", "src/requests/adapters.py:495",
-          "src/requests/adapters.py:446", "src/requests/adapters.py:240"]),
+         ["src/requests/adapters.py:167", "src/requests/adapters.py:240",
+          "src/requests/adapters.py:396", "src/requests/adapters.py:446",
+          "src/requests/adapters.py:495"]),
     ],
     "gin": [
         ("how are incoming HTTP requests routed to the right handler",
-         ["gin.go:605", "gin.go:583"]),
+         ["gin.go:605", "gin.go:583", "tree.go:423"]),
         ("how does the framework recover from panics in request handlers",
-         ["recovery.go:33", "recovery.go:43", "recovery.go:106"]),
+         ["recovery.go:33", "recovery.go:43", "recovery.go:51", "recovery.go:106"]),
     ],
     "ripgrep": [
         ("how is the parallel recursive directory walker constructed and configured",
-         ["crates/ignore/src/walk.rs:1189", "crates/ignore/src/walk.rs:483"]),
+         ["crates/ignore/src/walk.rs:483", "crates/ignore/src/walk.rs:595",
+          "crates/ignore/src/walk.rs:1189"]),
         ("how are gitignore patterns matched when walking the directory tree",
-         ["crates/ignore/src/gitignore.rs:81", "crates/ignore/src/gitignore.rs:306",
-          "crates/ignore/src/gitignore.rs:188"]),
+         ["crates/ignore/src/gitignore.rs:81", "crates/ignore/src/gitignore.rs:188",
+          "crates/ignore/src/gitignore.rs:220", "crates/ignore/src/gitignore.rs:245"]),
     ],
     "vue": [
         ("how are reactive dependencies tracked when component state is read",
-         ["packages/reactivity/src/dep.ts:256", "packages/reactivity/src/effect.ts:86"]),
+         ["packages/reactivity/src/dep.ts:102", "packages/reactivity/src/dep.ts:256",
+          "packages/reactivity/src/effect.ts:86"]),
         ("where are virtual DOM nodes created",
-         ["packages/runtime-core/src/vnode.ts:546", "packages/runtime-core/src/vnode.ts:454"]),
+         ["packages/runtime-core/src/vnode.ts:454", "packages/runtime-core/src/vnode.ts:542",
+          "packages/runtime-core/src/vnode.ts:546"]),
     ],
     "django": [
         ("how are database querysets filtered and evaluated",
-         ["django/db/models/query.py:1470", "django/db/models/query.py:293"]),
+         ["django/db/models/query.py:293", "django/db/models/query.py:385",
+          "django/db/models/query.py:526", "django/db/models/query.py:1470",
+          "django/db/models/query.py:1486", "django/db/models/query.py:1926"]),
         ("where are incoming request URLs resolved to their view functions",
-         ["django/urls/resolvers.py:660", "django/urls/resolvers.py:493"]),
+         ["django/core/handlers/base.py:300", "django/urls/resolvers.py:412",
+          "django/urls/resolvers.py:461", "django/urls/resolvers.py:493",
+          "django/urls/resolvers.py:660"]),
     ],
 }
 
@@ -662,13 +671,20 @@ def run_tool_trial(repo_name: str, source: Path, tool: str, trial_idx: int,
             # 2b. Natural-language task queries: only tools with a native NL interface
             # run them. ctags/rg match literal symbols or text and stay unsupported.
             if tool in TASK_QUERY_TOOLS:
-                for question, targets in TASK_QUERIES[repo_name]:
+                for task_index, (question, targets) in enumerate(TASK_QUERIES[repo_name], 1):
                     res = run_measured(task_cmd(tool, question), work, env, timeout=task_timeout)
                     ok = is_lookup_ok(tool, res["exit"])
                     cands = parse_task_candidates(tool, res["stdout"]) if ok else []
                     exact_rank, file_rank = score_locations(cands, targets)
                     record("lookup_task", res, query=question, ok=ok, count=len(cands),
-                           exact_rank=exact_rank, file_rank=file_rank)
+                           exact_rank=exact_rank, file_rank=file_rank, task_index=task_index)
+                    if task_index == 1 and ok:
+                        build_ms = r_build["ms"] if r_build is not None else 0.0
+                        record("ttfa_task", dict(ms=overhead_ms + build_ms + res["ms"], exit=0,
+                                                 timed_out=False, bytes=0, rss_kb=0))
+                if tool == "codebot" and server_pid is not None:
+                    record("memory_after_tasks", dict(ms=0.0, exit=0, timed_out=False, bytes=0,
+                                                       rss_kb=read_vmhwm_kb(server_pid)))
 
             # 3. Incremental: unchanged re-index
             if tool == "codebot":
@@ -770,8 +786,8 @@ def report(data):
     tools = data["tools"]
 
     print("## 1. Cold Index Build, Memory, Disk Footprint & Time to First Answer\n")
-    print("| Repo | Tool | Cold Build | Peak RSS | Index Disk | Time to 1st Answer | Status |")
-    print("|---|---|---:|---:|---:|---:|---|")
+    print("| Repo | Tool | Cold Build | Peak RSS | Index Disk | Time to 1st Answer | NL TTFA | Status |")
+    print("|---|---|---:|---:|---:|---:|---:|---|")
     for repo in repos:
         for tool in tools:
             builds = [e for e in events if e["repo"] == repo and e["tool"] == tool and e["phase"] == "cold_build"]
@@ -779,17 +795,28 @@ def report(data):
                 continue
             ok_b = [e for e in builds if e["exit"] == 0]
             ttfas = [e["ms"] for e in events if e["repo"] == repo and e["tool"] == tool and e["phase"] == "ttfa"]
+            task_ttfas = [e["ms"] for e in events if e["repo"] == repo and e["tool"] == tool and e["phase"] == "ttfa_task"]
             if not ok_b:
                 reason = "timeout" if any(e["timed_out"] for e in builds) else f"err({builds[0]['exit']})"
-                print(f"| {repo} | {tool} | — | — | — | — | {reason} |")
+                print(f"| {repo} | {tool} | — | — | — | — | — | {reason} |")
                 continue
             b_ms = "—" if tool == "rg" else fmt_ms(median(e["ms"] for e in ok_b))
-            rss = "—" if tool == "rg" else f"{median(e['rss_kb'] for e in ok_b)/1024:.1f} MB"
+            rss_values = []
+            for build in ok_b:
+                peak = build["rss_kb"]
+                for measured in events:
+                    if (measured["repo"] == repo and measured["tool"] == tool
+                            and measured["trial"] == build["trial"]
+                            and measured["phase"] == "memory_after_tasks"):
+                        peak = max(peak, measured["rss_kb"])
+                rss_values.append(peak)
+            rss = "—" if tool == "rg" else f"{median(rss_values)/1024:.1f} MB"
             disk_kb = median(e["disk_bytes"] for e in ok_b) / 1024
             disk = "0 KB" if tool == "rg" else (f"{disk_kb/1024:.2f} MB" if disk_kb >= 1024 else f"{disk_kb:.0f} KB")
             ttfa = fmt_ms(median(ttfas)) if ttfas else "—"
+            task_ttfa = fmt_ms(median(task_ttfas)) if task_ttfas else "—"
             status = f"{len(ok_b)}/{len(builds)} ok"
-            print(f"| {repo} | {tool} | {b_ms} | {rss} | {disk} | {ttfa} | {status} |")
+            print(f"| {repo} | {tool} | {b_ms} | {rss} | {disk} | {ttfa} | {task_ttfa} | {status} |")
 
     print("\n## 2. Bare Definition Lookups (8 verified targets per repo)\n")
     print("| Repo | Tool | n | Median | P95 | Hit@1 | Hit@5 | File@5 | Median Bytes |")
@@ -853,8 +880,8 @@ def report(data):
               "Hit@1/Hit@5 count an exact target line within the top ranks; File@5 counts "
               "any hit in a target file. Tools are invoked through their native "
               "natural-language interfaces.\n")
-        print("| Repo | Tool | n | Median | P95 | Hit@1 | Hit@5 | File@5 | Median Bytes |")
-        print("|---|---|---:|---:|---:|---:|---:|---:|---:|")
+        print("| Repo | Tool | n | First | Warm Median | P95 | Hit@1 | Hit@5 | File@5 | Median Bytes |")
+        print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
         for repo in repos:
             for tool in tools:
                 rows = [e for e in events if e["repo"] == repo and e["tool"] == tool
@@ -867,14 +894,18 @@ def report(data):
                 h5 = sum((e["exact_rank"] or 999) <= 5 for e in rows) / n
                 f5 = sum((e["file_rank"] or 999) <= 5 for e in rows) / n
                 sz = round(median(e["bytes"] for e in rows))
-                print(f"| {repo} | {tool} | {n} | {fmt_ms(median(ms_list))} | {fmt_ms(p95(ms_list))} | {h1:.0%} | {h5:.0%} | {f5:.0%} | {sz:,} |")
+                first = [e["ms"] for e in rows if e.get("task_index") == 1]
+                warm = [e["ms"] for e in rows if e.get("task_index", 2) > 1]
+                first_ms = fmt_ms(median(first)) if first else "—"
+                warm_ms = fmt_ms(median(warm)) if warm else "—"
+                print(f"| {repo} | {tool} | {n} | {first_ms} | {warm_ms} | {fmt_ms(p95(ms_list))} | {h1:.0%} | {h5:.0%} | {f5:.0%} | {sz:,} |")
 
         print("\n### Aggregate Across All Repositories (Natural-Language Tasks)\n")
-        print("| Tool | Task Hit@1 | Task Hit@5 | Task File@5 | Median | Median Bytes |")
-        print("|---|---:|---:|---:|---:|---:|")
+        print("| Tool | Task Hit@1 | Task Hit@5 | Task File@5 | First | Warm Median | Median Bytes |")
+        print("|---|---:|---:|---:|---:|---:|---:|")
         for tool in tools:
             if tool not in TASK_QUERY_TOOLS:
-                print(f"| {tool} | unsupported | — | — | — | — |")
+                print(f"| {tool} | unsupported | — | — | — | — | — |")
                 continue
             rows = [e for e in events if e["tool"] == tool and e["phase"] == "lookup_task" and e.get("ok")]
             if not rows:
@@ -883,7 +914,11 @@ def report(data):
             h5 = sum((e["exact_rank"] or 999) <= 5 for e in rows) / len(rows)
             f5 = sum((e["file_rank"] or 999) <= 5 for e in rows) / len(rows)
             sz = round(median(e["bytes"] for e in rows))
-            print(f"| {tool} | {h1:.1%} | {h5:.1%} | {f5:.1%} | {fmt_ms(median(e['ms'] for e in rows))} | {sz:,} |")
+            first = [e["ms"] for e in rows if e.get("task_index") == 1]
+            warm = [e["ms"] for e in rows if e.get("task_index", 2) > 1]
+            first_ms = fmt_ms(median(first)) if first else "—"
+            warm_ms = fmt_ms(median(warm)) if warm else "—"
+            print(f"| {tool} | {h1:.1%} | {h5:.1%} | {f5:.1%} | {first_ms} | {warm_ms} | {sz:,} |")
         unsupported = [t for t in tools if t not in TASK_QUERY_TOOLS]
         if unsupported:
             names = " and ".join(unsupported)

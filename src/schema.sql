@@ -24,7 +24,8 @@ CREATE INDEX IF NOT EXISTS file_object ON files(object);
 CREATE TABLE IF NOT EXISTS symbols(
   object INTEGER REFERENCES objects(id) ON DELETE CASCADE,
   name TEXT NOT NULL, kind TEXT NOT NULL, start INTEGER, end INTEGER, parent TEXT,
-  qualified TEXT NOT NULL
+  qualified TEXT NOT NULL,
+  terms TEXT
 );
 CREATE INDEX IF NOT EXISTS symbol_object ON symbols(object);
 CREATE INDEX IF NOT EXISTS symbol_name ON symbols(name);
@@ -46,14 +47,14 @@ CREATE TRIGGER IF NOT EXISTS symbols_au AFTER UPDATE ON symbols BEGIN
 END;
 DROP VIEW IF EXISTS definitions;
 CREATE VIEW definitions AS
-  SELECT root,path,language,name,kind,start,end,parent,qualified
+  SELECT root,path,language,name,kind,start,end,parent,qualified,terms
   FROM files JOIN symbols USING(object)
   UNION ALL
-  SELECT root,path,language,component,'component',1,lines,NULL,component
+  SELECT root,path,language,component,'component',1,lines,NULL,component,NULL
   FROM files WHERE component IS NOT NULL;
 CREATE TABLE IF NOT EXISTS imports(
   object INTEGER REFERENCES objects(id) ON DELETE CASCADE,
   specifier TEXT NOT NULL,
   PRIMARY KEY(object,specifier)
 );
-PRAGMA user_version=4;
+PRAGMA user_version=5;

@@ -280,7 +280,7 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
             object_ids.insert(item.key.clone(), object_id);
             new_objects.push(object_id);
             let mut insert = tx.prepare_cached(
-                "INSERT INTO symbols(object,name,kind,start,end,parent,qualified) VALUES(?,?,?,?,?,?,?)",
+                "INSERT INTO symbols(object,name,kind,start,end,parent,qualified,terms) VALUES(?,?,?,?,?,?,?,?)",
             )?;
             for symbol in item.symbols.take().unwrap() {
                 let qualified = symbol.parent.as_ref().map_or_else(
@@ -294,7 +294,8 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
                     symbol.start,
                     symbol.end,
                     symbol.parent,
-                    qualified
+                    qualified,
+                    symbol.terms
                 ])?;
             }
             let mut import = tx.prepare_cached("INSERT OR IGNORE INTO imports VALUES(?,?)")?;
@@ -319,6 +320,12 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
             [keys],
         )?;
     }
+    // Object entries are only a parse cache. Once every worktree has moved to a
+    // newer object, the old serialized symbols/imports have no reuse value.
+    let cache_evicted = tx.execute(
+        "DELETE FROM objects WHERE NOT EXISTS (SELECT 1 FROM files WHERE files.object=objects.id)",
+        [],
+    )?;
     // Strictly increasing even for consecutive refreshes within one second, so
     // caches keyed on this timestamp never serve stale parse results.
     tx.execute(
@@ -333,6 +340,6 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
     }
     tx.commit()?;
     Ok(
-        json!({"files":parsed+hits+unchanged,"parsed":parsed,"cache_hits":hits,"unchanged":unchanged,"skipped":skipped,"removed":removed,"languages":summary}),
+        json!({"files":parsed+hits+unchanged,"parsed":parsed,"cache_hits":hits,"unchanged":unchanged,"skipped":skipped,"removed":removed,"cache_evicted":cache_evicted,"languages":summary}),
     )
 }
