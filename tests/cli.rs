@@ -534,6 +534,41 @@ fn ask_prefers_broad_implementation_evidence_over_interface_collisions() {
 }
 
 #[test]
+fn ask_uses_python_imports_to_resolve_same_named_implementations() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("importresolution");
+    fs::create_dir_all(repo.join("pkg")).unwrap();
+    git(&repo, &["init"]);
+    let implementation = "def verify_credentials(username, secret):\n    \"\"\"Check a user credential pair.\"\"\"\n    return bool(username and secret)\n";
+    fs::write(repo.join("pkg/crypto.py"), implementation).unwrap();
+    fs::write(repo.join("pkg/decoy.py"), implementation).unwrap();
+    fs::write(
+        repo.join("pkg/user.py"),
+        "from pkg.crypto import verify_credentials\n\ndef login(user, secret):\n    return verify_credentials(user, secret)\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where are user credentials verified", "--limit", "5"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], "pkg/crypto.py", "{results:?}");
+    assert!(
+        results
+            .iter()
+            .position(|hit| hit["path"] == "pkg/crypto.py")
+            .unwrap()
+            < results
+                .iter()
+                .position(|hit| hit["path"] == "pkg/decoy.py")
+                .unwrap(),
+        "{results:?}"
+    );
+    run(&["stop"]);
+}
+
+#[test]
 fn ask_breaks_equal_scores_toward_richer_implementations() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("implementationtie");
@@ -991,7 +1026,7 @@ fn ask_source_focuses_matching_lines_in_large_definitions() {
     run(&["index"]);
     let hits = run(&[
         "ask",
-        "pipeline credential rotation",
+        "long running pipeline credential rotation",
         "--source",
         "--budget",
         "256",

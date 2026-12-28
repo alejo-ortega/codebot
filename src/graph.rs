@@ -526,12 +526,100 @@ fn ask_path_penalty(path_class: u8, query_class: u8) -> f64 {
     }
 }
 
+fn compact_whole_identifier(text: &str) -> String {
+    let compact: String = text.chars().filter(|ch| ch.is_alphanumeric()).collect();
+    stem(&compact.to_lowercase())
+}
+
+fn python_module_map<'a>(paths: impl Iterator<Item = &'a str>) -> HashMap<String, Vec<String>> {
+    let mut modules: HashMap<String, Vec<String>> = HashMap::new();
+    for path in paths {
+        let without_extension = ["py", "pyi", "pyw"]
+            .iter()
+            .find_map(|extension| path.strip_suffix(&format!(".{extension}")));
+        let Some(without_extension) = without_extension else {
+            continue;
+        };
+        let module_path = without_extension
+            .strip_suffix("/__init__")
+            .unwrap_or(without_extension);
+        if module_path.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = module_path.split('/').collect();
+        // Python imports are rooted at a source-layout directory rather than
+        // necessarily at the checkout root (src/pkg/module.py -> pkg.module).
+        // Index every suffix, but resolution still requires the whole dotted
+        // module prefix to match, so this stays deterministic.
+        for start in 0..parts.len() {
+            modules
+                .entry(parts[start..].join("/"))
+                .or_default()
+                .push(path.to_owned());
+        }
+    }
+    for paths in modules.values_mut() {
+        paths.sort();
+        paths.dedup();
+    }
+    modules
+}
+
+fn resolve_python_import(
+    importer: &str,
+    specifier: &str,
+    modules: &HashMap<String, Vec<String>>,
+) -> Vec<(String, String)> {
+    let leading_dots = specifier.chars().take_while(|ch| *ch == '.').count();
+    let body = &specifier[leading_dots..];
+    let segments: Vec<&str> = body.split('.').filter(|part| !part.is_empty()).collect();
+    if segments.is_empty() {
+        return Vec::new();
+    }
+    let mut prefix = String::new();
+    if leading_dots > 0 {
+        let mut base: Vec<&str> = importer.split('/').collect();
+        base.pop();
+        // One leading dot is the current package; every additional dot ascends
+        // one more package level.
+        for _ in 1..leading_dots {
+            base.pop();
+        }
+        prefix = base.join("/");
+    }
+    for module_len in (1..=segments.len()).rev() {
+        let module = segments[..module_len].join("/");
+        let module = if prefix.is_empty() {
+            module
+        } else if module.is_empty() {
+            prefix.clone()
+        } else {
+            format!("{prefix}/{module}")
+        };
+        if let Some(paths) = modules.get(&module) {
+            if module_len == segments.len() {
+                // A plain module import is real dependency evidence, but it
+                // does not identify a particular symbol inside that module.
+                return Vec::new();
+            }
+            let leaf = segments[module_len].to_owned();
+            return paths
+                .iter()
+                .map(|path| (path.clone(), leaf.clone()))
+                .collect();
+        }
+    }
+    Vec::new()
+}
+
 struct AskCandidate {
     name: String,
     qualified: String,
     kind: String,
     path: String,
     language: String,
+    parent: Option<String>,
+    reference_centrality: f64,
     start_line: i64,
     end_line: i64,
     // Lowercase alphanumeric name, for exact whole-identifier matches.
@@ -590,8 +678,16 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
     for row in rows {
         rows_vec.push(row?);
     }
+    let mut import_stmt = db.prepare(
+        "SELECT files.path,imports.specifier FROM imports JOIN files USING(object) WHERE files.root=?",
+    )?;
+    let import_rows = import_stmt
+        .query_map([root], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     use rayon::prelude::*;
-    let candidates: Vec<AskCandidate> =
+    let mut candidates: Vec<AskCandidate> =
         rows_vec
             .into_par_iter()
             .map_init(
@@ -639,6 +735,19 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
                             .and_modify(|old| *old = old.max(1.0))
                             .or_insert(1.0);
                     }
+                    let file_stem = path
+                        .rsplit('/')
+                        .next()
+                        .unwrap_or_default()
+                        .split('.')
+                        .next()
+                        .unwrap_or_default();
+                    for token in lexical_tokens(file_stem) {
+                        weighted
+                            .entry(token)
+                            .and_modify(|old| *old = old.max(2.0))
+                            .or_insert(2.0);
+                    }
                     for evidence in evidence.split_whitespace() {
                         if let Some((token, weight)) = evidence.rsplit_once(':')
                             // Older indexes may carry a removed ranking marker;
@@ -652,14 +761,11 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
                                 .or_insert(weight);
                         }
                     }
-                    let whole: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
-                    let qualified_whole: String =
-                        qualified.chars().filter(|c| c.is_alphanumeric()).collect();
                     AskCandidate {
                         depth: path.matches('/').count(),
                         path_class: ask_path_class(&path),
-                        whole: stem(&whole.to_lowercase()),
-                        qualified_whole: stem(&qualified_whole.to_lowercase()),
+                        whole: compact_whole_identifier(&name),
+                        qualified_whole: compact_whole_identifier(&qualified),
                         tokens: weighted
                             .into_iter()
                             .map(|(token, weight)| {
@@ -678,12 +784,100 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
                         kind,
                         path,
                         language,
+                        parent,
+                        reference_centrality: 0.0,
                         start_line,
                         end_line,
                     }
                 },
             )
             .collect();
+    // Lexical reference centrality: compound identifier mentions in other
+    // definitions are a cheap, language-agnostic approximation of usage. It is
+    // intentionally computed from bounded evidence rather than a full compiler
+    // resolution graph; the signal only breaks ties toward implementations the
+    // codebase actually composes. Test and documentation references count less
+    // than production composition.
+    let mut by_whole: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (index, candidate) in candidates.iter().enumerate() {
+        if candidate.whole.len() >= 6 {
+            by_whole
+                .entry(candidate.whole.as_str())
+                .or_default()
+                .push(index);
+        }
+    }
+    let mut references = vec![0.0f64; candidates.len()];
+    for (source_index, source) in candidates.iter().enumerate() {
+        let source_weight = if source.path_class & (PATH_TEST | PATH_EXAMPLE | PATH_DOC) != 0 {
+            0.25
+        } else {
+            1.0
+        };
+        let mut mentioned = HashSet::new();
+        for (token, _) in &source.tokens {
+            let Some(targets) = by_whole.get(token.as_ref()) else {
+                continue;
+            };
+            for target in targets {
+                if *target != source_index && mentioned.insert(*target) {
+                    references[*target] += source_weight;
+                }
+            }
+        }
+    }
+    // Explicit Python imports are stronger evidence than a lexical mention:
+    // they identify which same-named implementation a module actually depends
+    // on. Resolve dotted module imports against the indexed source layout and
+    // count each importing file once per target. This is deliberately generic
+    // module resolution, not Django- or framework-specific routing.
+    let unique_paths: HashSet<&str> = candidates
+        .iter()
+        .map(|candidate| candidate.path.as_str())
+        .collect();
+    let modules = python_module_map(unique_paths.into_iter());
+    let mut by_path_whole: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
+    for (index, candidate) in candidates.iter().enumerate() {
+        by_path_whole
+            .entry((candidate.path.as_str(), candidate.whole.as_str()))
+            .or_default()
+            .push(index);
+    }
+    let mut counted_imports = HashSet::new();
+    for (importer, specifier) in &import_rows {
+        if !matches!(importer.rsplit('.').next(), Some("py" | "pyi" | "pyw")) {
+            continue;
+        }
+        let importer_weight =
+            if ask_path_class(importer) & (PATH_TEST | PATH_EXAMPLE | PATH_DOC) != 0 {
+                0.25
+            } else {
+                1.0
+            };
+        for (target_path, leaf) in resolve_python_import(importer, specifier, &modules) {
+            let leaf = compact_whole_identifier(&leaf);
+            let Some(targets) = by_path_whole.get(&(target_path.as_str(), leaf.as_str())) else {
+                continue;
+            };
+            for target in targets {
+                if candidates[*target].path == *importer
+                    || !counted_imports.insert((importer.clone(), *target))
+                {
+                    continue;
+                }
+                references[*target] += 3.0 * importer_weight;
+            }
+        }
+    }
+
+    let maximum_references = references.iter().copied().fold(0.0, f64::max);
+    if maximum_references > 0.0 {
+        let denominator = (1.0 + maximum_references).ln();
+        for (candidate, count) in candidates.iter_mut().zip(references) {
+            candidate.reference_centrality = (1.0 + count).ln() / denominator;
+        }
+    }
+
     let token_count = candidates
         .iter()
         .map(|candidate| candidate.tokens.len())
@@ -898,6 +1092,47 @@ fn ask_results(
             .filter(|(_, best)| best.iter().any(|b| *b > 0.0))
             .collect();
 
+        // A container or outer callable is often the right entry point even
+        // though the decisive implementation evidence lives in a child method
+        // or nested closure. Propagate a capped fraction of each child's term
+        // evidence to its immediate parent. The cap is deliberate: a child
+        // named exactly like a query term should corroborate the parent, not
+        // transfer its whole name score and make the container a lexical mirror
+        // of every implementation detail inside it.
+        let mut inherited = vec![vec![0.0f64; terms.len()]; matches.len()];
+        let mut identity = HashMap::new();
+        for (index, (candidate, _)) in matches.iter().enumerate() {
+            identity.insert((candidate.path.as_str(), candidate.qualified.as_str()), index);
+        }
+        for (child_index, (candidate, child_best)) in matches.iter().enumerate() {
+            let Some(parent) = candidate.parent.as_deref() else {
+                continue;
+            };
+            let Some(parent_index) = identity
+                .get(&(candidate.path.as_str(), parent))
+                .copied()
+                .filter(|parent_index| *parent_index != child_index)
+            else {
+                continue;
+            };
+            let parent_is_type = matches!(
+                matches[parent_index].0.kind.as_str(),
+                "class" | "struct" | "trait" | "impl" | "module" | "component"
+            );
+            for (term_index, best) in child_best.iter().enumerate() {
+                // Type containers are cohesive API entry points, so a method's
+                // exact name is meaningful evidence for the container. Nested
+                // helper functions are implementation details instead: their
+                // behavioral evidence should corroborate the outer callable,
+                // but their exact names must not turn every orchestrating
+                // function into a mirror of the small helpers it happens to use.
+                let cap = if parent_is_type { 4.0 } else { 1.2 };
+                let corroboration = best.min(cap) * 0.8;
+                inherited[parent_index][term_index] =
+                    inherited[parent_index][term_index].max(corroboration);
+            }
+        }
+
         let mut frequency = vec![0.0; terms.len()];
         for (_, best) in &matches {
             for (index, best) in best.iter().enumerate() {
@@ -918,30 +1153,33 @@ fn ask_results(
         let maximum_coverage: f64 = weighted_frequency.iter().sum();
 
         let mut ranked: Vec<(f64, &AskCandidate, Value)> = Vec::new();
-        for (candidate, best) in matches {
+        for (match_index, (candidate, best)) in matches.into_iter().enumerate() {
             let mut score = 0.0;
             let mut coverage = 0.0;
             let mut matched = json!({});
-            for (index, best) in best.iter().enumerate() {
+            for (index, direct_best) in best.iter().enumerate() {
+                let best = direct_best.max(inherited[match_index][index]);
                 let idf = weighted_frequency[index];
                 score += best * idf;
-                if *best > 0.0 {
+                if best > 0.0 {
                     // Breadth credit scales sublinearly with match strength: score
                     // already rewards strong hits, while coverage exists to reward breadth.
-                    coverage += idf * (best / 8.0).powf(0.75).min(1.0);
+                    coverage += idf;
                     matched[terms[index].clone()] = json!((best * 100.0).round() / 100.0);
                 }
             }
             let coverage = coverage / maximum_coverage;
             let precision = match candidate.kind.as_str() {
-                "class" | "interface" | "struct" | "enum" | "trait" => 1.2,
+                "class" | "struct" | "trait" => 0.8,
                 "function" | "method" => 1.05,
                 // Documentation headings and markup are weak evidence for code questions.
                 "heading" | "selector" | "keyframes" => 0.4,
                 "key" => 0.25,
-                _ => 0.8,
+                _ => 0.6,
             };
-            let visibility = if candidate.name.starts_with('_') && !candidate.name.starts_with("__") {
+            let visibility = if candidate.name.starts_with("__") && candidate.name.ends_with("__") {
+                0.4
+            } else if candidate.name.starts_with('_') {
                 0.85
             } else {
                 1.0
@@ -949,33 +1187,55 @@ fn ask_results(
             score *= (0.35 + coverage) * precision * ask_path_penalty(candidate.path_class, query_class) * visibility;
             ranked.push((score, candidate, matched));
         }
-        // Independent matches clustered in one file corroborate each other: a
-        // file with several relevant definitions is more likely to be the
-        // subsystem asked about than an isolated lexical collision elsewhere.
-        let mut file_scores: HashMap<&str, HashMap<(&str, &str), f64>> = HashMap::new();
-        for (score, candidate, _) in &ranked {
-            // Coherence is about independent corroboration. Overrides or hook
-            // implementations sharing one bare operation name are grouped here,
-            // even though final results retain their distinct qualified names.
-            let logical = file_scores.entry(candidate.path.as_str()).or_default();
-            let best = logical
-                .entry((candidate.name.as_str(), candidate.kind.as_str()))
-                .or_insert(0.0);
-            *best = best.max(*score);
+        // Independent matches clustered in one file corroborate each other, but
+        // raw score mass can amplify a single lexical collision. Measure the
+        // breadth of query concepts covered anywhere in the file instead: a
+        // subsystem whose definitions collectively cover both sides of an
+        // "registered and invoked" question is stronger than one exact-looking
+        // helper that covers only one side.
+        let term_positions: HashMap<&str, usize> = terms
+            .iter()
+            .enumerate()
+            .map(|(index, term)| (term.as_str(), index))
+            .collect();
+        let mut file_terms: HashMap<&str, Vec<f64>> = HashMap::new();
+        for (_, candidate, matched) in &ranked {
+            let widths = file_terms
+                .entry(candidate.path.as_str())
+                .or_insert_with(|| vec![0.0; terms.len()]);
+            if let Some(matches) = matched.as_object() {
+                for (term, best) in matches {
+                    if let Some(index) = term_positions.get(term.as_str())
+                        && let Some(best) = best.as_f64()
+                    {
+                        widths[*index] = widths[*index].max(best);
+                    }
+                }
+            }
         }
-        let mut file_mass: HashMap<&str, f64> = HashMap::new();
-        for (path, logical) in file_scores {
-            let mut scores: Vec<f64> = logical.into_values().collect();
-            scores.sort_by(|a, b| b.total_cmp(a));
-            file_mass.insert(path, scores.into_iter().take(3).sum());
+        let mut file_coverage: HashMap<&str, f64> = HashMap::new();
+        for (path, best) in file_terms {
+            let coverage: f64 = best
+                .iter()
+                .enumerate()
+                .filter(|(_, best)| **best > 0.0)
+                .map(|(index, _)| weighted_frequency[index])
+                .sum();
+            file_coverage.insert(path, coverage / maximum_coverage);
         }
-        let maximum_mass = file_mass.values().copied().fold(0.0, f64::max);
-        if maximum_mass > 0.0 {
+        let maximum_coverage_in_file = file_coverage.values().copied().fold(0.0, f64::max);
+        if maximum_coverage_in_file > 0.0 {
             for (score, candidate, _) in &mut ranked {
-                let coherence = file_mass.get(candidate.path.as_str()).copied().unwrap_or(0.0)
-                    / maximum_mass;
+                let coherence = file_coverage
+                    .get(candidate.path.as_str())
+                    .copied()
+                    .unwrap_or(0.0)
+                    / maximum_coverage_in_file;
                 *score *= 1.0 + 0.2 * coherence;
             }
+        }
+        for (score, candidate, _) in &mut ranked {
+            *score *= 1.0 + 0.2 * candidate.reference_centrality;
         }
         ranked.sort_by(|a, b| {
             b.0.total_cmp(&a.0)
@@ -1000,27 +1260,6 @@ fn ask_results(
                 deduped.push(entry);
             }
         }
-        let head = deduped.len().min(100);
-        let tail = deduped.split_off(head);
-        let mut remaining = deduped;
-        let mut deduped = Vec::with_capacity(head + tail.len());
-        let mut file_counts: HashMap<&str, usize> = HashMap::new();
-        while !remaining.is_empty() {
-            let mut best_index = 0;
-            let mut best_adjusted = f64::NEG_INFINITY;
-            for (index, (score, candidate, _)) in remaining.iter().enumerate() {
-                let repeats = file_counts.get(candidate.path.as_str()).copied().unwrap_or(0);
-                let adjusted = score * 0.65f64.powi(repeats as i32);
-                if adjusted > best_adjusted {
-                    best_adjusted = adjusted;
-                    best_index = index;
-                }
-            }
-            let entry = remaining.remove(best_index);
-            *file_counts.entry(entry.1.path.as_str()).or_insert(0) += 1;
-            deduped.push(entry);
-        }
-        deduped.extend(tail);
         let truncated = deduped.len() > limit as usize;
         deduped.truncate(limit as usize);
         let mut results: Vec<Value> = deduped
@@ -1031,6 +1270,7 @@ fn ask_results(
                 if debug {
                     hit["score"] = json!((score * 1000.0).round() / 1000.0);
                     hit["matched"] = matched.clone();
+                    hit["centrality"] = json!((candidate.reference_centrality * 1000.0).round() / 1000.0);
                 }
                 hit
             })
