@@ -13,12 +13,16 @@ jobs:
         include:
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-musl
+            native: true
           - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-musl
+            native: true
           - runner: macos-15-intel
             target: aarch64-apple-darwin
+            native: false
           - runner: windows-2025
             target: x86_64-pc-windows-msvc
+            native: true
     runs-on: ${{ matrix.runner }}
     env:
       TARGET: ${{ matrix.target }}
@@ -33,13 +37,13 @@ jobs:
           sudo apt-get install -y musl-tools
           echo CC=musl-gcc >> "$GITHUB_ENV"
       - run: rustup target add "$TARGET"
-      - if: runner.os != 'Windows'
+      - if: runner.os != 'Windows' && matrix.native
         run: cargo test --locked --target "$TARGET"
       - if: runner.os == 'Windows'
         run: cargo test --locked --target "$TARGET" -- --test-threads=1
       - run: cargo build --locked --release --target "$TARGET"
       - run: sh scripts/package.sh "$TARGET" "target/$TARGET/release"
-      - if: runner.os != 'Windows'
+      - if: runner.os != 'Windows' && matrix.native
         run: bash tests/install.sh target/packages
       - if: runner.os == 'Windows'
         shell: powershell
