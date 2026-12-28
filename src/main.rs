@@ -13,7 +13,7 @@ use anyhow::{Result, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{env, path::PathBuf, process::ExitCode};
+use std::{env, fmt::Write as _, path::PathBuf, process::ExitCode};
 
 // Bump when extracted evidence changes; object keys must not reuse incompatible parses.
 const INDEX_EXTRACTION_VERSION: u32 = 15;
@@ -148,6 +148,47 @@ fn home() -> Result<PathBuf> {
     Ok(path)
 }
 
+fn compact_ask(data: &Value) -> Option<String> {
+    let results = data.get("results")?.as_array()?;
+    let terms = data.get("terms")?.as_array()?;
+    let mut out = String::new();
+    let terms: Vec<&str> = terms.iter().filter_map(Value::as_str).collect();
+    if !terms.is_empty() {
+        let _ = writeln!(out, "terms: {}", terms.join(" "));
+    }
+    if results.is_empty() {
+        out.push_str("no ranked definitions\n");
+    }
+    for (index, hit) in results.iter().enumerate() {
+        let path = hit.get("path")?.as_str()?;
+        let start = hit.get("start_line")?.as_i64()?;
+        let end = hit.get("end_line")?.as_i64()?;
+        let kind = hit.get("kind")?.as_str()?;
+        let name = hit.get("name")?.as_str()?;
+        let _ = write!(out, "{} {path}:{start}-{end} {kind} {name}", index + 1);
+        if let Some(evidence) = hit.get("evidence") {
+            if evidence.get("complete").and_then(Value::as_bool) == Some(true) {
+                out.push_str(" [complete]");
+            } else if evidence.get("truncated").and_then(Value::as_bool) == Some(true) {
+                out.push_str(" [truncated]");
+            }
+            out.push('\n');
+            if let Some(text) = evidence.get("text").and_then(Value::as_str) {
+                out.push_str(text);
+                if !text.ends_with('\n') {
+                    out.push('\n');
+                }
+            }
+        } else {
+            out.push('\n');
+        }
+    }
+    if data.get("truncated").and_then(Value::as_bool) == Some(true) {
+        out.push_str("… additional ranked results omitted\n");
+    }
+    Some(out)
+}
+
 fn response(result: Result<Value>) -> Value {
     match result {
         Ok(data) => json!({"ok":true,"data":data}),
@@ -203,6 +244,8 @@ fn main() -> ExitCode {
         )
     } else if let Some(s) = reply["data"].as_str() {
         println!("{s}")
+    } else if let Some(s) = compact_ask(&reply["data"]) {
+        print!("{s}")
     } else {
         println!("{:#}", reply["data"])
     }

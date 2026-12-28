@@ -49,6 +49,11 @@ ARMS = {
         "instruction": "First use the already-indexed source-bearing codebot retriever: `codebot ask QUESTION --limit 10 --source --budget 1500 --json` (use the absolute binary path given below). Treat `evidence.text` as a file read already performed; only inspect files directly for evidence explicitly marked incomplete when necessary.",
         "marker": "codebot",
     },
+    "codebot-source-text": {
+        "setup": "codebot",
+        "instruction": "First use the already-indexed source-bearing codebot retriever in its compact text output mode: `codebot ask QUESTION --limit 10 --source --budget 1500` (use the absolute binary path given below; do not add --json). Treat line-numbered evidence as a file read already performed; only inspect files directly for evidence marked truncated when necessary.",
+        "marker": "codebot",
+    },
     "trail-compact": {
         "setup": "trail",
         "instruction": "First use the already-indexed Trail locator: `trail ask QUESTION --json --no-refresh` (use the absolute binary path given below). Treat it as a ranked locator, then inspect only the most promising target definitions with targeted file reads.",

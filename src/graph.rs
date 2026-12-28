@@ -526,6 +526,49 @@ fn ask_path_penalty(path_class: u8, query_class: u8) -> f64 {
     }
 }
 
+fn importable_leaf_candidate(candidate: &AskCandidate) -> bool {
+    // Module import syntax can name module-level functions, types and
+    // constants, but not methods nested inside those types. Treating methods
+    // as competitors for a module-leaf import would give an unfair advantage
+    // to same-named public helper functions merely because methods are not
+    // importable through that syntax.
+    candidate.parent.is_none()
+        && matches!(
+            candidate.kind.as_str(),
+            "function"
+                | "class"
+                | "struct"
+                | "trait"
+                | "interface"
+                | "enum"
+                | "constant"
+                | "variable"
+                | "type_alias"
+                | "module"
+        )
+}
+
+fn barrel_module_file(path: &str) -> bool {
+    let Some(name) = path.rsplit('/').next() else {
+        return false;
+    };
+    matches!(
+        name,
+        "__init__.py"
+            | "__init__.pyi"
+            | "index.ts"
+            | "index.tsx"
+            | "index.js"
+            | "index.jsx"
+            | "index.mts"
+            | "index.cts"
+            | "index.mjs"
+            | "index.cjs"
+            | "mod.rs"
+            | "lib.rs"
+    )
+}
+
 fn compact_whole_identifier(text: &str) -> String {
     let compact: String = text.chars().filter(|ch| ch.is_alphanumeric()).collect();
     stem(&compact.to_lowercase())
@@ -660,19 +703,19 @@ fn resolve_explicit_import(
     if module.starts_with("./") || module.starts_with("../") {
         let base = normalize_relative_module(importer, module);
         targets.extend(module_file_candidates(importer, &base, paths));
-    } else if module == "crate" || module.starts_with("crate::") {
-        if let Some(paths) = rust_modules.get(module) {
-            let importer_prefix = rust_src_prefix_len(importer);
-            let same_crate: Vec<String> = paths
-                .iter()
-                .filter(|path| rust_src_prefix_len(path) == importer_prefix)
-                .cloned()
-                .collect();
-            if same_crate.is_empty() {
-                targets.extend(paths.iter().cloned());
-            } else {
-                targets.extend(same_crate);
-            }
+    } else if (module == "crate" || module.starts_with("crate::"))
+        && let Some(paths) = rust_modules.get(module)
+    {
+        let importer_prefix = rust_src_prefix_len(importer);
+        let same_crate: Vec<String> = paths
+            .iter()
+            .filter(|path| rust_src_prefix_len(path) == importer_prefix)
+            .cloned()
+            .collect();
+        if same_crate.is_empty() {
+            targets.extend(paths.iter().cloned());
+        } else {
+            targets.extend(same_crate);
         }
     }
     targets
@@ -736,6 +779,8 @@ struct AskCandidate {
     language: String,
     parent: Option<String>,
     reference_centrality: f64,
+    import_centrality: f64,
+    delegation_centrality: f64,
     start_line: i64,
     end_line: i64,
     // Lowercase alphanumeric name, for exact whole-identifier matches.
@@ -902,6 +947,8 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
                         language,
                         parent,
                         reference_centrality: 0.0,
+                        import_centrality: 0.0,
+                        delegation_centrality: 0.0,
                         start_line,
                         end_line,
                     }
@@ -924,6 +971,7 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
         }
     }
     let mut references = vec![0.0f64; candidates.len()];
+    let mut delegations = vec![0.0f64; candidates.len()];
     for (source_index, source) in candidates.iter().enumerate() {
         let source_weight = if source.path_class & (PATH_TEST | PATH_EXAMPLE | PATH_DOC) != 0 {
             0.25
@@ -932,6 +980,13 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
         };
         let mut mentioned = HashSet::new();
         for (token, _) in &source.tokens {
+            // A candidate's own identifier is indexed as lexical evidence for
+            // retrieval, so it is guaranteed to appear in its token set. That
+            // is not a reference to another definition and must not count as
+            // usage or delegation evidence.
+            if token.as_ref() == source.whole {
+                continue;
+            }
             let Some(targets) = by_whole.get(token.as_ref()) else {
                 continue;
             };
@@ -961,14 +1016,22 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
             .or_default()
             .push(index);
     }
+    let mut import_references = vec![0.0f64; candidates.len()];
     let mut counted_imports = HashSet::new();
     for (importer, specifier) in &import_rows {
-        let importer_weight =
+        let mut importer_weight =
             if ask_path_class(importer) & (PATH_TEST | PATH_EXAMPLE | PATH_DOC) != 0 {
                 0.25
             } else {
                 1.0
             };
+        // Package barrels mostly re-export public API names. They are useful
+        // dependency metadata, but much weaker evidence that the re-exported
+        // function is the behavioral implementation than an ordinary module
+        // that imports the leaf for its own operation.
+        if barrel_module_file(importer) {
+            importer_weight *= 0.25;
+        }
         let resolved = if matches!(importer.rsplit('.').next(), Some("py" | "pyi" | "pyw")) {
             resolve_python_import(importer, specifier, &modules)
         } else {
@@ -985,17 +1048,88 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
                 {
                     continue;
                 }
-                references[*target] += 3.0 * importer_weight;
+                import_references[*target] += 3.0 * importer_weight;
+                // When the importing file itself defines the same leaf, that
+                // local definition is very often a wrapper, re-export, method
+                // or adaptation layer around the imported implementation. The
+                // directed edge is much stronger than generic import popularity:
+                // it identifies which backing implementation the same-named
+                // local API depends on.
+                if importable_leaf_candidate(&candidates[*target])
+                    && by_path_whole
+                        .get(&(importer.as_str(), leaf.as_str()))
+                        .is_some_and(|local| local.iter().any(|local| *local != *target))
+                {
+                    delegations[*target] += importer_weight;
+                }
             }
         }
     }
 
+    // Keep lexical usage and explicit import evidence in separate normalized
+    // channels. Popular utility names can otherwise dominate the denominator
+    // and dilute the much higher-precision fact that a production module
+    // imports one particular implementation of a same-named symbol.
     let maximum_references = references.iter().copied().fold(0.0, f64::max);
     if maximum_references > 0.0 {
         let denominator = (1.0 + maximum_references).ln();
         for (candidate, count) in candidates.iter_mut().zip(references) {
             candidate.reference_centrality = (1.0 + count).ln() / denominator;
         }
+    }
+    // Explicit imports are competitive evidence, not a popularity contest.
+    // They matter most when several files define the same leaf and an import
+    // tells us which of those implementations a module actually depends on.
+    // Normalize support within that leaf's candidates; a unique central type
+    // imported throughout a repository receives no artificial advantage over
+    // the more specific implementation the question asked about.
+    let mut leaf_path_count: HashMap<String, HashSet<&str>> = HashMap::new();
+    for candidate in &candidates {
+        if importable_leaf_candidate(candidate) {
+            leaf_path_count
+                .entry(candidate.whole.clone())
+                .or_default()
+                .insert(candidate.path.as_str());
+        }
+    }
+    let mut leaf_max_imports: HashMap<String, f64> = HashMap::new();
+    for (index, count) in import_references.iter().copied().enumerate() {
+        if count <= 0.0 {
+            continue;
+        }
+        let whole = &candidates[index].whole;
+        if importable_leaf_candidate(&candidates[index])
+            && leaf_path_count
+                .get(whole)
+                .is_some_and(|paths| paths.len() > 1)
+        {
+            leaf_max_imports
+                .entry(whole.clone())
+                .and_modify(|old| *old = old.max(count))
+                .or_insert(count);
+        }
+    }
+    for (candidate, count) in candidates.iter_mut().zip(import_references) {
+        candidate.import_centrality = if importable_leaf_candidate(candidate) {
+            let competitive = leaf_max_imports
+                .get(&candidate.whole)
+                .filter(|maximum| **maximum > 0.0)
+                .map(|maximum| count / *maximum)
+                .unwrap_or(0.0);
+            // `import_references` uses three points for one full-strength
+            // production import. Preserve that absolute quality after the
+            // competitive normalization so one weak barrel re-export is not
+            // treated as strongly as an operational module dependency.
+            let quality = (count / 3.0).min(1.0);
+            (competitive * quality).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+    }
+    for (candidate, count) in candidates.iter_mut().zip(delegations) {
+        // One confirmed wrapper edge is enough; additional re-exports should
+        // not keep amplifying the backing implementation.
+        candidate.delegation_centrality = count.min(1.0);
     }
 
     let token_count = candidates
@@ -1356,6 +1490,13 @@ fn ask_results(
         }
         for (score, candidate, _) in &mut ranked {
             *score *= 1.0 + 0.2 * candidate.reference_centrality;
+            // Ambiguity-resolving imports and directed delegation often come
+            // from the same dependency edge. Treat them as one structural
+            // support signal rather than multiplying the same fact twice.
+            let structural_support = candidate
+                .import_centrality
+                .max(candidate.delegation_centrality);
+            *score *= 1.0 + 0.3 * structural_support;
         }
         ranked.sort_by(|a, b| {
             b.0.total_cmp(&a.0)
@@ -1391,6 +1532,10 @@ fn ask_results(
                     hit["score"] = json!((score * 1000.0).round() / 1000.0);
                     hit["matched"] = matched.clone();
                     hit["centrality"] = json!((candidate.reference_centrality * 1000.0).round() / 1000.0);
+                    hit["import_centrality"] =
+                        json!((candidate.import_centrality * 1000.0).round() / 1000.0);
+                    hit["delegation_centrality"] =
+                        json!((candidate.delegation_centrality * 1000.0).round() / 1000.0);
                 }
                 hit
             })

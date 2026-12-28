@@ -4,18 +4,24 @@ use std::{fs, path::Path, process::Command};
 struct Sandbox(tempfile::TempDir);
 
 impl Sandbox {
-    fn run(&self, dir: &Path, args: &[&str], success: bool) -> Value {
-        let out = Command::new(env!("CARGO_BIN_EXE_codebot"))
+    fn raw(&self, dir: &Path, args: &[&str], json: bool) -> std::process::Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_codebot"));
+        command
             .current_dir(dir)
             .env("HOME", self.0.path())
             .env("USERPROFILE", self.0.path())
             .env_remove("XDG_RUNTIME_DIR")
             .env_remove("XDG_DATA_HOME")
             .env_remove("XDG_STATE_HOME")
-            .args(args)
-            .arg("--json")
-            .output()
-            .unwrap();
+            .args(args);
+        if json {
+            command.arg("--json");
+        }
+        command.output().unwrap()
+    }
+
+    fn run(&self, dir: &Path, args: &[&str], success: bool) -> Value {
+        let out = self.raw(dir, args, true);
         let log = fs::read_to_string(self.0.path().join(".local/state/codebot/server.log"));
         assert_eq!(
             out.status.success(),
@@ -650,6 +656,75 @@ pub fn login() { verify_credentials(); }
 }
 
 #[test]
+fn ask_import_resolution_breaks_same_name_ordering_ties() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("importorderingties");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    git(&repo, &["init"]);
+    let implementation = "// Verify user credentials for authentication.
+export function verifyCredentials() { return true }
+";
+    fs::write(repo.join("src/aaa.ts"), implementation).unwrap();
+    fs::write(repo.join("src/zzz.ts"), implementation).unwrap();
+    fs::write(
+        repo.join("src/user.ts"),
+        "import { verifyCredentials } from './zzz';
+
+export function login() { return verifyCredentials() }
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where are user credentials verified", "--limit", "5"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], "src/zzz.ts", "{results:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_prefers_imported_backing_implementation_over_same_named_wrapper() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("backingimplementation");
+    fs::create_dir_all(repo.join("pkg")).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("pkg/backing.py"),
+        "def check_password(password, encoded):
+    \"\"\"Verify whether a user credential password matches its encoded hash.\"\"\"
+    return password and encoded
+",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("pkg/api.py"),
+        "from pkg.backing import check_password
+
+class User:
+    def check_password(self, password, encoded):
+        \"\"\"Check whether this user's password hash matches.\"\"\"
+        return check_password(password, encoded)
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "where does authentication check user credentials and password hashes",
+        "--limit",
+        "5",
+    ]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], "pkg/backing.py", "{results:?}");
+    run(&["stop"]);
+}
+
+#[test]
 fn ask_breaks_equal_scores_toward_richer_implementations() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("implementationtie");
@@ -1040,6 +1115,54 @@ fn visualize_imports_are_resolved_in_each_worktree() {
         serde_json::json!([[0, 1], [1, 0]])
     );
     s.run(&root, &["stop"], true);
+}
+
+#[test]
+fn ask_text_output_is_compact_and_marks_evidence() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("compactask");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("pipeline.py"),
+        "def prepare_request(data):
+    # Prepare an outgoing HTTP request.
+    return data
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let args = [
+        "ask",
+        "how are outgoing HTTP requests prepared",
+        "--source",
+        "--budget",
+        "800",
+    ];
+    let json_out = s.raw(&repo, &args, true);
+    let text_out = s.raw(&repo, &args, false);
+    assert!(json_out.status.success(), "{json_out:?}");
+    assert!(text_out.status.success(), "{text_out:?}");
+    let text = String::from_utf8(text_out.stdout).unwrap();
+    assert!(text.contains("terms:"), "{text}");
+    assert!(
+        text.contains("pipeline.py:1-3 function prepare_request"),
+        "{text}"
+    );
+    assert!(
+        text.contains("[complete]") || text.contains("[truncated]"),
+        "{text}"
+    );
+    assert!(text.contains("Prepare an outgoing HTTP request"), "{text}");
+    assert!(!text.contains("\"results\""), "{text}");
+    assert!(
+        text.len() < String::from_utf8(json_out.stdout).unwrap().len() * 3 / 4,
+        "compact output was not smaller: {text}"
+    );
+    run(&["stop"]);
 }
 
 #[test]

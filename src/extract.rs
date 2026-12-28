@@ -53,14 +53,15 @@ fn rust_import_path(prefix: &str, path: String, leaf_allowed: bool, out: &mut Ve
     if full.is_empty() || full == "self" {
         return;
     }
-    if leaf_allowed && let Some((module, leaf)) = full.rsplit_once("::") {
-        if !matches!(leaf, "self" | "super" | "crate") {
-            if !module.is_empty() {
-                out.push(module.to_owned());
-            }
-            out.push(format!("{module}#{leaf}"));
-            return;
+    if leaf_allowed
+        && let Some((module, leaf)) = full.rsplit_once("::")
+        && !matches!(leaf, "self" | "super" | "crate")
+    {
+        if !module.is_empty() {
+            out.push(module.to_owned());
         }
+        out.push(format!("{module}#{leaf}"));
+        return;
     }
     out.push(full);
 }
