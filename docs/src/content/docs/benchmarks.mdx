@@ -111,9 +111,10 @@ in shuffled order, which may follow other queries. Output bytes include
 formatting and metadata.
 
 Peak RAM is the median cold-build high-water mark from Linux `wait4`,
-taking the larger of that value and server `VmHWM` for codebot. The runner's
-fork introduces a roughly 20 MiB floor for small binaries. Disk measures
-index files after the cold build. Small differences may reflect host load.
+taking the larger of that value and the post-query server `VmHWM` for codebot.
+The runner's fork introduces a roughly 20 MiB floor for small binaries. Disk
+measures index files after the cold build. Small differences may reflect host
+load.
 
 Host: Intel Core i5-10300H, Linux 7.4.0-6-cachyos, Python 3.14.10,
 Node.js 26.15.0. The recorded source revision, exact tool versions, CPU,
