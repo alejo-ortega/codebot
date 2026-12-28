@@ -163,7 +163,7 @@ fn identity(dir: &Path) -> Result<(String, String)> {
             } else {
                 spelling.replace('\\', "/")
             };
-            return Ok(spelling);
+            Ok(spelling)
         }
         #[cfg(not(windows))]
         Ok(spelling)
