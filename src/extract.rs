@@ -91,38 +91,95 @@ fn pythonish_stub(source: &str) -> bool {
     saw_stub
 }
 
-fn braced_stub(source: &str) -> bool {
-    let Some(open) = source.find('{') else {
-        return false;
-    };
-    let Some(close) = source.rfind('}') else {
-        return false;
-    };
-    if close <= open {
+fn ignorable_body_node(node: Node) -> bool {
+    if matches!(
+        node.kind(),
+        "comment" | "line_comment" | "block_comment" | "documentation_comment"
+    ) {
+        return true;
+    }
+    if node.kind() != "expression_statement" {
         return false;
     }
-    let inner = source[open + 1..close]
-        .trim()
-        .trim_end_matches(';')
-        .trim()
+    let mut cursor = node.walk();
+    node.named_children(&mut cursor)
+        .next()
+        .is_some_and(|child| {
+            matches!(
+                child.kind(),
+                "string" | "string_literal" | "concatenated_string" | "interpreted_string_literal"
+            )
+        })
+}
+
+fn placeholder_statement(node: Node, src: &str) -> bool {
+    let compact: String = text(node, src)
+        .chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect::<String>()
         .to_lowercase();
+    match node.kind() {
+        "pass_statement" | "ellipsis" => true,
+        "raise_statement" => compact.starts_with("raisenotimplementederror"),
+        "throw_statement" => {
+            compact.starts_with("thrownewnotimplementederror(")
+                || compact.starts_with("thrownewnotimplementedexception(")
+                || compact.starts_with("thrownewunsupportedoperationexception(")
+        }
+        "macro_invocation" => {
+            compact.starts_with("todo!")
+                || compact.starts_with("unimplemented!")
+                || compact.starts_with("panic!(\"notimplemented\"")
+        }
+        _ => {
+            let mut cursor = node.walk();
+            let mut children = node
+                .named_children(&mut cursor)
+                .filter(|child| !ignorable_body_node(*child));
+            if let (Some(child), None) = (children.next(), children.next()) {
+                placeholder_statement(child, src)
+            } else {
+                false
+            }
+        }
+    }
+}
+
+fn structural_stub(node: Node, src: &str) -> bool {
+    let Some(body) = node
+        .child_by_field_name("body")
+        .or_else(|| node.child_by_field_name("block"))
+    else {
+        return false;
+    };
+    let mut cursor = body.walk();
+    let mut children = body
+        .named_children(&mut cursor)
+        .filter(|child| !ignorable_body_node(*child));
+    if let (Some(child), None) = (children.next(), children.next()) {
+        placeholder_statement(child, src)
+    } else {
+        false
+    }
+}
+
+fn callable_signature_kind(kind: &str) -> bool {
     matches!(
-        inner.as_str(),
-        "todo!()"
-            | "unimplemented!()"
-            | "panic!(\"not implemented\")"
-            | "throw new notimplementederror()"
-            | "throw new notimplementedexception()"
-            | "throw new unsupportedoperationexception()"
+        kind,
+        "function_signature_item"
+            | "function_signature"
+            | "function_declaration"
+            | "method_declaration"
+            | "method_signature"
+            | "method_elem"
+            | "declaration"
+            | "field_declaration"
     )
 }
 
 fn stub_source(source: &str) -> bool {
     let trimmed = source.trim();
-    braced_stub(trimmed)
-        || pythonish_stub(trimmed)
-        // Interface and trait method signatures commonly end at a semicolon.
-        || (trimmed.ends_with(';') && !trimmed.contains('{'))
+    pythonish_stub(trimmed)
 }
 
 fn stub_definition(node: Node, src: &str) -> bool {
@@ -133,7 +190,12 @@ fn stub_definition(node: Node, src: &str) -> bool {
     if node.end_byte().saturating_sub(node.start_byte()) > 600 {
         return false;
     }
-    stub_source(text(node, src))
+    let source = text(node, src);
+    stub_source(source)
+        || structural_stub(node, src)
+        || (callable_signature_kind(node.kind())
+            && source.trim_end().ends_with(';')
+            && !source.contains('{'))
 }
 fn evidence_terms(node: Node, src: &str) -> String {
     let mut comment_lines = Vec::new();
@@ -694,10 +756,23 @@ impl Parsers {
 
 #[cfg(test)]
 mod tests {
-    use super::stub_source;
+    use super::{Parsers, stub_source};
+    use crate::languages;
+
+    fn stubbed(language: &str, source: &str, name: &str) -> bool {
+        let mut parsers = Parsers::default();
+        let symbols = parsers
+            .extract(languages::get(language).unwrap(), source)
+            .unwrap();
+        let symbol = symbols
+            .iter()
+            .find(|symbol| symbol.name == name)
+            .unwrap_or_else(|| panic!("missing {name}: {symbols:?}"));
+        symbol.terms.contains("@stub:1")
+    }
 
     #[test]
-    fn stub_detection_is_conservative() {
+    fn text_stub_detection_is_conservative() {
         assert!(stub_source("def refresh(self):\n    pass\n"));
         assert!(stub_source(
             "def refresh(self):\n    \"\"\"Refresh credentials.\"\"\"\n    pass\n"
@@ -706,18 +781,53 @@ mod tests {
         assert!(stub_source(
             "def refresh(self):\n    raise NotImplementedError\n"
         ));
-        assert!(stub_source("fn refresh() {\n    todo!()\n}\n"));
-        assert!(stub_source("void Refresh();\n"));
 
         assert!(!stub_source("def bypass_handler():\n    return bypass\n"));
         assert!(!stub_source(
             "def refresh(self):\n    message = 'not implemented'\n    return self.rotate()\n"
         ));
         assert!(!stub_source(
-            "fn refresh() {\n    if self.expired() {\n        todo!()\n    }\n    self.rotate()\n}\n"
-        ));
-        assert!(!stub_source(
             "def refresh(self):\n    if self.expired:\n        pass\n    self.rotate()\n"
+        ));
+    }
+
+    #[test]
+    fn grammar_aware_stub_detection_uses_the_real_body() {
+        assert!(stubbed(
+            "rust",
+            "fn refresh() {\n    todo!()\n}\n",
+            "refresh"
+        ));
+        assert!(stubbed(
+            "rust",
+            "fn refresh() {\n    // Fill this in later.\n    unimplemented!(\"backend missing\")\n}\n",
+            "refresh"
+        ));
+        assert!(stubbed(
+            "rust",
+            "trait Backend {\n    fn refresh(&self);\n}\n",
+            "refresh"
+        ));
+        assert!(stubbed(
+            "typescript",
+            "type Options = { force: boolean }\nfunction refresh({ force }: Options) {\n  throw new NotImplementedError();\n}\n",
+            "refresh"
+        ));
+
+        assert!(!stubbed(
+            "rust",
+            "const DEFAULT_TIMEOUT: u32 = 30;\n",
+            "DEFAULT_TIMEOUT"
+        ));
+        assert!(!stubbed(
+            "rust",
+            "fn refresh() {\n    if expired() {\n        todo!()\n    }\n    rotate()\n}\n",
+            "refresh"
+        ));
+        assert!(!stubbed(
+            "typescript",
+            "type Options = { force: boolean }\nfunction refresh({ force }: Options) {\n  return rotate(force);\n}\n",
+            "refresh"
         ));
     }
 }
