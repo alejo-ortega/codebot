@@ -3,7 +3,7 @@ resolver = "3"
 
 [package]
 name = "codebot"
-version = "0.6.2"
+version = "0.6.3"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Local natural-language and exact code definition retrieval for Git worktrees"

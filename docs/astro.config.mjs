@@ -7,7 +7,10 @@ export default defineConfig({
   base: process.env.DOCS_BASE || '/',
   integrations: [starlight({
     title: 'codebot',
-    social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/alejo-ortega/codebot' }],
+    social: [
+      { icon: 'github', label: 'GitHub', href: 'https://github.com/alejo-ortega/codebot' },
+      { icon: 'heart', label: 'Sponsor', href: 'https://github.com/sponsors/alejo-ortega' },
+    ],
     expressiveCode: { styleOverrides: { borderRadius: '.6rem', borderColor: 'var(--line)', codeFontSize: '.84rem', frames: { shadowColor: 'transparent' } } },
     editLink: { baseUrl: 'https://github.com/alejo-ortega/codebot/edit/main/docs/' },
     components: {

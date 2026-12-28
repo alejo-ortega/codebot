@@ -195,4 +195,9 @@ under a URL prefix.
 
 [Viewer development](https://github.com/alejo-ortega/codebot/blob/main/web/README.md) · [Benchmarks](https://codebot.alejo-ortega.xyz/benchmarks/) · [Reproduce the comparisons](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md)
 
+## Support codebot
+
+codebot is free and open source. If it’s useful to you, you can
+[sponsor its development on GitHub](https://github.com/sponsors/alejo-ortega).
+
 Licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
