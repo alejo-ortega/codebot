@@ -4,9 +4,9 @@ import Default from '@astrojs/starlight/components/Footer.astro';
 const { lang } = Astro.locals.starlightRoute;
 
 const labels = {
-  en: { footer: 'About codebot', releases: 'Releases', issue: 'Report an issue', built: 'Built by' },
-  es: { footer: 'Acerca de codebot', releases: 'Versiones', issue: 'Reportar un problema', built: 'Creado por' },
-  'zh-CN': { footer: '关于 codebot', releases: '版本发布', issue: '报告问题', built: '作者：' },
+  en: { footer: 'About codebot', releases: 'Releases', issue: 'Report an issue', sponsor: 'Sponsor', built: 'Built by' },
+  es: { footer: 'Acerca de codebot', releases: 'Versiones', issue: 'Reportar un problema', sponsor: 'Patrocinar', built: 'Creado por' },
+  'zh-CN': { footer: '关于 codebot', releases: '版本发布', issue: '报告问题', sponsor: '赞助', built: '作者：' },
 };
 const t = labels[lang as keyof typeof labels] ?? labels.en;
 const repo = 'https://github.com/alejo-ortega/codebot';
@@ -20,6 +20,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     <a href={repo}>GitHub</a>
     <a href={`${repo}/releases`}>{t.releases}</a>
     <a href={`${repo}/issues/new`}>{t.issue}</a>
+    <a href="https://github.com/sponsors/alejo-ortega">{t.sponsor}</a>
     <a href={`${base}/llms.txt`}>llms.txt</a>
     <a href={`${base}/llms-full.txt`}>llms-full.txt</a>
   </nav>

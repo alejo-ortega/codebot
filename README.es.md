@@ -198,4 +198,9 @@ a publicar el sitio bajo un prefijo de URL.
 
 [Desarrollo del visor](https://github.com/alejo-ortega/codebot/blob/main/web/README.md) · [Pruebas de rendimiento](https://codebot.alejo-ortega.xyz/es/benchmarks/) · [Cómo reproducir las comparaciones](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md) (en inglés)
 
+## Apoya codebot
+
+codebot es gratuito y de código abierto. Si te resulta útil, puedes
+[patrocinar su desarrollo en GitHub](https://github.com/sponsors/alejo-ortega).
+
 Puedes elegir entre las licencias [MIT](LICENSE-MIT) y [Apache-2.0](LICENSE-APACHE).

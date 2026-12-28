@@ -160,4 +160,8 @@ npx -y pnpm@10.34.10 dev
 
 [查看器开发指南](https://github.com/alejo-ortega/codebot/blob/main/web/README.md) · [性能测试](https://codebot.alejo-ortega.xyz/zh/benchmarks/) · [复现对比测试](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md)（英文）
 
+## 支持 codebot
+
+codebot 免费且开源。如果它对你有帮助，欢迎[在 GitHub 上赞助开发](https://github.com/sponsors/alejo-ortega)。
+
 你可以选择 [MIT](LICENSE-MIT) 或 [Apache-2.0](LICENSE-APACHE) 许可证。
