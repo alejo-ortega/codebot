@@ -1732,7 +1732,7 @@ fn ask_results(
             if result_index >= 5
                 || !related[result_index].is_empty()
                 || !matches!(candidate.kind.as_str(), "function" | "method" | "macro")
-                || lines > 6
+                || lines > 4
             {
                 continue;
             }
@@ -1866,7 +1866,7 @@ fn ask_results(
                     "class" | "struct" | "trait" | "interface" | "impl"
                 );
                 let wrapper_candidate = matches!(candidate.kind.as_str(), "function" | "method" | "macro")
-                    && candidate.end_line.saturating_sub(candidate.start_line) < 6;
+                    && candidate.end_line.saturating_sub(candidate.start_line) < 4;
                 let lead_already_top = related[index].iter().any(|lead| {
                     deduped.iter().take(2).any(|(_, child, _)| {
                         child.path == lead.path
@@ -1876,6 +1876,7 @@ fn ask_results(
                 });
                 if used_related_container
                     || (!container_candidate && !wrapper_candidate)
+                    || (container_candidate && index >= 2)
                     || (wrapper_candidate && index >= 2)
                     || remaining_bytes < 320
                     || lead_already_top
