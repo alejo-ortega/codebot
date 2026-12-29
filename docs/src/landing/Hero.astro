@@ -7,22 +7,24 @@ import posterLight from './poster-light.webp';
 const { entry, id, lang } = Astro.locals.starlightRoute;
 const { title = entry.data.title, tagline, actions = [] } = entry.data.hero ?? {};
 const landing = !id.endsWith('404');
+const fileCount = graph.files.length.toLocaleString(lang);
+const definitionCount = graph.files.reduce((total, file) => total + Number(file[3]), 0).toLocaleString(lang);
 
 const labels = {
   en: {
     copy: 'Copy install command', copied: 'Copied', windows: 'Windows and other options',
     demo: 'Example questions', question: 'Show question', pause: 'Pause animation', play: 'Play animation', terms: 'searched',
-    source: 'Real output from codebot on Vue 3.5.13: 641 files, 7,044 definitions.',
+    source: `Real output from codebot on Vue 3.5.13: ${fileCount} files, ${definitionCount} definitions.`,
   },
   es: {
     copy: 'Copiar comando de instalación', copied: 'Copiado', windows: 'Windows y otras opciones',
     demo: 'Preguntas de ejemplo', question: 'Mostrar pregunta', pause: 'Pausar animación', play: 'Reanudar animación', terms: 'términos',
-    source: 'Resultados reales de codebot en Vue 3.5.13: 641 archivos, 7044 definiciones.',
+    source: `Resultados reales de codebot en Vue 3.5.13: ${fileCount} archivos, ${definitionCount} definiciones.`,
   },
   'zh-CN': {
     copy: '复制安装命令', copied: '已复制', windows: 'Windows 和其他安装方式',
     demo: '示例问题', question: '显示问题', pause: '暂停动画', play: '播放动画', terms: '检索词',
-    source: 'codebot 在 Vue 3.5.13 上的真实输出：641 个文件，7,044 个定义。',
+    source: `codebot 在 Vue 3.5.13 上的真实输出：${fileCount} 个文件，${definitionCount} 个定义。`,
   },
 };
 const t = labels[lang as keyof typeof labels] ?? labels.en;
