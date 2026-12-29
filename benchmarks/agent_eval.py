@@ -11,6 +11,7 @@ Example pilot:
 import argparse
 import collections
 import json
+import random
 import math
 import os
 import re
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from statistics import median
@@ -194,10 +196,28 @@ def answer_correct(path, line, targets):
 
 
 def parse_atif(path: Path):
+    missing_tokens = dict(
+        prompt_tokens=None,
+        completion_tokens=None,
+        cached_tokens=None,
+        uncached_prompt_tokens=None,
+        total_tokens=None,
+        uncached_total_tokens=None,
+        total_steps=None,
+    )
     try:
         data = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
-        return {}
+        return dict(
+            **missing_tokens,
+            tool_calls=None,
+            exec_calls=None,
+            subagent_calls=None,
+            tool_counts={},
+            commands=[],
+            models=[],
+            telemetry_complete=False,
+        )
     metrics = data.get("final_metrics", {})
     tool_counts = collections.Counter()
     commands = []
@@ -214,23 +234,31 @@ def parse_atif(path: Path):
             arguments = call.get("arguments") or {}
             if name == "exec" and arguments.get("command"):
                 commands.append(arguments["command"])
-    prompt_tokens = metrics.get("total_prompt_tokens", 0)
-    completion_tokens = metrics.get("total_completion_tokens", 0)
-    cached_tokens = metrics.get("total_cached_tokens", 0)
+    complete = bool(metrics)
+    if complete:
+        prompt_tokens = metrics.get("total_prompt_tokens", 0)
+        completion_tokens = metrics.get("total_completion_tokens", 0)
+        cached_tokens = metrics.get("total_cached_tokens", 0)
+        token_metrics = dict(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            cached_tokens=cached_tokens,
+            uncached_prompt_tokens=max(0, prompt_tokens - cached_tokens),
+            total_tokens=prompt_tokens + completion_tokens,
+            uncached_total_tokens=max(0, prompt_tokens - cached_tokens) + completion_tokens,
+            total_steps=metrics.get("total_steps", 0),
+        )
+    else:
+        token_metrics = missing_tokens
     return dict(
-        prompt_tokens=prompt_tokens,
-        completion_tokens=completion_tokens,
-        cached_tokens=cached_tokens,
-        uncached_prompt_tokens=max(0, prompt_tokens - cached_tokens),
-        total_tokens=prompt_tokens + completion_tokens,
-        uncached_total_tokens=max(0, prompt_tokens - cached_tokens) + completion_tokens,
-        total_steps=metrics.get("total_steps", 0),
+        **token_metrics,
         tool_calls=sum(tool_counts.values()),
         exec_calls=tool_counts.get("exec", 0),
         subagent_calls=tool_counts.get("run_subagent", 0),
         tool_counts=dict(tool_counts),
         commands=commands,
         models=sorted(models),
+        telemetry_complete=complete,
     )
 
 
@@ -367,6 +395,12 @@ def run_case(repo_name, task, arm, trial, args, transcript_dir: Path):
             stderr = (exc.stderr or b"").decode(errors="replace")
         agent_ms = (time.perf_counter_ns() - agent_started) / 1e6
         wall_ms = (time.perf_counter_ns() - started) / 1e6
+        if ARMS[arm]["setup"] == "codebot":
+            try:
+                subprocess.run([str(BIN), "stop"], cwd=work, env=env, timeout=10,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
 
         transcript_dir.mkdir(parents=True, exist_ok=True)
         key = f"{repo_name}-{task['id']}-{arm}-t{trial}"
@@ -378,10 +412,11 @@ def run_case(repo_name, task, arm, trial, args, transcript_dir: Path):
         telemetry = parse_atif(export)
         answer_path, answer_line = parse_answer(stdout)
         flags = usage_flags(arm, telemetry.get("commands", []))
+        if not telemetry.get("telemetry_complete"):
+            flags["contaminated"] = None
+        elif telemetry.get("subagent_calls"):
+            flags["contaminated"] = True
         correct = answer_correct(answer_path, answer_line, task["targets"])
-        if ARMS[arm]["setup"] == "codebot":
-            subprocess.run([str(BIN), "stop"], cwd=work, env=env,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return dict(
             repo=repo_name,
             task_id=task["id"],
@@ -419,11 +454,101 @@ def completed_keys(path: Path):
     return keys
 
 
+def publish_results(rows, path: Path):
+    """Write the stable publication artifact consumed by the docs.
+
+    The JSONL log is append-only operational data. This artifact validates the
+    complete matrix and sorts it deterministically so benchmark reviews compare
+    data rather than execution order.
+    """
+    if not rows:
+        raise SystemExit("No agent evaluation rows to publish")
+    repos = list(REPOS)
+    arms = list(DEFAULT_ARMS)
+    missing_repos = [repo for repo in repos if not any(row["repo"] == repo for row in rows)]
+    unexpected_arms = sorted({row["arm"] for row in rows} - set(arms))
+    if missing_repos or unexpected_arms:
+        raise SystemExit(f"Incomplete publication matrix: missing_repos={missing_repos} unexpected_arms={unexpected_arms}")
+    tasks = []
+    for repo in repos:
+        repo_tasks = sorted({row["task_id"] for row in rows if row["repo"] == repo})
+        if len(repo_tasks) != 1:
+            raise SystemExit(f"Published agent evaluation expects one task per repo; {repo} has {repo_tasks}")
+        tasks.append(repo_tasks[0])
+    trials = max(row["trial"] for row in rows)
+    models = sorted({row.get("model", MODEL) for row in rows})
+    if len(models) != 1:
+        raise SystemExit(f"Cannot publish mixed models: {models}")
+    repo_tasks = dict(zip(repos, tasks))
+    expected = {
+        (repo, repo_tasks[repo], arm, trial)
+        for repo in repos
+        for arm in arms
+        for trial in range(1, trials + 1)
+    }
+    seen = collections.Counter((row["repo"], row["task_id"], row["arm"], row["trial"]) for row in rows)
+    duplicates = sorted(key for key, count in seen.items() if count > 1)
+    missing = sorted(expected - set(seen))
+    extra = sorted(set(seen) - expected)
+    if duplicates or missing or extra:
+        raise SystemExit(f"Incomplete publication matrix: duplicates={duplicates[:3]} missing={missing[:5]} extra={extra[:5]}")
+    bad_setup = sorted({(row["repo"], row["task_id"], row["arm"], row["trial"]) for row in rows if row.get("setup_errors")})
+    if bad_setup:
+        raise SystemExit(f"Cannot publish sessions with failed tool setup: {bad_setup[:5]}")
+    telemetry_keys = [
+        "prompt_tokens", "completion_tokens", "cached_tokens", "uncached_prompt_tokens",
+        "total_tokens", "uncached_total_tokens", "total_steps", "tool_calls", "exec_calls",
+        "subagent_calls",
+    ]
+    for row in rows:
+        if "telemetry_complete" not in row:
+            row["telemetry_complete"] = "prompt_tokens" in row
+        if not row["telemetry_complete"]:
+            for key in telemetry_keys:
+                row.setdefault(key, None)
+            row["contaminated"] = None
+    telemetry_missing = sum(1 for row in rows if not row["telemetry_complete"])
+    order = {
+        (repo, task, arm, trial): index
+        for index, (repo, task, arm, trial) in enumerate(sorted(expected, key=lambda k: (repos.index(k[0]), arms.index(k[2]), k[3])))
+    }
+    published_rows = sorted(rows, key=lambda row: order[(row["repo"], row["task_id"], row["arm"], row["trial"])])
+    date = datetime.now(timezone.utc).date().isoformat()
+    payload = {
+        "protocol_version": 2,
+        "generated_at": date,
+        "date": date,
+        "description": f"Controlled Devin CLI agent-level retrieval pilot: one manually selected implementation-location task per pinned repository, {trials} fresh sessions per arm/task, isolated repositories and homes, identical model and prompt structure, ATIF token telemetry, correctness checked against accepted definition spans, and contamination detection for competing retrieval tools, broad search or subagents.",
+        "token_note": "ATIF prompt tokens are cumulative model-input tokens across turns. uncached subtracts cached prompt tokens and is closer to marginal uncached context cost, but it is timing-sensitive and neither column is a billing measurement. The Devin system prompt is constant across arms. Correctness includes timed-out sessions; token, tool-call and contamination aggregates omit sessions whose ATIF telemetry could not be exported.",
+        "model": models[0],
+        "repos": repos,
+        "tasks": tasks,
+        "arms": arms,
+        "trials_per_arm_task": trials,
+        "tasks_per_repo": 1,
+        "telemetry_missing": telemetry_missing,
+        "prompt": "Choose the single best implementation definition answering the question; return ANSWER path:line and CONFIDENCE.",
+        "rows": published_rows,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2) + "\n")
+    print(f"Wrote {len(rows)} published rows to {path}")
+
+
 def fmt_ms(ms):
     return f"{ms/1000:.1f} s" if ms >= 1000 else f"{ms:.1f} ms"
 
 
+def numeric(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def print_report(rows):
+    def show_number(value, token=False):
+        if value is None:
+            return "—"
+        return f"{value:,.0f}" if token else str(value)
+
     print("## Agent-Level Retrieval Evaluation\n")
     print("| Arm | n | Correct | Median Total Tok | Median Uncached Tok | Median Completion Tok | Median Wall | Median Tool Calls | Contaminated |")
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|")
@@ -431,16 +556,32 @@ def print_report(rows):
         group = [row for row in rows if row["arm"] == arm]
         n = len(group)
         correct = sum(1 for row in group if row.get("correct")) / n
-        total = median(row.get("total_tokens", 0) for row in group)
-        uncached = median(row.get("uncached_total_tokens", 0) for row in group)
-        completion = median(row.get("completion_tokens", 0) for row in group)
-        wall = median(row.get("agent_ms", row.get("wall_ms", 0)) for row in group)
-        calls = median(row.get("tool_calls", 0) for row in group)
-        contaminated = sum(1 for row in group if row.get("contaminated")) / n
-        print(f"| {arm} | {n} | {correct:.0%} | {total:,.0f} | {uncached:,.0f} | {completion:,.0f} | {fmt_ms(wall)} | {calls:.0f} | {contaminated:.0%} |")
+        def med(key):
+            values = [row[key] for row in group if numeric(row.get(key))]
+            return median(values) if values else None
+        total = med("total_tokens")
+        uncached = med("uncached_total_tokens")
+        completion = med("completion_tokens")
+        wall = med("agent_ms")
+        calls = med("tool_calls")
+        contamination_rows = [
+            row for row in group
+            if row.get("contaminated") is not None
+            and (row.get("telemetry_complete") or "prompt_tokens" in row)
+        ]
+        contaminated = (
+            sum(1 for row in contamination_rows if row.get("contaminated")) / len(contamination_rows)
+            if contamination_rows else None
+        )
+        wall_text = fmt_ms(wall) if wall is not None else "—"
+        calls_text = f"{calls:.0f}" if calls is not None else "—"
+        contaminated_text = f"{contaminated:.0%}" if contaminated is not None else "—"
+        print(f"| {arm} | {n} | {correct:.0%} | {show_number(total, True)} | {show_number(uncached, True)} | {show_number(completion, True)} | {wall_text} | {calls_text} | {contaminated_text} |")
     print("\nToken note: ATIF prompt tokens are cumulative model-input tokens across turns. "
           "`uncached` subtracts cached prompt tokens and is closer to marginal uncached context cost, "
-          "but neither column is a billing measurement. The Devin system prompt is constant across arms.")
+          "but it is timing-sensitive and neither column is a billing measurement. The Devin system prompt is constant across arms. "
+          "Correctness includes timed-out sessions; token, tool-call and contamination medians exclude "
+          "sessions whose ATIF telemetry could not be exported.")
 
 
 def main():
@@ -452,14 +593,18 @@ def main():
     parser.add_argument("--jobs", type=int, default=1)
     parser.add_argument("--timeout", type=int, default=300)
     parser.add_argument("--model", default=MODEL)
+    parser.add_argument("--seed", type=int, default=20261228, help="Deterministic case-order seed")
     parser.add_argument("--out", type=Path, default=ROOT / "target/agent-eval.jsonl")
     parser.add_argument("--transcripts", type=Path, default=ROOT / "target/agent-eval-transcripts")
     parser.add_argument("--report", type=Path, help="Report an existing JSONL result file")
+    parser.add_argument("--publish", type=Path, help="Write the complete matrix as the publication JSON consumed by the docs")
     args = parser.parse_args()
 
     if args.report:
         rows = [json.loads(line) for line in args.report.read_text().splitlines() if line.strip()]
         print_report(rows)
+        if args.publish:
+            publish_results(rows, args.publish)
         return
 
     if not shutil.which(DEVIN):
@@ -480,6 +625,7 @@ def main():
                     if (repo, task["id"], arm, trial) not in done:
                         cases.append((repo, task, arm, trial))
 
+    random.Random(args.seed).shuffle(cases)
     print(f"Running {len(cases)} agent evaluation cases with {args.jobs} worker(s)", flush=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     failures = 0
@@ -505,6 +651,8 @@ def main():
                 )
     rows = [json.loads(line) for line in args.out.read_text().splitlines() if line.strip()]
     print_report(rows)
+    if args.publish:
+        publish_results(rows, args.publish)
     if failures:
         raise SystemExit(f"{failures} cases failed before producing rows")
 

@@ -239,18 +239,21 @@ pair. Obtain a spending limit before paid runs.
 `agent_eval.py` automates that protocol with Devin CLI sessions using the
 free SWE-2.1 Medium model. It prepares isolated repository copies, enforces
 tool-specific retrieval discipline, exports ATIF telemetry, checks answers
-against the accepted spans, and flags competing-tool or broad-search
-contamination. Example:
+against the accepted spans, applies a 300-second agent cap by default, and
+flags competing-tool or broad-search contamination. Case order is deterministically shuffled with a seed to reduce
+manual ordering bias, but wall-time and cache behavior remain noisy in a small
+parallel matrix. Example:
 
 ```sh
 python3 benchmarks/agent_eval.py --repos requests --tasks prepare-request \
-  --trials 2 --jobs 6 --out target/agent-eval.jsonl \
+  --trials 3 --jobs 3 --out target/agent-eval.jsonl \
   --transcripts target/agent-transcripts
 ```
 
 The published cross-repository pilot uses one reviewed task per repository.
 Run each repository into the same output file so completed cases are not
-repeated:
+repeated, then validate and format the complete matrix for publication with
+`--publish`:
 
 ```sh
 python3 benchmarks/agent_eval.py --repos requests --tasks prepare-request --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
@@ -258,9 +261,13 @@ python3 benchmarks/agent_eval.py --repos gin --tasks middleware-chain --trials 3
 python3 benchmarks/agent_eval.py --repos ripgrep --tasks gitignore-matching --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
 python3 benchmarks/agent_eval.py --repos vue --tasks refs-computed --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
 python3 benchmarks/agent_eval.py --repos django --tasks auth-password --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
+python3 benchmarks/agent_eval.py --report target/agent-eval.jsonl --publish benchmarks/agent-results.json
 ```
 
 ATIF prompt tokens are cumulative model-input tokens across turns. The report
-also subtracts cached prompt tokens as a marginal-context estimate; neither is
-a billing measurement. Keep the Devin system prompt, model, tasks and tool
-instructions constant across compared arms.
+also subtracts cached prompt tokens as a marginal-context estimate; that estimate
+is timing-sensitive and neither token column is a billing measurement. Keep the Devin system prompt, model, tasks and tool
+instructions constant across compared arms. Correctness includes timed-out
+sessions. If ATIF telemetry cannot be exported, token, tool-call and
+contamination aggregates omit that session and publish it as unknown rather
+than treating the missing measurement as zero.

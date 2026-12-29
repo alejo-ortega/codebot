@@ -2,8 +2,10 @@
 import run from '../../../benchmarks/agent-results.json';
 
 const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
-const percent = (n: number) => `${Math.round(n * 100)}%`;
-const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+const percent = (n: number | null) => n === null ? '—' : `${Math.round(n * 100)}%`;
+const seconds = (ms: number | null) => ms === null ? '—' : `${(ms / 1000).toFixed(1)} s`;
+const count = (n: number | null) => n === null ? '—' : number.format(n);
+const calls = (n: number | null) => n === null ? '—' : n.toFixed(0);
 
 function median(values: number[]) {
   values.sort((a, b) => a - b);
@@ -11,16 +13,27 @@ function median(values: number[]) {
   return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
 }
 
+function numeric(rows: any[], key: string) {
+  return rows.map(row => row[key]).filter(value => typeof value === 'number' && Number.isFinite(value));
+}
+
 function summarize(rows: any[]) {
+  const med = (key: string) => {
+    const values = numeric(rows, key);
+    return values.length ? median(values) : null;
+  };
+  const contaminationRows = rows.filter(row => row.contaminated === true || row.contaminated === false);
   return {
     n: rows.length,
     correct: rows.filter(row => row.correct).length / rows.length,
-    total: median(rows.map(row => row.total_tokens)),
-    uncached: median(rows.map(row => row.uncached_total_tokens)),
-    completion: median(rows.map(row => row.completion_tokens)),
-    wall: median(rows.map(row => row.agent_ms)),
-    calls: median(rows.map(row => row.tool_calls)),
-    contaminated: rows.filter(row => row.contaminated).length / rows.length,
+    total: med('total_tokens'),
+    uncached: med('uncached_total_tokens'),
+    completion: med('completion_tokens'),
+    wall: med('agent_ms'),
+    calls: med('tool_calls'),
+    contaminated: contaminationRows.length
+      ? contaminationRows.filter(row => row.contaminated).length / contaminationRows.length
+      : null,
   };
 }
 
@@ -44,16 +57,20 @@ const byRepo = repos.map(repo => ({
     ...summarize(rows.filter(row => row.repo === repo && row.arm === arm)),
   })),
 }));
+const questions = repos.map(repo => ({
+  repo,
+  question: rows.find(row => row.repo === repo)?.question,
+}));
 const baseline = aggregate.find(row => row.arm === 'baseline')!;
 const compact = aggregate.find(row => row.arm === 'codebot-compact')!;
 const source = aggregate.find(row => row.arm === 'codebot-source-text')!;
-const reduction = baseline.total / source.total;
+const reduction = baseline.total !== null && source.total !== null ? baseline.total / source.total : null;
 ---
 
 <div class="agent-eval">
   <p>
     <strong>Across {run.rows.length} fresh Devin CLI/SWE-2.1 Medium sessions ({run.tasks.length} implementation tasks × {run.arms.length} arms × {run.trials_per_arm_task} trials), codebot source-text runs were correct in {percent(source.correct)} of cases
-    with a median of {number.format(source.total)} total tokens, while the baseline median was {reduction.toFixed(1)}× the codebot median.</strong>{' '}
+    with a median of {count(source.total)} total tokens, while the baseline median was {reduction === null ? '—' : `${reduction.toFixed(1)}×`} the codebot median.</strong>{' '}
     Baseline correctness was {percent(baseline.correct)}; contaminated and incorrect sessions remain in the denominators, so compare cost alongside correctness rather than treating either number in isolation.
   </p>
 
@@ -76,15 +93,26 @@ const reduction = baseline.total / source.total;
           <td>{labels[row.arm]}</td>
           <td>{row.n}</td>
           <td>{percent(row.correct)}</td>
-          <td>{number.format(row.total)}</td>
-          <td>{number.format(row.uncached)}</td>
+          <td>{count(row.total)}</td>
+          <td>{count(row.uncached)}</td>
           <td>{seconds(row.wall)}</td>
-          <td>{row.calls}</td>
+          <td>{calls(row.calls)}</td>
           <td>{percent(row.contaminated)}</td>
         </tr>
       ))}
     </tbody>
   </table>
+
+  <p class="caveat">
+    Correctness includes timed-out sessions. Token, tool-call and contamination aggregates use exported ATIF telemetry; wall time is measured by the harness and includes timed-out sessions. {(run as any).telemetry_missing ?? 0} of {run.rows.length} sessions are missing that telemetry.
+  </p>
+
+  <details>
+    <summary>Evaluation questions</summary>
+    <ul>
+      {questions.map(({ repo, question }) => <li><strong>{repo}:</strong> {question}</li>)}
+    </ul>
+  </details>
 
   <details>
     <summary>Per-repository medians</summary>
@@ -99,10 +127,10 @@ const reduction = baseline.total / source.total;
             <tr>
               <td>{labels[row.arm]}</td>
               <td>{percent(row.correct)}</td>
-              <td>{number.format(row.total)}</td>
-              <td>{number.format(row.uncached)}</td>
+              <td>{count(row.total)}</td>
+              <td>{count(row.uncached)}</td>
               <td>{seconds(row.wall)}</td>
-              <td>{row.calls}</td>
+              <td>{calls(row.calls)}</td>
             </tr>
           ))}
         </tbody>
@@ -113,6 +141,7 @@ const reduction = baseline.total / source.total;
 
 <style>
   .agent-eval p { line-height: 1.55; }
+  .agent-eval .caveat { color: var(--sl-color-gray-3); font-size: .9rem; }
   .agent-eval strong { color: var(--sl-color-white); font-weight: 600; }
   .agent-eval table { display: table; width: 100%; font-size: .9rem; }
   .agent-eval th, .agent-eval td { text-align: right; }

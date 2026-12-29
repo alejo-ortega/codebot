@@ -17,7 +17,7 @@ import { eventCount } from '../../benchmarks/results';
 
 <AgentEval />
 
-The pilot used one manually selected implementation-location question from each pinned repository and fresh isolated sessions for every arm/trial. Contaminated sessions remain in the denominator and table. ATIF prompt tokens are cumulative model-input tokens across turns; uncached tokens subtract cached prompt tokens but are still not billing measurements. The Devin system prompt is constant across arms and dominates small single-turn sessions, so treat this as a controlled pilot rather than a statistically definitive measure of production cost.
+The pilot used one manually selected implementation-location question from each pinned repository and fresh isolated sessions for every arm/trial, with a 300-second agent cap. These are fixed illustrative questions rather than a random sample; use the 40-question CLI suite for retrieval accuracy. Contaminated sessions remain in the denominator and table. ATIF prompt tokens are cumulative model-input tokens across turns; uncached tokens subtract cached prompt tokens but are timing-sensitive and still not billing measurements. The Devin system prompt is constant across arms and dominates small single-turn sessions, so treat this as a controlled pilot rather than a statistically definitive measure of production cost.
 
 [Choosing a tool](#choosing-a-tool) · [Measuring the right job](#measuring-the-right-job) · [Retrieval limits](#retrieval-limits-shown-by-the-questions) · [Reproduce the results](#reproduce-the-results)
 
@@ -73,12 +73,21 @@ token. Response tokens are the CLI output. If that output does not contain
 at least 98% of the source bytes in the first 80 lines of the accepted target
 definition, the model adds that target window as the follow-up file read the
 agent still needs.
+
 `Tok / correct` divides the evidence cost of all attempts, including misses,
-by correct top-five answers. This is deliberately conservative and comparable
-across tools, but it is not token billing. The controlled agent pilot above is
-the end-to-end check.
+by correct top-five answers. This benchmark coverage test is stricter than
+codebot's `[complete]` marker: a large pipeline function can have useful but
+incomplete evidence when a 1,500-token budget cannot hold the whole span. The
+model is deliberately conservative and comparable across tools, but it is not
+token billing. The controlled agent pilot above is the end-to-end check.
 
 ## Retrieval limits shown by the questions
+
+End-to-end agent cost also depends on evidence sufficiency, not only rank.
+A correct compact location often still causes a targeted file read, and a
+compound pipeline question can legitimately require one even when the first
+source-bearing result is correct. The per-repository agent medians therefore
+matter more than the aggregate headline alone.
 
 The hardest cases are lexical, not indexing failures. For example, `vnode`
 is Vue's conventional abbreviation for a virtual DOM node. A local lexical
