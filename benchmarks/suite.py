@@ -805,6 +805,10 @@ def parse_task_candidates(tool: str, stdout: str):
                 owner = symbol[:pos].rsplit(".", 1)[-1].rsplit("::", 1)[-1]
                 return owner or None
 
+            def comment_line(text):
+                stripped = text.lstrip()
+                return stripped.startswith(("//", "/*", "*"))
+
             def declaration_matches(name, lines, kind=None):
                 escaped = re.escape(name)
 
@@ -812,20 +816,20 @@ def parse_task_candidates(tool: str, stdout: str):
                     return [
                         line_number
                         for line_number, text in lines
-                        if any(re.search(pattern, text) for pattern in patterns)
+                        if not comment_line(text) and any(re.search(pattern, text) for pattern in patterns)
                     ]
 
                 function_patterns = [
-                    rf"\b(?:async\s+)?def\s+{escaped}\b",
-                    rf"\bfunc\s+{escaped}\b",
-                    rf"\bfn\s+{escaped}\b",
-                    rf"\bfunction\s+{escaped}\b",
+                    rf"^\s*(?:async\s+)?def\s+{escaped}\b",
+                    rf"^\s*func\s+{escaped}\b",
+                    rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+{escaped}\b",
+                    rf"^\s*(?:export\s+)?(?:async\s+)?function\s+{escaped}\b",
                 ]
                 type_patterns = [
-                    rf"\bclass\s+{escaped}\b",
-                    rf"\btype\s+{escaped}\b",
-                    rf"\b(?:struct|enum|trait|mod|const|static)\s+{escaped}\b",
-                    rf"\b(?:interface|const|let|var)\s+{escaped}\b",
+                    rf"^\s*(?:export\s+)?class\s+{escaped}\b",
+                    rf"^\s*(?:export\s+)?type\s+{escaped}\b",
+                    rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:struct|enum|trait|mod|const|static)\s+{escaped}\b",
+                    rf"^\s*(?:export\s+)?(?:interface|const|let|var)\s+{escaped}\b",
                 ]
                 # Class/object methods often omit a declaration keyword in
                 # TypeScript and JavaScript. Require method-definition syntax
@@ -954,7 +958,7 @@ def parse_task_candidates(tool: str, stdout: str):
                 return [
                     line_number
                     for line_number, text in lines
-                    if any(re.search(pattern, text) for pattern in patterns)
+                    if not comment_line(text) and any(re.search(pattern, text) for pattern in patterns)
                 ]
 
             def owner_scope(owner, lines):

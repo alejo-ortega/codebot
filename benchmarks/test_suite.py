@@ -315,6 +315,24 @@ class ParseTaskCandidatesTest(unittest.TestCase):
         self.assertEqual(suite.parse_task_candidates("codegraph", go_output), ["main.go:2"])
         self.assertEqual(suite.parse_task_candidates("codegraph", rust_output), ["main.rs:2"])
 
+    def test_codegraph_explore_ignores_documented_example_definitions(self):
+        rust_output = """**`main.rs`** — build(function)
+
+```rust
+10	/// fn build() {}
+12	fn build() {}
+```
+"""
+        go_output = """**`main.go`** — Build(function)
+
+```go
+10	// func Build() {}
+12	func Build() {}
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", rust_output), ["main.rs:12"])
+        self.assertEqual(suite.parse_task_candidates("codegraph", go_output), ["main.go:12"])
+
     def test_codegraph_explore_uses_explicit_go_receiver(self):
         output = """**`builder.go`** — Builder.Build(method)
 
