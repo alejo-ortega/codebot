@@ -70,10 +70,13 @@ function chart(view: View, rows: Row[]) {
   const values = rows.map(row => row[key]).filter(n => n !== null);
   const ticks = [...view.ticks];
   const maximum = Math.max(...values);
-  // Keep the same origin, trim unused decades, and extend the axis when a
+  // Accuracy axes stay normalized from 0 to 100%. For logarithmic axes,
+  // keep the same origin, trim unused decades, and extend the axis when a
   // measured cost crosses the largest predefined decade.
-  while (ticks.length > 2 && maximum <= ticks[ticks.length - 2]) ticks.pop();
-  while (!accuracy && maximum > ticks[ticks.length - 1]) ticks.push(ticks[ticks.length - 1] * 10);
+  if (!accuracy) {
+    while (ticks.length > 2 && maximum <= ticks[ticks.length - 2]) ticks.pop();
+    while (maximum > ticks[ticks.length - 1]) ticks.push(ticks[ticks.length - 1] * 10);
+  }
   const position = (n: number) => accuracy ? n : Math.log10(n / ticks[0]) / (ticks.length - 1);
   const metric = (row: Row) => row[key] ?? (accuracy ? 0 : Infinity);
   const sorted = [...rows].sort((a, b) =>
