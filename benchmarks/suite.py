@@ -681,6 +681,21 @@ def parse_task_candidates(tool: str, stdout: str):
                         matches.append(line_number)
                 return matches
 
+            def receiver_matches(owner, name, lines):
+                escaped_owner = re.escape(owner)
+                escaped_name = re.escape(name)
+                patterns = [
+                    # Go methods name their receiver type explicitly.
+                    rf"\bfunc\s+\([^)]*\b\*?{escaped_owner}\b[^)]*\)\s*{escaped_name}\b",
+                    # C++/C#-style out-of-line definitions can name their owner.
+                    rf"\b{escaped_owner}\s*::\s*{escaped_name}\s*\(",
+                ]
+                return [
+                    line_number
+                    for line_number, text in lines
+                    if any(re.search(pattern, text) for pattern in patterns)
+                ]
+
             def owner_scope(owner, lines):
                 escaped = re.escape(owner)
                 scope_patterns = [
@@ -703,8 +718,11 @@ def parse_task_candidates(tool: str, stdout: str):
                 container = re.compile(r"^(\s*)(?:export\s+)?(?:impl|class|struct|interface|trait|type)\s+[A-Za-z_]")
                 for index in range(start_index + 1, len(lines)):
                     text = lines[index][1]
+                    if not text.strip():
+                        continue
+                    indent = len(text) - len(text.lstrip())
                     match = container.match(text)
-                    if match and len(match.group(1)) <= start_indent:
+                    if indent <= start_indent or (match and len(match.group(1)) <= start_indent):
                         end_index = index
                         break
                 return lines[start_index:end_index]
@@ -713,39 +731,32 @@ def parse_task_candidates(tool: str, stdout: str):
                 owner = owner_name(symbol)
                 leaf = leaf_name(symbol)
                 scoped = owner_scope(owner, lines) if owner else []
-                if ambiguous:
-                    if not scoped:
-                        return None
-                    matches = [
-                        line_number
-                        for line_number in declaration_matches(leaf, scoped)
-                        if line_number not in used_lines
-                    ]
+                if owner:
+                    declarations = declaration_matches(leaf, scoped) if scoped else []
+                    if not declarations:
+                        # Receiver syntax ties out-of-line methods to their
+                        # owner when class/impl evidence is absent or incomplete.
+                        declarations = receiver_matches(owner, leaf, lines)
+                    matches = [line_number for line_number in declarations if line_number not in used_lines]
                     return matches[0] if matches else None
-                for candidate_lines, require_owner in ((scoped, True), (lines, False)):
-                    if require_owner and not candidate_lines:
-                        continue
-                    matches = [
-                        line_number
-                        for line_number in declaration_matches(leaf, candidate_lines)
-                        if line_number not in used_lines
-                    ]
-                    if matches:
-                        return matches[0]
-                    if require_owner:
-                        continue
-                    # Without owner context a repeated leaf is ambiguous: do
-                    # not collapse distinct methods onto one declaration or
-                    # guess from an arbitrary use. Unique object properties and
-                    # local values can still use one bounded identifier mention.
-                    if ambiguous:
-                        return None
-                    escaped = re.escape(leaf)
-                    identifier = rf"(?<![A-Za-z0-9_$]){escaped}(?![A-Za-z0-9_$])"
-                    for line_number, text in candidate_lines:
-                        if line_number not in used_lines and re.search(identifier, text):
-                            return line_number
+                if ambiguous:
+                    return None
+                matches = [
+                    line_number
+                    for line_number in declaration_matches(leaf, lines)
+                    if line_number not in used_lines
+                ]
+                if matches:
+                    return matches[0]
+                # Unique object properties and local values can use one bounded
+                # identifier mention when no declaration keyword is present.
+                escaped = re.escape(leaf)
+                identifier = rf"(?<![A-Za-z0-9_$]){escaped}(?![A-Za-z0-9_$])"
+                for line_number, text in lines:
+                    if line_number not in used_lines and re.search(identifier, text):
+                        return line_number
                 return None
+
 
 
             for path, symbols, lines in blocks:

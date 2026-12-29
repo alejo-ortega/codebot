@@ -121,5 +121,30 @@ class ParseTaskCandidatesTest(unittest.TestCase):
         self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.py:9"])
 
 
+    def test_codegraph_explore_qualified_method_requires_owner_evidence(self):
+        output = """**`app.py`** — First.run(method)
+
+```python
+1	class First:
+2	    pass
+9	def run():
+10	    pass
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), [])
+
+    def test_codegraph_explore_uses_explicit_go_receiver(self):
+        output = """**`builder.go`** — Builder.Build(method)
+
+```go
+1	type Builder struct {
+2	}
+8	func (b *Builder) Build() {
+9	}
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["builder.go:8"])
+
+
 if __name__ == "__main__":
     unittest.main()
