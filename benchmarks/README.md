@@ -186,12 +186,14 @@ rather than approximated with literal text search.
 CodeGraph's markdown `explore` output is a context packet rather than a ranked
 location list. The parser preserves its explicit blast-radius symbol pointers,
 then infers at most one definition line for each symbol named in a source-file
-heading. Heading kinds distinguish methods from same-named functions;
-qualified duplicate methods require evidence inside their owner scope, and
-repeated unqualified names remain unresolved when the packet lacks enough
-context to distinguish them. Rows labeled as calls, imports or other uses may
-contribute a location only when declaration syntax is visible; they do not
-fall back to arbitrary identifier mentions. Individual evidence rows are used
+heading. Heading kinds distinguish methods from same-named functions, and
+function-valued variables require callable initializer syntax. Qualified
+duplicate methods require evidence inside their owner scope, and repeated
+unqualified names remain unresolved when the packet lacks enough context to
+distinguish them. Focused headings without kinds require visible declaration
+syntax. Rows labeled as calls, imports or other uses may contribute a location
+only when declaration syntax is visible; they do not fall back to arbitrary
+identifier mentions. Individual evidence rows are used
 for coverage and cost but are never counted as separate ranked definitions.
 This is a conservative approximation of how an agent can use that interface,
 not a claim that `explore` exposes the same ranking contract as JSON location

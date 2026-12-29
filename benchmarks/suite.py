@@ -632,7 +632,8 @@ def parse_task_candidates(tool: str, stdout: str):
             # File headings name symbols and are followed by line-numbered
             # evidence; infer at most one definition location per named symbol,
             # using the heading's kind to distinguish methods from same-named
-            # functions. Relationship rows such as calls or imports do not fall
+            # functions. Kindless focused headings require visible declaration
+            # syntax. Relationship rows such as calls or imports do not fall
             # back to arbitrary identifier mentions, and individual evidence
             # lines are not ranked results.
             def heading_symbols(description):
@@ -698,6 +699,12 @@ def parse_task_candidates(tool: str, stdout: str):
                     rf"\bfunc\s+{escaped}\b",
                     rf"\bfn\s+{escaped}\b",
                     rf"\bfunction\s+{escaped}\b",
+                    # TypeScript and JavaScript functions are often exported
+                    # as arrow functions or function expressions assigned to a
+                    # typed variable. The callable initializer is required so
+                    # unrelated constants are not treated as functions.
+                    rf"\b(?:const|let|var)\s+{escaped}\b[^=\n]*=\s*(?:async\s+)?(?:\(.+\)|[A-Za-z_$][A-Za-z0-9_$]*)\s*=>",
+                    rf"\b(?:const|let|var)\s+{escaped}\b[^=\n]*=\s*(?:async\s+)?function\b",
                 ]
                 type_patterns = [
                     rf"\bclass\s+{escaped}\b",
@@ -729,7 +736,7 @@ def parse_task_candidates(tool: str, stdout: str):
                     return matching(function_patterns) or matching([bare_method])
                 if kind in {"class", "interface", "struct", "enum", "type_alias", "constant", "variable", "property"}:
                     return matching(type_patterns)
-                return matching(function_patterns + type_patterns) or matching([bare_method])
+                return matching(function_patterns + type_patterns + method_patterns)
 
             def receiver_matches(owner, name, lines):
                 escaped_owner = re.escape(owner)
@@ -798,10 +805,12 @@ def parse_task_candidates(tool: str, stdout: str):
                 ]
                 if matches:
                     return matches[0]
+                # Focused headings do not provide kinds, so a bare mention is
+                # not enough evidence that the line is a definition.
                 # Relationship labels describe use rather than definition.
                 # Calls, imports and type references should not fall back to
                 # whichever identifier mention happens to appear first.
-                if kind not in {None, "constant", "variable", "property"}:
+                if kind not in {"constant", "variable", "property"}:
                     return None
                 # Unique object properties and local values can use one bounded
                 # identifier mention when no declaration keyword is present.

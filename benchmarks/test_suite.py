@@ -177,9 +177,20 @@ class ParseTaskCandidatesTest(unittest.TestCase):
 5	}
 ```
 """
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["dir.rs:2"])
+
+    def test_codegraph_explore_matches_typed_arrow_function(self):
+        output = """**`transformElement.ts`** — transformElement(function)
+
+```typescript
+73	export const transformElement: NodeTransform = (node, context) => {
+74	  return undefined
+75	}
+```
+"""
         self.assertEqual(
             suite.parse_task_candidates("codegraph", output),
-            ["dir.rs:2", "dir.rs:1"],
+            ["transformElement.ts:73"],
         )
 
     def test_codegraph_explore_uses_explicit_go_receiver(self):
