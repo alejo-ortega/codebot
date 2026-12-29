@@ -157,7 +157,7 @@ pub fn snapshot(db: &Connection, root: &str, indexed: i64) -> Result<Value> {
         .file_name()
         .unwrap_or_default()
         .to_string_lossy();
-    let repo = graph::git(Path::new(root), &["remote", "get-url", "origin"])
+    let repo = crate::repository::git(Path::new(root), &["remote", "get-url", "origin"])
         .ok()
         .and_then(|url| {
             let (_, slug) = url
@@ -199,8 +199,12 @@ fn open_browser(url: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-pub fn serve(port: u16, no_open: bool, json: bool) -> Result<()> {
-    let mut reply = server::request(Command::Visualize { port, no_open })?;
+pub fn serve(port: u16, no_open: bool, no_refresh: bool, json: bool) -> Result<()> {
+    let mut reply = server::request(Command::Visualize {
+        port,
+        no_open,
+        no_refresh,
+    })?;
     ensure!(
         reply["ok"] == true,
         "{}",

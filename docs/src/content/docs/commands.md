@@ -4,10 +4,12 @@ description: Every codebot command, its JSON output, exit codes, and error codes
 ---
 ## Find code
 
+`add .` starts the local server on demand and registers the repository. Use `index` to build the index ahead of time and see file counts. You can also go straight to your first query. `ask`, `search` and `visualize` build or refresh the current checkout automatically, including saved edits and branch switches. Use `--no-refresh` to read the last snapshot. If an editor preserves file sizes and timestamps, run `codebot index --verify` to check content hashes.
+
 | Command | Effect |
 | --- | --- |
-| `ask QUESTION [--lang IDS] [--kind KINDS] [--limit N] [--source] [--full] [--budget N]` | Rank definitions for a plain-language question using deterministic lexical and structural evidence. Alias `query`. Default 5, maximum 50. `--source` adds focused line-numbered evidence within the token budget; `--full` prefers whole spans. No model, no network, no key |
-| `search NAME [--lang IDS] [--kind KINDS] [--limit N] [--format detailed\|locations]` | Case-sensitive qualified name substring search, exact names first. Default 20, maximum 200. `locations` keeps only `path`, `start_line` and `end_line` |
+| `ask QUESTION [--no-refresh] [--lang IDS] [--kind KINDS] [--limit N] [--source] [--full] [--budget N]` | Rank definitions for a plain-language question using deterministic lexical and structural evidence. Alias `query`. Default 5, maximum 50. `--source` adds focused line-numbered evidence within the token budget; `--full` prefers whole spans. No model, no network, no key |
+| `search NAME [--no-refresh] [--lang IDS] [--kind KINDS] [--limit N] [--format detailed\|locations]` | Case-sensitive qualified name substring search, exact names first. Default 20, maximum 200. `locations` keeps only `path`, `start_line` and `end_line` |
 
 ```sh
 codebot index --lang python,go
@@ -21,12 +23,25 @@ codebot search Widget.render --format locations
 
 | Command | Effect |
 | --- | --- |
-| `add [path]` | Register a Git repository and discover linked worktrees |
-| `index [--lang IDS]` | Refresh the current checkout, optionally limited to comma-separated IDs |
-| `list` / `info` | Show registered checkouts / current checkout |
-| `worktree list` / `worktree sync` | Inspect / refresh registered paths from Git |
+| `add [path] [--discover\|--all\|--select NAME…]` | Register a Git repository and discover linked worktrees |
+| `index [--verify] [--lang IDS]` | Refresh the current checkout, optionally limited to comma-separated IDs |
+| `list` / `info` | Refresh the worktree list for reachable projects / inspect the current checkout |
+| `worktree list` / `worktree sync` | Reconcile registered worktrees with Git and list them |
 | `languages` | Show built-in language IDs, extensions and special filenames, even offline |
 | `remove` | Forget the current project and all linked indexes, then prune unused objects |
+
+Outside a checkout, `codebot add projects` lists Git repositories directly inside `projects`. Select numbers or ranges such as `1,3-5`, enter `all`, or cancel with `q`. For automation, discover candidates, then choose specific names or all repositories.
+
+```sh
+codebot add projects --discover --json
+codebot add projects --select api --select web --json
+# Alternatively, register every discovered repository
+codebot add projects --all --json
+```
+
+Discovery returns one candidate per Git common directory, ordered by child name. Fields are `name`, `root`, `registered` and `worktrees` (count). Registration returns the usual checkout array. JSON and non-interactive calls never prompt. Pass `--select` once per approved name or `--all` when all are in scope.
+
+New linked worktrees of registered repositories are discovered on first use. Each has its own index and reuses parsed content from identical files. `codebot worktree list` reconciles additions, moves and removals with Git. `codebot worktree sync` remains available.
 
 ## Server and maintenance
 
@@ -37,7 +52,13 @@ codebot search Widget.render --format locations
 | `doctor` | Report Git availability, paths and connectivity |
 | `update [--check]` | Install a newer GitHub release in place, or just check for one |
 | `skill show\|install\|status\|update\|uninstall` | Manage the agent skill. `--dir` sets the skills directory, in a project or your home directory |
-| `visualize [--port PORT] [--no-open]` | Serve an interactive snapshot of the indexed worktree on loopback until Ctrl+C. The default port is automatic. |
+| `visualize [--no-refresh] [--port PORT] [--no-open]` | Serve an interactive snapshot of the indexed worktree on loopback until Ctrl+C. The default port is automatic. |
+
+The server runs until stopped. Concurrent launches share one process. If the server is incompatible, ensure other clients have finished, then run `codebot stop` and retry. `status` and `stop` return `SERVER_UNAVAILABLE` when stopped.
+
+`codebot stop` stops the server and keeps the index on disk. The next repository command starts it again. `codebot doctor` checks Git, storage and connectivity without starting the server.
+
+`info` checks the checkout without refreshing it. `coverage` describes the last index (missing, partial, full) and `freshness` compares it with disk (missing, stale, current). `index` reports `verified` when hash verification was requested. `status` includes `protocol` and `compatible`. `doctor` reports `git_version`, `server_status`, `socket`, `log` and `storage` checks. Neither probe starts the server.
 
 ## Output formats
 
@@ -59,12 +80,12 @@ By default, `ask` and `search` print compact line-oriented output for people and
 | `data.results` | `ask`, `search` | Matching definitions, best first |
 | `data.truncated` | `ask`, `search` | `true` if there are more matches than `--limit` allowed |
 | `data.terms` | `ask` | The words searched, after filler words and endings are removed |
-| `data.indexed_at` | `search`, `info` | Last index time, in Unix seconds |
+| `data.indexed_at` | `search`, `info` | Last change to the index, in Unix seconds |
 | `data.source` | `ask --source` | Evidence mode, budget, byte count and truncation summary |
 
 `ask` results include `name`, `kind`, `path`, `start_line` and `end_line`. Container results may also include `related` implementation methods, and thin wrappers may use the same field to point at backing implementations, with the same location fields. With `--source`, results or related entries can include an `evidence` object with `text`, `complete`, `truncated`, `bytes` and the evidence line range. `search` adds `language`, `qualified_name` and `parent`; `--format locations` keeps only `path`, `start_line` and `end_line`. Paths are relative to the checkout root and line numbers start at 1.
 
-The error codes are `SERVER_UNAVAILABLE`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `INDEX_STALE`, `GIT_ERROR`, `INVALID_ARGUMENT` and `COMMAND_FAILED`. The [agent guide](../skill/#recover-from-errors) lists the fix for each one.
+The error codes are `SERVER_UNAVAILABLE`, `SELECTION_REQUIRED`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `INDEX_STALE`, `GIT_ERROR`, `INVALID_ARGUMENT` and `COMMAND_FAILED`. The [agent guide](../skill/#recover-from-errors) lists the fix for each one.
 
 ## How `ask` ranks results
 

@@ -3,7 +3,9 @@ name: codebot
 description: Find definitions, components and configuration sections across languages in a Git worktree with codebot. Use for code navigation, debugging and refactoring.
 ---
 
-Run from the target checkout. Use `codebot info --json` to check the root, last refresh and indexed languages. Run `codebot index --json` if files or branches may have changed. Partial refreshes leave other languages untouched.
+Run queries directly in the target checkout. The local server starts on demand. Registered repositories discover new linked worktrees automatically. Each worktree has its own index. Queries refresh changed files before reading, including after branch switches. Use `--no-refresh` only for intentional snapshot reads. Use `codebot info --json` for the root, `coverage` (missing, partial, full), `freshness` (missing, stale, current) and language counts. After tools preserve size and timestamps, run `codebot index --verify --json` to check content hashes.
+
+For authorized batch setup, list immediate child repositories with `codebot add projects --discover --json`. Each candidate has `name`, `root`, `registered` and a worktree count. Register approved names with `codebot add projects --select api --select web --json`. Use `codebot add projects --all --json` only when all are in scope. Replace the example paths and names. JSON never prompts.
 
 Use `codebot ask "QUESTION"` (alias `query`) when you do not know the symbol name: "how are database connections pooled", "where are URLs resolved to views". The default output is compact line-oriented text: a `terms` line plus numbered `path:start-end kind name` results. Add `--limit 10` when the question is broad.
 
@@ -17,7 +19,8 @@ Coverage varies by language. Use text search or language tooling for callers, re
 
 On failure, rerun the command with `--json` if the machine-readable error code is needed:
 
-- `SERVER_UNAVAILABLE`: run `codebot start`.
+- `SERVER_UNAVAILABLE`: inspect `codebot doctor --json` for server status, storage and log path. Report incompatible servers before stopping shared processes.
+- `SELECTION_REQUIRED`: discover and select authorized child repositories as above.
 - `PROJECT_NOT_REGISTERED`: if authorized to register this repository, run `codebot add .`.
 - `WORKTREE_UNKNOWN`: run `codebot worktree sync`.
 - `INDEX_MISSING`: run `codebot index --json`.
@@ -33,4 +36,4 @@ If the shell cannot find `codebot`, try the executable in `~/.local/bin`. If it 
 - Linux (x86_64, ARM64) or macOS (Apple silicon): `curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash`
 - Windows (x64), in PowerShell: `irm https://codebot.alejo-ortega.xyz/install.ps1 | iex`
 
-Check `codebot --version`, then run `codebot start`, `codebot add .` and `codebot index` in order from the target checkout. If `~/.local/bin` is not on `PATH`, use the full path to the executable and tell the user how to add it. If the user declines, the platform is unsupported or a step fails, say so and fall back to text search.
+Check `codebot --version`, then run `codebot add .` from the target checkout. If `~/.local/bin` is not on `PATH`, use the full path to the executable and tell the user how to add it. If the user declines, the platform is unsupported or a step fails, say so and fall back to text search.

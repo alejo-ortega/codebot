@@ -42,7 +42,7 @@ Linux 或 macOS：curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 Windows PowerShell：irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. 运行 `codebot --version`。如果找不到命令，请使用 ~/.local/bin 下的可执行文件，并告诉我如何将该目录加入 PATH。
-2. 依次运行 `codebot start`、`codebot add .` 和 `codebot index`。
+2. 依次运行 `codebot add .` 和 `codebot index`。
 3. 如果你还没有 codebot 技能，请先问我要在所有项目中使用，还是只在当前项目中使用。然后运行 `codebot skill install --dir DIR`：所有项目使用 ~/.agents/skills，仅当前项目使用 .agents/skills。如果你是 Claude Code，请改用 ~/.claude/skills 或 .claude/skills。
 4. 运行 `codebot info`，按语言汇总已建立索引的文件数量。
 
@@ -83,12 +83,20 @@ irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 **2. 为仓库建立索引。** 在仓库内打开终端，运行：
 
 ```sh
-codebot start
 codebot add .
 codebot index
 ```
 
-`start` 启动本地服务器，`add .` 注册仓库，`index` 读取磁盘上的文件，包括尚未提交的修改。
+`add .` 会按需启动本地服务器并注册仓库。你可以运行 `index` 提前建立索引并查看文件数，也可以直接查询。
+
+在仓库外运行 `codebot add projects`，列出 `projects` 下第一层目录中的 Git 仓库。输入编号或范围（如 `1,3-5`），输入 `all` 全选，或输入 `q` 取消。自动化脚本可以先列出候选项，然后按名称选择或全选。
+
+```sh
+codebot add projects --discover --json
+codebot add projects --select api --select web --json
+# 或者注册所有发现的仓库
+codebot add projects --all --json
+```
 
 **3. 安装智能体技能。** 可以为所有项目安装，也可以只为一个项目安装。只为一个项目安装时，请在仓库根目录下运行命令。
 
@@ -108,13 +116,15 @@ codebot index
 
 - Use `codebot ask "QUESTION" --source --budget 1500` to find where a behavior is implemented. Add `--json` only for automation.
 - Use `codebot search NAME --format locations` when you know the name.
-- Run `codebot index --json` after changing files or switching branches.
+- Queries refresh automatically. Use `codebot index --verify --json` if file sizes and timestamps were preserved.
 - Treat inlined evidence as a targeted read; when it is incomplete, inspect the
   narrowest useful returned or related span. Use `rg` for strings, callers, and
   anything codebot misses.
 ```
 
-**编辑文件或切换分支后，请重新运行 `codebot index`。** 结果来自最近一次成功建立的索引。`codebot stop` 会停止服务器，索引仍保留在磁盘上。
+`ask`、`search` 和 `visualize` 会自动建立或更新当前工作树的索引，包括保存的修改和分支切换。使用 `--no-refresh` 读取上次快照。如果编辑器保留文件大小和时间戳，请运行 `codebot index --verify` 核对内容哈希。
+
+`codebot stop` 停止服务并保留磁盘索引。下次操作仓库时服务会自动启动。`codebot doctor` 检查 Git、存储和连接，不会启动服务。
 
 ## 查找代码
 
@@ -138,9 +148,11 @@ codebot index
 
 ## 使用多个 Git 工作树
 
-`codebot add .` 会自动发现关联的工作树。运行 `codebot worktree list` 查看列表，添加或移除工作树后运行 `codebot worktree sync`。每个工作树都需要单独建立索引。文件内容相同时，codebot 可以复用已有的解析结果。要只更新 Rust 和 Go 文件，请运行 `codebot index --lang rust,go`。
+已注册仓库的新关联工作树会在首次使用时自动发现。每个工作树拥有独立索引，内容相同的文件可复用解析结果。`codebot worktree list` 会根据 Git 同步新增、移动和删除的工作树。也可继续使用 `codebot worktree sync`。
 
-请将 [codebot 数据目录](https://codebot.alejo-ortega.xyz/zh/storage/)放在仓库之外。codebot 不会自动监控文件变化或清理缓存，也不做类型解析或生成函数调用图。
+只更新 Rust 和 Go 文件时，运行 `codebot index --lang rust,go`。
+
+请将 [codebot 数据目录](https://codebot.alejo-ortega.xyz/zh/storage/)放在仓库之外。codebot 按需检查文件并清理不再被引用的解析结果，不做类型解析或生成函数调用图。
 
 ## 升级
 

@@ -1,16 +1,17 @@
 use super::*;
 use crate::evidence::{EvidenceLookup, SourceEvidence, definition_evidence, evidence_allowances};
-use crate::indexer;
+use crate::indexer::Refresh;
 use crate::lexical::{
     identifier_compounds, lexical_tokens, natural_stopword, split_lexical, stem, token_match,
+};
+use crate::{
+    indexer,
+    repository::{self as repos, identity},
 };
 use anyhow::{Context, bail};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{
     collections::{HashMap, HashSet},
-    fs,
-    path::Path,
-    process::Command as Git,
     sync::Arc,
 };
 
@@ -18,7 +19,10 @@ pub fn open(path: PathBuf) -> Result<Connection> {
     let mut db = Connection::open(path)?;
     db.execute_batch("PRAGMA foreign_keys=ON")?;
     let version = db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?;
-    ensure!(version <= 5, "Database requires newer codebot");
+    ensure!(
+        version <= 6,
+        "Database requires newer codebot. Upgrade the CLI and restart the server"
+    );
     let migrated = matches!(version, 1 | 2);
     if migrated {
         db.execute_batch("PRAGMA foreign_keys=OFF")?;
@@ -101,6 +105,15 @@ pub fn open(path: PathBuf) -> Result<Connection> {
             ALTER TABLE files ADD COLUMN mtime INTEGER;",
         )?;
     }
+    if !columns.iter().any(|column| column == "stamp") {
+        tx.execute_batch("ALTER TABLE files ADD COLUMN stamp TEXT;")?;
+    }
+    if !tx
+        .prepare("SELECT 1 FROM pragma_table_info('trees') WHERE name='partial'")?
+        .exists([])?
+    {
+        tx.execute_batch("ALTER TABLE trees ADD COLUMN partial INTEGER NOT NULL DEFAULT 1;")?;
+    }
     let symbol_columns: Vec<String> = tx
         .prepare("PRAGMA table_info(symbols)")?
         .query_map([], |r| r.get::<_, String>(1))?
@@ -115,140 +128,32 @@ pub fn open(path: PathBuf) -> Result<Connection> {
     Ok(db)
 }
 
-fn identity(dir: &Path) -> Result<(String, String)> {
-    let mut current = dir.to_path_buf();
-    if current.is_file() {
-        current.pop();
-    }
-    let (root, gitdir) = loop {
-        let marker = current.join(".git");
-        match fs::metadata(&marker) {
-            Ok(meta) if meta.is_dir() => break (current.canonicalize()?, marker.canonicalize()?),
-            Ok(meta) if meta.is_file() => {
-                let contents = fs::read_to_string(&marker)?;
-                let target = contents
-                    .trim()
-                    .strip_prefix("gitdir:")
-                    .context("GIT_ERROR: invalid .git file")?
-                    .trim();
-                let target = Path::new(target);
-                let gitdir = if target.is_absolute() {
-                    target.to_path_buf()
-                } else {
-                    current.join(target)
-                }
-                .canonicalize()?;
-                break (current.canonicalize()?, gitdir);
-            }
-            Ok(_) => bail!("GIT_ERROR: invalid .git object"),
-            Err(_) if !current.pop() => bail!("GIT_ERROR: not inside a Git worktree"),
-            Err(_) => (),
-        }
-    };
-    let common = match fs::read_to_string(gitdir.join("commondir")) {
-        Ok(path) => gitdir.join(path.trim()).canonicalize()?,
-        Err(_) => gitdir,
-    };
-    fn display(path: PathBuf) -> Result<String> {
-        let spelling = path
-            .to_str()
-            .map(str::to_owned)
-            .context("GIT_ERROR: non-UTF-8 Git path")?;
-        #[cfg(windows)]
-        {
-            // Path::canonicalize returns extended-length paths (\\?\C:\repo),
-            // while Git worktree commands and existing registrations use the
-            // ordinary shell spelling with forward slashes (C:/repo).
-            let spelling = if let Some(rest) = spelling.strip_prefix(r"\\?\UNC\") {
-                format!(r"\\{rest}").replace('\\', "/")
-            } else if let Some(rest) = spelling.strip_prefix(r"\\?\") {
-                rest.replace('\\', "/")
-            } else {
-                spelling.replace('\\', "/")
-            };
-            Ok(spelling)
-        }
-        #[cfg(not(windows))]
-        Ok(spelling)
-    }
-    Ok((display(common)?, display(root)?))
-}
-
-pub(crate) fn git(dir: &Path, args: &[&str]) -> Result<String> {
-    let output = Git::new("git")
-        .args(["--no-optional-locks", "-c", "core.fsmonitor=false", "-C"])
-        .arg(dir)
-        .args(args)
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_WORK_TREE")
-        .env_remove("GIT_INDEX_FILE")
-        .env_remove("GIT_COMMON_DIR")
-        .output()
-        .context("GIT_ERROR: install Git")?;
-    ensure!(
-        output.status.success(),
-        "GIT_ERROR: {}",
-        String::from_utf8_lossy(&output.stderr).trim()
-    );
-    Ok(String::from_utf8(output.stdout)?)
-}
-
-fn paths(db: &Connection, project: Option<&str>) -> Result<Value> {
-    let mut stmt=db.prepare("SELECT project,root,indexed FROM trees WHERE ?1 IS NULL OR project=?1 ORDER BY project,root")?;
-    let rows=stmt.query_map([project],|r|Ok(json!({"project":r.get::<_,String>(0)?,"root":r.get::<_,String>(1)?,"indexed_at":r.get::<_,Option<i64>>(2)?})))?;
-    Ok(Value::Array(rows.collect::<rusqlite::Result<_>>()?))
-}
-
-fn sync(db: &mut Connection, project: &str, root: &str) -> Result<Value> {
-    let listing = git(Path::new(root), &["worktree", "list", "--porcelain", "-z"])?;
-    let roots: Vec<_> = listing
-        .split("\0\0")
-        .filter(|entry| !entry.split('\0').any(|f| f == "bare"))
-        .filter_map(|entry| entry.split('\0').next()?.strip_prefix("worktree "))
-        .collect();
-    ensure!(
-        roots.contains(&root),
-        "Current checkout missing from Git worktree list"
-    );
-    let tx = db.transaction()?;
-    tx.execute("INSERT OR IGNORE INTO projects VALUES(?)", [project])?;
-    for old in paths(&tx, Some(project))?.as_array().unwrap() {
-        let path = old["root"].as_str().unwrap();
-        if !roots.contains(&path) {
-            tx.execute("DELETE FROM trees WHERE root=?", [path])?;
-        }
-    }
-    for path in roots {
-        tx.execute(
-            "DELETE FROM trees WHERE root=? AND project<>?",
-            [path, project],
-        )?;
-        tx.execute(
-            "INSERT OR IGNORE INTO trees(root,project) VALUES(?,?)",
-            [path, project],
-        )?;
-    }
-    tx.commit()?;
-    paths(db, Some(project))
-}
-
 pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
-    match &cmd{
-        Command::Status=>return Ok(db.query_row("SELECT (SELECT count(*) FROM projects),(SELECT count(*) FROM trees)",[],|r|
-            Ok(json!({"version":env!("CARGO_PKG_VERSION"),"pid":std::process::id(),"projects":r.get::<_,i64>(0)?,"worktrees":r.get::<_,i64>(1)?})))?),
-        Command::List=>return paths(db,None),
-        _=>()
+    match &cmd {
+        Command::Status => {
+            let (projects, worktrees): (i64, i64) = db.query_row(
+                "SELECT (SELECT count(*) FROM projects),(SELECT count(*) FROM trees)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            return Ok(
+                json!({"version":env!("CARGO_PKG_VERSION"),"protocol":1,"pid":std::process::id(),"projects":projects,"worktrees":worktrees}),
+            );
+        }
+        Command::List => return repos::list(db),
+        _ => (),
     }
-    let dir = if let Command::Add { path } = &cmd {
-        cwd.join(path)
-    } else {
-        cwd
-    };
-    let (project, root) = identity(&dir)?;
+    if let Command::Add {
+        path,
+        discover,
+        all,
+        select,
+    } = cmd
+    {
+        return repos::register(db, &cwd.join(path), discover, all, select);
+    }
+    let (project, root) = identity(&cwd)?;
     let (project, root) = (project.as_str(), root.as_str());
-    if matches!(cmd, Command::Add { .. }) {
-        return sync(db, project, root);
-    }
     ensure!(
         db.prepare("SELECT 1 FROM projects WHERE id=?")?
             .exists([project])?,
@@ -260,30 +165,73 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
             tx.execute("DELETE FROM projects WHERE id=?", [project])?;
             tx.execute("DELETE FROM objects WHERE NOT EXISTS (SELECT 1 FROM files WHERE files.object=objects.id)",[])?;
             tx.commit()?;
+            clear_cache();
             return Ok(json!({"removed":project}));
         }
-        Command::Worktree(Worktree::List) => return paths(db, Some(project)),
-        Command::Worktree(Worktree::Sync) => return sync(db, project, root),
+        Command::Worktree(_) => return repos::sync(db, project, root),
         _ => (),
     }
-    let indexed: Option<i64> = db
+    let stored: Option<Option<i64>> = db
         .query_row(
             "SELECT indexed FROM trees WHERE root=? AND project=?",
             [root, project],
             |r| r.get(0),
         )
-        .optional()?
-        .context("WORKTREE_UNKNOWN: run codebot worktree sync")?;
+        .optional()?;
+    if stored.is_none() {
+        repos::sync(db, project, root)?;
+    }
+    let mut indexed = stored.flatten();
+    match &cmd {
+        Command::Ask { lang, .. } | Command::Search { lang, .. } => languages::validate(lang)?,
+        _ => (),
+    }
+    if matches!(
+        cmd,
+        Command::Ask {
+            no_refresh: false,
+            ..
+        } | Command::Search {
+            no_refresh: false,
+            ..
+        } | Command::Visualize {
+            no_refresh: false,
+            ..
+        }
+    ) {
+        indexer::index(db, root, &[], Refresh::Automatic)?;
+        indexed = db.query_row("SELECT indexed FROM trees WHERE root=?", [root], |r| {
+            r.get(0)
+        })?;
+    }
     match cmd {
         Command::Visualize { .. } => crate::visualize::snapshot(
             db,
             root,
             indexed.context("INDEX_MISSING: run codebot index")?,
         ),
-        Command::Info => Ok(
-            json!({"project":project,"root":root,"indexed_at":indexed,"languages":indexer::stats(db,root)?}),
-        ),
-        Command::Index { lang } => indexer::index(db, root, &lang),
+        Command::Info => {
+            let coverage = if indexed.is_none() {
+                "missing"
+            } else if db.query_row("SELECT partial FROM trees WHERE root=?", [root], |r| {
+                r.get::<_, bool>(0)
+            })? {
+                "partial"
+            } else {
+                "full"
+            };
+            let freshness = if indexed.is_none() {
+                json!("missing")
+            } else {
+                indexer::index(db, root, &[], Refresh::Inspect)?
+            };
+            Ok(
+                json!({"project":project,"root":root,"indexed_at":indexed,"coverage":coverage,"freshness":freshness,"languages":indexer::stats(db,root)?}),
+            )
+        }
+        Command::Index { lang, verify } => {
+            indexer::index(db, root, &lang, Refresh::Explicit { verify })
+        }
         Command::Ask {
             question,
             lang,
@@ -292,8 +240,8 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
             source,
             full,
             budget,
+            ..
         } => {
-            languages::validate(&lang)?;
             let indexed = indexed.context("INDEX_MISSING: run codebot index")?;
             ensure!((1..=50).contains(&limit), "Invalid limit");
             ensure!((256..=50000).contains(&budget), "Invalid budget");
@@ -318,8 +266,8 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
             lang,
             kind,
             format,
+            ..
         } => {
-            languages::validate(&lang)?;
             ensure!(indexed.is_some(), "INDEX_MISSING: run codebot index");
             ensure!((1..=200).contains(&limit), "Invalid limit");
             let token = query_path_token(&symbol);
@@ -817,6 +765,14 @@ thread_local! {
     static ASK_CACHE: std::cell::RefCell<AskCache> = std::cell::RefCell::new(AskCache {
         entries: HashMap::new(),
         total: 0,
+    });
+}
+
+pub fn clear_cache() {
+    ASK_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        cache.entries.clear();
+        cache.total = 0;
     });
 }
 

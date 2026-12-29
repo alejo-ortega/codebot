@@ -38,7 +38,7 @@ The installer verifies the download and puts `codebot` in `~/.local/bin`. If you
 To choose a release or install directory, set `CODEBOT_VERSION` or `CODEBOT_INSTALL_DIR`. For example, in Bash:
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.0 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.1 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 On an Intel Mac, build from source. Install stable Rust, a C compiler, and Make, then run `cargo install --locked --path .` from the root of the [codebot repository](https://github.com/alejo-ortega/codebot).
@@ -50,12 +50,13 @@ On an Intel Mac, build from source. Install stable Rust, a C compiler, and Make,
 Open a terminal anywhere inside the Git repository you want to search. Run these commands in order:
 
 ```sh
-codebot start
 codebot add .
 codebot index
 ```
 
-`start` runs the local server in the background. `add .` registers the repository. `index` reads the files on disk and records where each definition starts and ends. You don’t need to commit your changes first.
+`add .` starts the local server on demand and registers the repository. Use `index` to build the index ahead of time and see file counts. You can also go straight to your first query.
+
+Outside a checkout, `codebot add projects` lists Git repositories directly inside `projects`. Select numbers or ranges such as `1,3-5`, enter `all`, or cancel with `q`. For automation, discover candidates, then choose specific names or all repositories.
 
 Check the `files` count in the output. If it’s zero, run `codebot info` to check the project path and `codebot languages` to see which files codebot recognizes.
 
@@ -171,14 +172,14 @@ Search finds definitions, not every use. A call to a function defined in an exte
 
 ## Keep results up to date
 
-**Run `codebot index` after saving changes or switching branches.** Searches use the last completed index. codebot reuses the analysis of unchanged files.
+`ask`, `search` and `visualize` build or refresh the current checkout automatically, including saved edits and branch switches. Use `--no-refresh` to read the last snapshot. If an editor preserves file sizes and timestamps, run `codebot index --verify` to check content hashes.
 
-If you use <DocLink page="storage">linked Git worktrees</DocLink>, index each one separately. After adding or removing a worktree, run `codebot worktree sync`. In a new worktree, run `codebot index` and check `cache_hits` to see how many files reused earlier results.
+New linked worktrees of registered repositories are discovered on first use. Each has its own index and reuses parsed content from identical files. `codebot worktree list` reconciles additions, moves and removals with Git. `codebot worktree sync` remains available.
 
 ## Explore the project in your browser
 
 Run `codebot visualize` to open a local map in a WebGL browser. Press **Ctrl+K** (**Cmd+K** on macOS) to find a file or definition. Double-click a JavaScript or TypeScript file to see its direct import relationships.
 
-Press **Ctrl+C** in the terminal to close the viewer. To refresh the map after edits, index again and reopen it.
+Press **Ctrl+C** to close the viewer and reopen it to see saved changes.
 
-When you’re done, `codebot stop` stops the background server. Your index stays on disk. Next time, run `codebot start` to use it again. If you can’t connect, `codebot doctor` checks Git and the server.
+`codebot stop` stops the server and keeps the index on disk. The next repository command starts it again. `codebot doctor` checks Git, storage and connectivity without starting the server.

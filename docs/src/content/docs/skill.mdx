@@ -55,11 +55,12 @@ The agent should run `codebot ask`, open the lines it returns, and answer from t
 
 ## Work through a question
 
-**1. Check the index.** `info` shows the current checkout, when it was last indexed, and which languages it covers. Run `index` if files or branches may have changed. Unchanged files are reused.
+**1. Run a query directly.** `ask`, `search` and `visualize` build or refresh the current checkout automatically, including saved edits and branch switches. Use `--no-refresh` to read the last snapshot. If an editor preserves file sizes and timestamps, run `codebot index --verify` to check content hashes.
+
+`info` checks the checkout without refreshing it. `coverage` describes the last index (missing, partial, full) and `freshness` compares it with disk (missing, stale, current). `index` reports `verified` when hash verification was requested. `status` includes `protocol` and `compatible`. `doctor` reports `git_version`, `server_status`, `socket`, `log` and `storage` checks. Neither probe starts the server.
 
 ```sh
 codebot info --json
-codebot index --json
 ```
 
 **2. Ask.** Describe the behavior and keep the list short. The default output is compact line-oriented text:
@@ -97,7 +98,8 @@ With `--json`, a failed command returns `"ok": false` and an `error` with a `cod
 
 | `error.code` | What to do |
 | --- | --- |
-| `SERVER_UNAVAILABLE` | Run `codebot start` |
+| `SERVER_UNAVAILABLE` | `codebot doctor --json` |
+| `SELECTION_REQUIRED` | `codebot add projects --discover --json` → `--select` |
 | `PROJECT_NOT_REGISTERED` | Run `codebot add .` if you’re allowed to register the repository |
 | `WORKTREE_UNKNOWN` | Run `codebot worktree sync` |
 | `INDEX_MISSING` | Run `codebot index` |
@@ -117,7 +119,7 @@ An agent may still reach for text search by habit. A short note in your reposito
 
 - Use `codebot ask "QUESTION" --source --budget 1500` to find where a behavior is implemented. Add `--json` only for automation.
 - Use `codebot search NAME --format locations` when you know the name.
-- Run `codebot index --json` after changing files or switching branches.
+- Queries refresh automatically. Use `codebot index --verify --json` if file sizes and timestamps were preserved.
 - Treat inlined evidence as a targeted read; when it is incomplete, inspect the
   narrowest useful returned or related span. Use `rg` for strings, callers, and
   anything codebot misses.
@@ -125,14 +127,18 @@ An agent may still reach for text search by habit. A short note in your reposito
 
 ## Run agents in parallel worktrees
 
-Each Git worktree has its own index, so agents on different branches get results from their own files. In a new worktree, run:
+New linked worktrees of registered repositories are discovered on first use. Each has its own index and reuses parsed content from identical files. `codebot worktree list` reconciles additions, moves and removals with Git. `codebot worktree sync` remains available. See <DocLink page="storage">storage and worktrees</DocLink> for details.
+
+## Register multiple repositories
+
+Discovery returns one candidate per Git common directory, ordered by child name. Fields are `name`, `root`, `registered` and `worktrees` (count). Registration returns the usual checkout array. JSON and non-interactive calls never prompt. Pass `--select` once per approved name or `--all` when all are in scope.
 
 ```sh
-codebot worktree sync
-codebot index
+codebot add projects --discover --json
+codebot add projects --select api --select web --json
+# Alternatively, register every discovered repository
+codebot add projects --all --json
 ```
-
-codebot reuses the analysis of files it has already seen in another worktree. See <DocLink page="storage">storage and worktrees</DocLink> for details.
 
 ## Update or remove the skill
 

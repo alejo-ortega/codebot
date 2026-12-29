@@ -38,7 +38,7 @@ npx skills add alejo-ortega/codebot
 如需指定版本或安装目录，请设置 `CODEBOT_VERSION` 或 `CODEBOT_INSTALL_DIR`。例如，在 Bash 中运行：
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.0 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.1 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 如果你的 Mac 使用 Intel 芯片，请从源码编译。先安装 Rust 稳定版、C 编译器和 Make，再到 [codebot 仓库](https://github.com/alejo-ortega/codebot)的根目录下运行 `cargo install --locked --path .`。
@@ -50,12 +50,13 @@ curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.0 C
 在要搜索的 Git 仓库内打开终端，任意子目录都可以。依次运行：
 
 ```sh
-codebot start
 codebot add .
 codebot index
 ```
 
-`start` 在后台启动本地服务，`add .` 注册当前仓库，`index` 读取磁盘上的文件，记录每个定义的起止行号。只要把修改保存到文件里就行，无需先提交到 Git。
+`add .` 会按需启动本地服务器并注册仓库。你可以运行 `index` 提前建立索引并查看文件数，也可以直接查询。
+
+在仓库外运行 `codebot add projects`，列出 `projects` 下第一层目录中的 Git 仓库。输入编号或范围（如 `1,3-5`），输入 `all` 全选，或输入 `q` 取消。自动化脚本可以先列出候选项，然后按名称选择或全选。
 
 查看输出中的 `files` 字段。如果文件数为零，运行 `codebot info` 确认项目路径，再用 `codebot languages` 查看 codebot 能识别哪些文件。
 
@@ -171,14 +172,14 @@ codebot search render --lang python,typescript --kind method
 
 ## 更新索引
 
-**保存修改或切换分支后，请重新运行 `codebot index`。** 搜索使用最近一次成功建立的索引。文件内容没有变化时，codebot 会复用之前的解析结果。
+`ask`、`search` 和 `visualize` 会自动建立或更新当前工作树的索引，包括保存的修改和分支切换。使用 `--no-refresh` 读取上次快照。如果编辑器保留文件大小和时间戳，请运行 `codebot index --verify` 核对内容哈希。
 
-如果你使用多个<DocLink page="storage">关联的 Git 工作树</DocLink>，请分别建立索引。添加或移除工作树后，运行 `codebot worktree sync`。在新工作树中运行 `codebot index` 后，查看 `cache_hits` 就能知道有多少个文件复用了之前的解析结果。
+已注册仓库的新关联工作树会在首次使用时自动发现。每个工作树拥有独立索引，内容相同的文件可复用解析结果。`codebot worktree list` 会根据 Git 同步新增、移动和删除的工作树。也可继续使用 `codebot worktree sync`。
 
 ## 在浏览器中探索项目
 
 运行 `codebot visualize`，在支持 WebGL 的浏览器中打开本地项目结构图。按 **Ctrl+K**（macOS 上按 **Cmd+K**）搜索文件或定义。双击 JavaScript 或 TypeScript 文件，就能查看它直接导入了哪些文件，以及哪些文件导入了它。
 
-在终端按 **Ctrl+C** 关闭查看器。修改代码后，重新建立索引并打开查看器，就能看到更新后的结构图。
+按 **Ctrl+C** 关闭查看器，重新打开即可查看已保存的修改。
 
-用完后，运行 `codebot stop` 停止后台服务。索引会保留在磁盘上，下次运行 `codebot start` 即可继续使用。如果连接失败，可以运行 `codebot doctor` 检查 Git 和服务状态。
+`codebot stop` 停止服务并保留磁盘索引。下次操作仓库时服务会自动启动。`codebot doctor` 检查 Git、存储和连接，不会启动服务。

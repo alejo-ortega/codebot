@@ -1,7 +1,7 @@
-use crate::{extract::Parsers, graph::git, languages};
+use crate::{extract::Parsers, languages, repository::git};
 use anyhow::{Context, Result};
 use rayon::prelude::*;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use std::{collections::HashMap, fs, path::Path};
 
@@ -28,13 +28,16 @@ struct IndexedFile {
     lines: Option<usize>,
     size: i64,
     mtime: i64,
+    stamp: String,
+    source: Option<String>,
     symbols: Option<Vec<crate::extract::Symbol>>,
     imports: Option<Vec<String>>,
 }
 
 /// Row state loaded from the files table before scanning.
 struct FileRow {
-    object: i64,
+    key: String,
+    stamp: Option<String>,
     size: Option<i64>,
     mtime: Option<i64>,
     language: String,
@@ -52,7 +55,7 @@ enum ScanOutcome {
     OutOfSelection,
     /// Read but not usable source: drop any row, count as skipped.
     Invalid,
-    File(IndexedFile),
+    File(Box<IndexedFile>),
 }
 
 fn mtime_nanos(meta: &fs::Metadata) -> i64 {
@@ -63,49 +66,78 @@ fn mtime_nanos(meta: &fs::Metadata) -> i64 {
         .unwrap_or_default()
 }
 
-/// Inputs shared by every file in one scan: the checkout, the language
-/// selection and the object cache grammar revisions for unchanged detection.
+// Unix ctime changes even when an editor restores the original mtime.
+// Windows creation time also detects replacements. --verify bypasses both.
+#[cfg(unix)]
+fn stamp(meta: &fs::Metadata) -> String {
+    use std::os::unix::fs::MetadataExt;
+    format!(
+        "{}:{}:{}:{}",
+        meta.dev(),
+        meta.ino(),
+        meta.ctime(),
+        meta.ctime_nsec()
+    )
+}
+#[cfg(windows)]
+fn stamp(meta: &fs::Metadata) -> String {
+    use std::os::windows::fs::MetadataExt;
+    meta.creation_time().to_string()
+}
+
 struct ScanContext<'a> {
     base: &'a Path,
     wanted: &'a (dyn Fn(&str) -> bool + Sync),
     namespaces: &'a HashMap<&'static str, String>,
-    object_namespaces: &'a HashMap<i64, String>,
-    cached_objects: &'a HashMap<String, i64>,
+    verify: bool,
 }
 
 fn scan_file(
     ctx: &ScanContext,
     path: &str,
     row: Option<&FileRow>,
-    parsers: &mut Parsers,
+    retry: bool,
 ) -> Result<ScanOutcome> {
     let ScanContext {
         base,
         wanted,
         namespaces,
-        object_namespaces,
-        cached_objects,
+        verify,
     } = ctx;
     let file = base.join(path);
-    if !file.try_exists()? || !file.is_file() || file.canonicalize()? != file {
+    let known = if row.is_none() {
+        languages::detect(&file)
+    } else {
+        None
+    };
+    if row.is_none() && file.extension().is_some() && known.is_none() {
+        return Ok(ScanOutcome::Ignored);
+    }
+    let meta = match fs::symlink_metadata(&file) {
+        Ok(meta) if meta.is_file() => meta,
+        Ok(_) => return Ok(ScanOutcome::Missing),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(ScanOutcome::Missing),
+        Err(e) => return Err(e.into()),
+    };
+    if file.canonicalize()? != file {
         return Ok(ScanOutcome::Missing);
     }
-    let meta = fs::metadata(&file).with_context(|| file.display().to_string())?;
-    let (size, mtime) = (meta.len() as i64, mtime_nanos(&meta));
-    if let Some(row) = row {
-        // Identical size and timestamps mean identical content, hence the same
-        // language and hash. The stored object is reused only when it was parsed
-        // with the current grammar revision for that language.
-        let current = object_namespaces.get(&row.object).is_some_and(|ns| {
-            namespaces
-                .get(row.language.as_str())
-                .is_some_and(|want| ns == want)
-        });
-        if row.size == Some(size) && row.mtime == Some(mtime) && current {
-            return Ok(ScanOutcome::Unchanged);
-        }
+    let (size, mtime, tag) = (meta.len() as i64, mtime_nanos(&meta), stamp(&meta));
+    if !verify
+        && let Some(row) = row
+        && row.size == Some(size)
+        && row.mtime == Some(mtime)
+        && row.stamp.as_ref() == Some(&tag)
+        && let Some(ns) = namespaces.get(row.language.as_str())
+        && row.key.split_once(':').is_some_and(|(old, _)| old == ns)
+    {
+        return Ok(ScanOutcome::Unchanged);
     }
-    let known = languages::detect(&file);
+    let known = if row.is_some() {
+        languages::detect(&file)
+    } else {
+        known
+    };
     if known.is_none() && file.extension().is_some() {
         return Ok(ScanOutcome::Ignored);
     }
@@ -113,6 +145,18 @@ fn scan_file(
         return Ok(ScanOutcome::OutOfSelection);
     }
     let bytes = fs::read(&file).with_context(|| file.display().to_string())?;
+    let after = fs::symlink_metadata(&file)?;
+    if !after.is_file()
+        || bytes.len() as i64 != size
+        || after.len() != meta.len()
+        || mtime_nanos(&after) != mtime
+        || stamp(&after) != tag
+    {
+        if retry {
+            return scan_file(ctx, path, row, false);
+        }
+        anyhow::bail!("file changed during indexing. Retry codebot index")
+    }
     let lang = if let Some(language) = known {
         language
     } else {
@@ -125,26 +169,18 @@ fn scan_file(
         }
         language
     };
-    let Ok(src) = std::str::from_utf8(&bytes) else {
+    let Ok(src) = String::from_utf8(bytes) else {
         return Ok(ScanOutcome::Invalid);
     };
     if src.contains('\0') {
         return Ok(ScanOutcome::Invalid);
     }
-    let key = format!("{}:{}", namespaces[lang.id], blake3::hash(&bytes));
-    let (symbols, imports) = if cached_objects.contains_key(&key) {
-        (None, None)
-    } else {
-        let symbols = parsers
-            .extract(lang, src)
-            .with_context(|| path.to_string())?;
-        (Some(symbols), Some(parsers.imports.clone()))
-    };
+    let key = format!("{}:{}", namespaces[lang.id], blake3::hash(src.as_bytes()));
     // Component identity belongs to the path, never to shared content.
     let component = matches!(lang.id, "vue" | "svelte" | "astro")
         .then(|| file.file_stem().unwrap().to_str().unwrap().to_owned());
     let lines = component.as_ref().map(|_| src.lines().count().max(1));
-    Ok(ScanOutcome::File(IndexedFile {
+    Ok(ScanOutcome::File(Box::new(IndexedFile {
         path: path.to_owned(),
         lang,
         key,
@@ -152,13 +188,23 @@ fn scan_file(
         lines,
         size,
         mtime,
-        symbols,
-        imports,
-    }))
+        stamp: tag,
+        source: Some(src),
+        symbols: None,
+        imports: None,
+    })))
 }
 
-pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Value> {
+#[derive(PartialEq, Eq)]
+pub enum Refresh {
+    Automatic,
+    Inspect,
+    Explicit { verify: bool },
+}
+
+pub fn index(db: &mut Connection, root: &str, selected: &[String], mode: Refresh) -> Result<Value> {
     languages::validate(selected)?;
+    let verify = matches!(mode, Refresh::Explicit { verify: true });
     // Resolve the root once so the symlink check below compares like with like.
     let base = Path::new(root).canonicalize()?;
     let listing = git(
@@ -173,32 +219,25 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
         ],
     )?;
     let wanted = |id: &str| selected.is_empty() || selected.iter().any(|s| s == id);
-    let namespaces: HashMap<_, _> = languages::ALL
-        .iter()
-        .map(|language| (language.id, language.cache_namespace()))
-        .collect();
-    let mut cached_objects = HashMap::new();
-    {
-        let mut stmt = db.prepare("SELECT key,id FROM objects")?;
-        let rows = stmt.query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-        })?;
-        for row in rows {
-            let (key, id) = row?;
-            cached_objects.insert(key, id);
-        }
-    }
+    static NAMESPACES: std::sync::LazyLock<HashMap<&'static str, String>> =
+        std::sync::LazyLock::new(|| {
+            languages::ALL
+                .iter()
+                .map(|language| (language.id, language.cache_namespace()))
+                .collect()
+        });
     // Rows already stored for this root, keyed by path. They drive unchanged
     // detection during the scan and stale-row cleanup afterwards.
     let mut rows: HashMap<String, FileRow> = HashMap::new();
     {
         let mut stmt =
-            db.prepare("SELECT path,object,size,mtime,language FROM files WHERE root=?")?;
+            db.prepare("SELECT path,o.key,size,mtime,language,stamp FROM files f JOIN objects o ON f.object=o.id WHERE root=?")?;
         let existing = stmt.query_map([root], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 FileRow {
-                    object: row.get(1)?,
+                    key: row.get(1)?,
+                    stamp: row.get(5)?,
                     size: row.get(2)?,
                     mtime: row.get(3)?,
                     language: row.get(4)?,
@@ -210,27 +249,89 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
             rows.insert(path, file);
         }
     }
-    // Which grammar revision produced each cached object, for unchanged checks.
-    let object_namespaces: HashMap<i64, String> = cached_objects
-        .iter()
-        .map(|(key, id)| (*id, key.split(':').next().unwrap_or_default().to_owned()))
-        .collect();
     let scan = ScanContext {
         base: &base,
         wanted: &wanted,
-        namespaces: &namespaces,
-        object_namespaces: &object_namespaces,
-        cached_objects: &cached_objects,
+        namespaces: &NAMESPACES,
+        verify,
     };
     let paths: Vec<_> = listing.split_terminator('\0').collect();
-    let outcomes = paths
-        .par_iter()
-        .map_init(Parsers::default, |parsers, path| {
-            scan_file(&scan, path, rows.get(*path), parsers).map(|outcome| (*path, outcome))
-        })
-        .collect::<Result<Vec<_>>>()?;
-
+    let mut outcomes = Vec::with_capacity(paths.len());
+    let mut object_ids = HashMap::new();
+    let mut changed = false;
+    // Bound the number of full source buffers held during a cold scan.
+    let mut seen = std::collections::HashSet::new();
+    // Keep object lookups in one SQLite snapshot instead of opening one
+    // implicit read transaction per candidate.
     let tx = db.transaction()?;
+    let mut lookup = tx.prepare_cached("SELECT id FROM objects WHERE key=?")?;
+    for batch in paths.chunks(2048) {
+        let mut batch = batch
+            .par_iter()
+            .map(|&path| {
+                scan_file(&scan, path, rows.get(path), true)
+                    .with_context(|| format!("Cannot index {root}/{path}"))
+                    .map(|outcome| (path, outcome))
+            })
+            .collect::<Result<Vec<_>>>()?;
+
+        if mode == Refresh::Inspect {
+            for (path, outcome) in batch {
+                let existing = rows.remove(path);
+                let stale = match outcome {
+                    ScanOutcome::Unchanged => false,
+                    ScanOutcome::File(item) => existing.is_none_or(|row| row.key != item.key),
+                    _ => existing.is_some(),
+                };
+                if stale {
+                    return Ok(json!("stale"));
+                }
+            }
+            continue;
+        }
+        // Query the shared cache only for changed paths. Parse each new key once.
+        let mut pending = Vec::new();
+        {
+            for (path, outcome) in &mut batch {
+                let ScanOutcome::File(item) = outcome else {
+                    continue;
+                };
+                changed |= rows.get(*path).is_none_or(|row| row.key != item.key);
+                if seen.insert(item.key.clone()) {
+                    if let Some(id) = lookup
+                        .query_row([&item.key], |r| r.get::<_, i64>(0))
+                        .optional()?
+                    {
+                        object_ids.insert(item.key.clone(), id);
+                        item.source = None;
+                    } else {
+                        pending.push(item);
+                    }
+                } else {
+                    item.source = None;
+                }
+            }
+        }
+        pending
+            .into_par_iter()
+            .map_init(Parsers::default, |parsers, item| {
+                let source = item.source.take().unwrap();
+                item.symbols = Some(
+                    parsers
+                        .extract(item.lang, &source)
+                        .with_context(|| item.path.clone())?,
+                );
+                item.imports = Some(std::mem::take(&mut parsers.imports));
+                Ok(())
+            })
+            .collect::<Result<Vec<_>>>()?;
+
+        outcomes.append(&mut batch);
+    }
+    drop(lookup);
+    if mode == Refresh::Inspect {
+        return Ok(json!(if rows.is_empty() { "current" } else { "stale" }));
+    }
     // Reconcile only what changed instead of rewriting every row: drop rows for
     // paths that vanished or stopped being usable source, limited to the
     // languages this refresh is responsible for.
@@ -259,7 +360,7 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
     }
     let mut counts = HashMap::new();
     let (mut parsed, mut hits, mut unchanged, mut skipped) = (0, 0, 0, 0);
-    let mut object_ids = cached_objects;
+
     let mut new_objects = Vec::new();
     let in_selection =
         |language: &str| selected.is_empty() || selected.iter().any(|s| s == language);
@@ -314,8 +415,16 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
             hits += 1;
             count.1 += 1;
         }
-        tx.prepare_cached("INSERT OR REPLACE INTO files(root,path,object,language,component,lines,size,mtime) VALUES(?,?,?,?,?,?,?,?)")?
-            .execute(params![root,item.path,object_ids[&item.key],item.lang.id,item.component,item.lines,item.size,item.mtime])?;
+        if rows.get(path).is_some_and(|row| {
+            row.key == item.key
+                && row.stamp.as_ref() == Some(&item.stamp)
+                && row.mtime == Some(item.mtime)
+                && row.size == Some(item.size)
+        }) {
+            continue;
+        }
+        tx.prepare_cached("INSERT OR REPLACE INTO files(root,path,object,language,component,lines,size,mtime,stamp) VALUES(?,?,?,?,?,?,?,?,?)")?
+            .execute(params![root,item.path,object_ids[&item.key],item.lang.id,item.component,item.lines,item.size,item.mtime,item.stamp])?;
     }
     if !new_objects.is_empty() {
         let keys = serde_json::to_string(&new_objects)?;
@@ -328,16 +437,33 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
     }
     // Object entries are only a parse cache. Once every worktree has moved to a
     // newer object, the old serialized symbols/imports have no reuse value.
-    let cache_evicted = tx.execute(
+    changed |= removed > 0;
+    let cache_evicted = if changed {
+        tx.execute(
         "DELETE FROM objects WHERE NOT EXISTS (SELECT 1 FROM files WHERE files.object=objects.id)",
         [],
-    )?;
-    // Strictly increasing even for consecutive refreshes within one second, so
-    // caches keyed on this timestamp never serve stale parse results.
-    tx.execute(
-        "UPDATE trees SET indexed=max(unixepoch(),coalesce(indexed,0)+1) WHERE root=?",
+    )?
+    } else {
+        0
+    };
+    // Only a changed map invalidates the in-memory retrieval index.
+    let (missing, partial) = tx.query_row(
+        "SELECT indexed IS NULL,partial FROM trees WHERE root=?",
         [root],
+        |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),
     )?;
+    if changed || missing {
+        tx.execute("UPDATE trees SET indexed=max(unixepoch(),coalesce(indexed,0)+1),partial=? WHERE root=?",params![!selected.is_empty(),root])?;
+    } else if selected.is_empty() && partial {
+        tx.execute(
+            "UPDATE trees SET partial=0 WHERE root=? AND partial<>0",
+            [root],
+        )?;
+    }
+    if mode == Refresh::Automatic {
+        tx.commit()?;
+        return Ok(Value::Null);
+    }
     let mut summary = stats(&tx, root)?;
     summary.as_object_mut().unwrap().retain(|id, _| wanted(id));
     for (id, (parsed, hits)) in counts {
@@ -346,6 +472,6 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String]) -> Result<Val
     }
     tx.commit()?;
     Ok(
-        json!({"files":parsed+hits+unchanged,"parsed":parsed,"cache_hits":hits,"unchanged":unchanged,"skipped":skipped,"removed":removed,"cache_evicted":cache_evicted,"languages":summary}),
+        json!({"verified":verify,"files":parsed+hits+unchanged,"parsed":parsed,"cache_hits":hits,"unchanged":unchanged,"skipped":skipped,"removed":removed,"cache_evicted":cache_evicted,"languages":summary}),
     )
 }

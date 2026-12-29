@@ -3,7 +3,8 @@ CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS trees(
   root TEXT PRIMARY KEY,
   project TEXT NOT NULL REFERENCES projects ON DELETE CASCADE,
-  indexed INTEGER
+  indexed INTEGER,
+  partial INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS objects(
   id INTEGER PRIMARY KEY,
@@ -18,6 +19,7 @@ CREATE TABLE IF NOT EXISTS files(
   lines INTEGER,
   size INTEGER,
   mtime INTEGER,
+  stamp TEXT,
   PRIMARY KEY(root,path)
 );
 CREATE INDEX IF NOT EXISTS file_object ON files(object);
@@ -57,4 +59,4 @@ CREATE TABLE IF NOT EXISTS imports(
   specifier TEXT NOT NULL,
   PRIMARY KEY(object,specifier)
 );
-PRAGMA user_version=5;
+PRAGMA user_version=6;

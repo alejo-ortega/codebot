@@ -10,9 +10,9 @@ impl Sandbox {
             .current_dir(dir)
             .env("HOME", self.0.path())
             .env("USERPROFILE", self.0.path())
-            .env_remove("XDG_RUNTIME_DIR")
-            .env_remove("XDG_DATA_HOME")
-            .env_remove("XDG_STATE_HOME")
+            .env("XDG_RUNTIME_DIR", self.0.path().join(".cache"))
+            .env("XDG_DATA_HOME", self.0.path().join(".local/share"))
+            .env("XDG_STATE_HOME", self.0.path().join(".local/state"))
             .args(args);
         if json {
             command.arg("--json");
@@ -79,7 +79,7 @@ fn worktrees_share_parse_results_but_keep_separate_files() {
     );
     assert_eq!(run(&["add", "."]).as_array().unwrap().len(), 2);
     assert_eq!(
-        s.run(&root, &["search", "old"], false)["code"],
+        s.run(&root, &["search", "old", "--no-refresh"], false)["code"],
         "INDEX_MISSING"
     );
     assert_eq!(run(&["index"])["parsed"], 1);
@@ -424,7 +424,11 @@ fn ask_ranks_relevant_definitions_without_overmatching() {
     let run = |args: &[&str]| s.run(&repo, args, true);
     run(&["start"]);
     run(&["add"]);
-    let missing = s.run(&repo, &["ask", "how are querysets constructed"], false);
+    let missing = s.run(
+        &repo,
+        &["ask", "how are querysets constructed", "--no-refresh"],
+        false,
+    );
     assert_eq!(missing["code"], "INDEX_MISSING", "{missing:?}");
     run(&["index"]);
 
@@ -1041,7 +1045,13 @@ fn migrates_v3_index_and_backfills_file_metadata() {
     run(&["start"]);
     // The migrated index answers queries before any refresh.
     assert_eq!(
-        run(&["search", "migrated", "--format", "locations"])["results"][0]["path"],
+        run(&[
+            "search",
+            "migrated",
+            "--format",
+            "locations",
+            "--no-refresh"
+        ])["results"][0]["path"],
         "lib.rs"
     );
     // Rows without metadata are re-read once, then skipped while unchanged.
@@ -1103,7 +1113,7 @@ fn migrates_v2_hash_index() {
     run(&["start"]);
     run(&["add"]);
     // The converted row keeps its qualified name and answers detailed searches.
-    let hits = run(&["search", "Mod.before"]);
+    let hits = run(&["search", "Mod.before", "--no-refresh"]);
     assert_eq!(hits["results"][0]["qualified_name"], "Mod.before");
     assert_eq!(run(&["info"])["languages"]["rust"]["symbols"], 1);
     // Refreshing replaces the legacy row and backfills metadata in schema 4.
@@ -1251,7 +1261,7 @@ fn visualize_imports_are_resolved_in_each_worktree() {
     s.run(&root, &["start"], true);
     s.run(&root, &["add"], true);
     assert_eq!(
-        s.run(&root, &["visualize", "--no-open"], false)["code"],
+        s.run(&root, &["visualize", "--no-open", "--no-refresh"], false)["code"],
         "INDEX_MISSING"
     );
     s.run(&root, &["index"], true);
@@ -1261,7 +1271,9 @@ fn visualize_imports_are_resolved_in_each_worktree() {
             .current_dir(dir)
             .env("HOME", s.0.path())
             .env("USERPROFILE", s.0.path())
-            .env_remove("XDG_RUNTIME_DIR")
+            .env("XDG_RUNTIME_DIR", s.0.path().join(".cache"))
+            .env("XDG_DATA_HOME", s.0.path().join(".local/share"))
+            .env("XDG_STATE_HOME", s.0.path().join(".local/state"))
             .args(["visualize", "--no-open", "--json"])
             .stdout(Stdio::piped())
             .spawn()
@@ -1510,6 +1522,7 @@ fn handle_alpha() {}
             "--source",
             "--budget",
             "800",
+            "--no-refresh",
         ],
         false,
     );
@@ -1555,6 +1568,7 @@ fn handle_alpha() {}
             "--source",
             "--budget",
             "800",
+            "--no-refresh",
         ],
         false,
     );
@@ -1652,5 +1666,300 @@ fn ask_matches_cjk_bigrams() {
     run(&["index"]);
     let hits = run(&["ask", "where is 凭证 handled"]);
     assert_eq!(hits["results"][0]["name"], "凭证轮换", "{hits:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn lazy_start_is_shared_and_probes_are_offline() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let dir = s.0.path();
+    for command in ["status", "stop"] {
+        assert_eq!(s.run(dir, &[command], false)["code"], "SERVER_UNAVAILABLE");
+    }
+    assert_eq!(s.run(dir, &["doctor"], true)["server"], false);
+    assert!(!dir.join(".cache/codebot").exists());
+    std::thread::scope(|scope| {
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+        let threads: Vec<_> = (0..8)
+            .map(|_| {
+                let barrier = barrier.clone();
+                let sandbox = &s;
+                scope.spawn(move || {
+                    barrier.wait();
+                    assert_eq!(sandbox.run(dir, &["list"], true), serde_json::json!([]));
+                    sandbox.run(dir, &["status"], true)["pid"].clone()
+                })
+            })
+            .collect();
+        let pids: Vec<_> = threads.into_iter().map(|t| t.join().unwrap()).collect();
+        assert!(pids.iter().all(|p| p == &pids[0]));
+    });
+    assert_eq!(s.run(dir, &["start"], true), "Already running");
+    assert_eq!(s.run(dir, &["doctor"], true)["server_status"], "running");
+    for _ in 0..3 {
+        s.run(dir, &["stop"], true);
+        s.run(dir, &["list"], true);
+    }
+    s.run(dir, &["stop"], true);
+    let path = dir.join(".cache/codebot/server.sock");
+    fs::write(&path, "keep").unwrap();
+    assert_eq!(s.run(dir, &["list"], false)["code"], "SERVER_UNAVAILABLE");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "keep");
+    #[cfg(unix)]
+    {
+        fs::remove_file(&path).unwrap();
+        drop(std::os::unix::net::UnixListener::bind(&path).unwrap());
+        s.run(dir, &["list"], true);
+        s.run(dir, &["stop"], true);
+    }
+}
+
+#[test]
+fn parent_selection_is_one_level_atomic_and_non_interactive() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let parent = s.0.path().join("projects");
+    for name in ["api", "web ui", "中文", "deep/nested"] {
+        let dir = parent.join(name);
+        fs::create_dir_all(&dir).unwrap();
+        git(&dir, &["init"]);
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(parent.join("deep/nested"), parent.join("alias")).unwrap();
+    let run = |args: &[&str]| s.run(&parent, args, true);
+    assert_eq!(
+        s.run(&parent, &["add"], false)["code"],
+        "SELECTION_REQUIRED"
+    );
+    let list = run(&["add", "--discover"]);
+    assert_eq!(list.as_array().unwrap().len(), 3);
+    assert_eq!(list[0]["name"], "api");
+    assert_eq!(list[1]["name"], "web ui");
+    assert_eq!(list[2]["name"], "中文");
+    assert_eq!(
+        s.run(
+            &parent,
+            &["add", "--select", "api", "--select", "../bad"],
+            false
+        )["code"],
+        "INVALID_ARGUMENT"
+    );
+    assert_eq!(run(&["list"]), serde_json::json!([]));
+    assert_eq!(
+        run(&["add", "--select", "web ui", "--select", "api"])
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(run(&["add", "--discover"])[1]["registered"], true);
+    assert_eq!(run(&["add", "--all"]).as_array().unwrap().len(), 3);
+    assert_eq!(run(&["status"])["projects"], 3);
+    assert_eq!(
+        s.run(&parent.join("deep/nested"), &["info"], false)["code"],
+        "PROJECT_NOT_REGISTERED"
+    );
+    let text = s.raw(&parent, &["list"], false);
+    assert!(text.status.success() && text.stderr.is_empty());
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(text.contains("web ui") && !text.contains('{') && !text.contains('\x1b'));
+    run(&["stop"]);
+}
+
+#[test]
+fn automatic_refresh_tracks_content_and_preserves_snapshots() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let dir = s.0.path().join("repo");
+    fs::create_dir(&dir).unwrap();
+    git(&dir, &["init"]);
+    let file = dir.join("api.rs");
+    fs::write(&file, "fn alpha() {}").unwrap();
+    git(&dir, &["add", "."]);
+    git(&dir, &["commit", "-m", "initial"]);
+    let run = |args: &[&str]| s.run(&dir, args, true);
+    run(&["add"]);
+    assert_eq!(run(&["info"])["coverage"], "missing");
+    let first = run(&["search", "alpha"]);
+    assert_eq!(first["results"][0]["name"], "alpha");
+    assert_eq!(run(&["index"])["unchanged"], 1);
+    assert_eq!(run(&["search", "alpha"])["indexed_at"], first["indexed_at"]);
+    assert_eq!(run(&["info"])["freshness"], "current");
+    fs::write(&file, "fn bravo() {}").unwrap();
+    assert_eq!(run(&["info"])["freshness"], "stale");
+    assert_eq!(
+        run(&["search", "alpha", "--no-refresh"])["results"][0]["name"],
+        "alpha"
+    );
+    assert_eq!(
+        run(&["ask", "bravo", "--source"])["results"][0]["name"],
+        "bravo"
+    );
+    let before = run(&["info"])["indexed_at"].clone();
+    assert_eq!(run(&["index", "--verify"])["parsed"], 0);
+    assert_eq!(run(&["info"])["indexed_at"], before);
+    let stamp = fs::metadata(&file).unwrap().modified().unwrap();
+    fs::write(&file, "fn delta() {}").unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(stamp)
+        .unwrap();
+    assert_eq!(run(&["index", "--verify"])["parsed"], 1);
+    assert_eq!(run(&["search", "delta"])["results"][0]["name"], "delta");
+    git(&dir, &["checkout", "-b", "other"]);
+    git(&dir, &["commit", "-am", "changed"]);
+    git(&dir, &["checkout", "--detach", "HEAD~"]);
+    assert_eq!(run(&["search", "alpha"])["results"][0]["name"], "alpha");
+    fs::rename(&file, dir.join("moved.rs")).unwrap();
+    assert_eq!(run(&["search", "alpha"])["results"][0]["path"], "moved.rs");
+    fs::write(dir.join(".gitignore"), "moved.rs\n").unwrap();
+    assert_eq!(run(&["search", "alpha"])["results"], serde_json::json!([]));
+    fs::write(&file, "fn echo() {}").unwrap();
+    fs::write(dir.join("lib.py"), "def python_only(): pass").unwrap();
+    run(&["index", "--lang", "rust"]);
+    assert_eq!(run(&["info"])["coverage"], "partial");
+    assert_eq!(run(&["info"])["freshness"], "stale");
+    assert_eq!(
+        run(&["search", "python_only"])["results"][0]["path"],
+        "lib.py"
+    );
+    assert_eq!(run(&["info"])["coverage"], "full");
+    run(&["stop"]);
+}
+
+#[test]
+fn new_linked_checkout_is_discovered_on_first_use() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let parent = s.0.path();
+    let main = parent.join("main");
+    fs::create_dir(&main).unwrap();
+    git(&main, &["init"]);
+    fs::write(main.join("sample.rs"), "fn shared() {}").unwrap();
+    git(&main, &["add", "."]);
+    git(&main, &["commit", "-m", "initial"]);
+    let run = |args: &[&str]| s.run(&main, args, true);
+    run(&["add"]);
+    run(&["index"]);
+    git(&main, &["worktree", "add", "--detach", "../linked"]);
+    let linked = parent.join("linked");
+    assert_eq!(s.run(&linked, &["index"], true)["cache_hits"], 1);
+    assert_eq!(
+        s.run(parent, &["add", "--discover"], true)
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    fs::write(linked.join("sample.rs"), "fn linked_only() {}").unwrap();
+    assert_eq!(
+        s.run(&linked, &["search", "linked_only"], true)["results"][0]["name"],
+        "linked_only"
+    );
+    assert_eq!(
+        run(&["search", "linked_only"])["results"],
+        serde_json::json!([])
+    );
+    git(&main, &["worktree", "move", "../linked", "../moved"]);
+    assert_eq!(run(&["list"]).as_array().unwrap().len(), 2);
+    assert_eq!(
+        s.run(&parent.join("moved"), &["search", "linked_only"], true)["results"][0]["name"],
+        "linked_only"
+    );
+    git(&main, &["worktree", "remove", "--force", "../moved"]);
+    assert_eq!(run(&["worktree", "list"]).as_array().unwrap().len(), 1);
+    run(&["stop"]);
+}
+
+#[test]
+fn failed_refresh_preserves_the_last_complete_snapshot() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let dir = s.0.path().join("repo");
+    fs::create_dir(&dir).unwrap();
+    git(&dir, &["init"]);
+    fs::write(dir.join("api.rs"), "fn before() {}").unwrap();
+    git(&dir, &["add", "."]);
+    let run = |args: &[&str]| s.run(&dir, args, true);
+    run(&["add"]);
+    let first = run(&["search", "before"]);
+    fs::write(dir.join("api.rs"), "fn after() {}").unwrap();
+    let index = dir.join(".git/index");
+    let bytes = fs::read(&index).unwrap();
+    fs::write(&index, b"invalid git index").unwrap();
+    let error = s.run(&dir, &["search", "after"], false);
+    assert_eq!(error["code"], "GIT_ERROR");
+    assert!(error["message"].as_str().unwrap().contains("ls-files"));
+    assert_eq!(run(&["search", "before", "--no-refresh"]), first);
+    fs::write(index, bytes).unwrap();
+    assert_eq!(run(&["search", "after"])["results"][0]["name"], "after");
+    run(&["stop"]);
+}
+
+#[test]
+fn startup_reports_database_errors_and_log_path() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let dir = s.0.path();
+    s.run(dir, &["start"], true);
+    s.run(dir, &["stop"], true);
+    let db = rusqlite::Connection::open(dir.join(".local/share/codebot/graph.sqlite")).unwrap();
+    db.execute_batch("PRAGMA user_version=999").unwrap();
+    drop(db);
+    let err = s.run(dir, &["list"], false);
+    assert_eq!(err["code"], "SERVER_UNAVAILABLE");
+    let message = err["message"].as_str().unwrap();
+    assert!(
+        message.contains("requires newer codebot") && message.contains("server.log"),
+        "{message}"
+    );
+    assert_eq!(s.run(dir, &["doctor"], true)["server"], false);
+}
+
+#[test]
+fn unchanged_queries_do_not_rewrite_files_and_verify_bypasses_matching_metadata() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let dir = s.0.path().join("repo");
+    fs::create_dir(&dir).unwrap();
+    git(&dir, &["init"]);
+    let file = dir.join("api.rs");
+    fs::write(&file, "fn first() {}").unwrap();
+    let run = |args: &[&str]| s.run(&dir, args, true);
+    run(&["add"]);
+    run(&["index"]);
+    run(&["stop"]);
+    let database = s.0.path().join(".local/share/codebot/graph.sqlite");
+    let db = rusqlite::Connection::open(&database).unwrap();
+    db.execute_batch("
+        CREATE TRIGGER forbid_insert BEFORE INSERT ON files BEGIN SELECT raise(ABORT,'file insert'); END;
+        CREATE TRIGGER forbid_update BEFORE UPDATE ON files BEGIN SELECT raise(ABORT,'file update'); END;
+        CREATE TRIGGER forbid_delete BEFORE DELETE ON files BEGIN SELECT raise(ABORT,'file delete'); END;
+    ").unwrap();
+    drop(db);
+    assert_eq!(run(&["ask", "first"])["results"][0]["name"], "first");
+    assert_eq!(run(&["index", "--verify"])["parsed"], 0);
+    run(&["stop"]);
+    let db = rusqlite::Connection::open(&database).unwrap();
+    db.execute_batch(
+        "DROP TRIGGER forbid_insert; DROP TRIGGER forbid_update; DROP TRIGGER forbid_delete;",
+    )
+    .unwrap();
+    let original: i64 = db
+        .query_row("SELECT object FROM files", [], |r| r.get(0))
+        .unwrap();
+    drop(db);
+    // Keep the old object alive in a second file, then simulate a filesystem
+    // reporting the new file's exact metadata for the old content.
+    fs::copy(&file, dir.join("copy.rs")).unwrap();
+    fs::write(&file, "fn other() {}").unwrap();
+    run(&["index"]);
+    run(&["stop"]);
+    let db = rusqlite::Connection::open(&database).unwrap();
+    db.execute("UPDATE files SET object=? WHERE path='api.rs'", [original])
+        .unwrap();
+    drop(db);
+    assert_eq!(run(&["index"])["unchanged"], 2);
+    run(&["index", "--verify"]);
+    assert_eq!(
+        run(&["search", "other", "--no-refresh"])["results"][0]["path"],
+        "api.rs"
+    );
     run(&["stop"]);
 }

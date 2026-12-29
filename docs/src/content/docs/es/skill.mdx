@@ -55,11 +55,12 @@ El agente debería ejecutar `codebot ask`, abrir las líneas que devuelve y resp
 
 ## Resuelve una pregunta paso a paso
 
-**1. Comprueba el índice.** `info` muestra el árbol de trabajo actual, cuándo se indexó por última vez y qué lenguajes incluye. Ejecuta `index` si pueden haber cambiado los archivos o la rama. Los archivos sin cambios se reutilizan.
+**1. Consulta directamente.** `ask`, `search` y `visualize` crean o actualizan el índice automáticamente, incluidos los cambios guardados y los cambios de rama. Usa `--no-refresh` para consultar la última instantánea. Si el editor conserva el tamaño y las fechas, ejecuta `codebot index --verify` para comprobar el contenido.
+
+`info` comprueba el árbol sin actualizar el índice. `coverage` indica su alcance (missing, partial, full) y `freshness` lo compara con el disco (missing, stale, current). En `index`, `verified` indica si se solicitó verificar el contenido. `status` incluye `protocol` y `compatible`. `doctor` muestra `git_version`, `server_status`, `socket`, `log` y las comprobaciones de `storage`. Ninguno de estos dos últimos comandos inicia el servidor.
 
 ```sh
 codebot info --json
-codebot index --json
 ```
 
 **2. Pregunta.** Describe el comportamiento y pide pocos resultados. La salida predeterminada es texto compacto por líneas:
@@ -97,7 +98,8 @@ Con `--json`, un comando fallido devuelve `"ok": false` y un objeto `error` con 
 
 | `error.code` | Qué hacer |
 | --- | --- |
-| `SERVER_UNAVAILABLE` | Ejecuta `codebot start` |
+| `SERVER_UNAVAILABLE` | `codebot doctor --json` |
+| `SELECTION_REQUIRED` | `codebot add projects --discover --json` → `--select` |
 | `PROJECT_NOT_REGISTERED` | Ejecuta `codebot add .` si tienes permiso para registrar el repositorio |
 | `WORKTREE_UNKNOWN` | Ejecuta `codebot worktree sync` |
 | `INDEX_MISSING` | Ejecuta `codebot index` |
@@ -117,7 +119,7 @@ Es posible que un agente siga usando la búsqueda de texto por costumbre. Una no
 
 - Use `codebot ask "QUESTION" --source --budget 1500` to find where a behavior is implemented. Add `--json` only for automation.
 - Use `codebot search NAME --format locations` when you know the name.
-- Run `codebot index --json` after changing files or switching branches.
+- Queries refresh automatically. Use `codebot index --verify --json` if file sizes and timestamps were preserved.
 - Treat inlined evidence as a targeted read; when it is incomplete, inspect the
   narrowest useful returned or related span. Use `rg` for strings, callers, and
   anything codebot misses.
@@ -125,14 +127,18 @@ Es posible que un agente siga usando la búsqueda de texto por costumbre. Una no
 
 ## Usa agentes en árboles de trabajo paralelos
 
-Cada árbol de trabajo de Git tiene su propio índice, así que los agentes de ramas distintas obtienen resultados de sus propios archivos. En un árbol nuevo, ejecuta:
+codebot detecta los nuevos árboles de trabajo vinculados de repositorios registrados al usarlos por primera vez. Cada uno tiene su propio índice y reutiliza el análisis de archivos idénticos. `codebot worktree list` consulta Git y actualiza las altas, los traslados y las bajas. También puedes usar `codebot worktree sync`. Consulta <DocLink page="storage">almacenamiento y árboles de trabajo</DocLink>.
+
+## Registra varios repositorios
+
+La detección devuelve un candidato por directorio común de Git, ordenado por nombre, con `name`, `root`, `registered` y `worktrees` (cantidad). El registro devuelve la lista habitual de árboles. Las llamadas con JSON o sin terminal nunca preguntan. Repite `--select` por cada nombre autorizado o usa `--all` si todos están autorizados.
 
 ```sh
-codebot worktree sync
-codebot index
+codebot add projects --discover --json
+codebot add projects --select api --select web --json
+# Como alternativa, registra todos los repositorios encontrados
+codebot add projects --all --json
 ```
-
-codebot reutiliza el análisis de los archivos que ya ha visto en otro árbol. Consulta los detalles en <DocLink page="storage">almacenamiento y árboles de trabajo</DocLink>.
 
 ## Actualiza o elimina la habilidad
 

@@ -28,7 +28,7 @@ The real difference is what you get back. codebot returns a compact list of defi
 
 ## What each tool is best for
 
-- **codebot** — cheap, deterministic plain-language retrieval and definition lookup in multilingual Git checkouts. Built for coding agents that need a file and line fast with little output, plus optional token-budgeted source evidence, and for work across linked worktrees. Needs a running local server.
+- **codebot** — cheap, deterministic plain-language retrieval and definition lookup in multilingual Git checkouts. Built for coding agents that need a file and line fast with little output, plus optional token-budgeted source evidence, and for work across linked worktrees. Starts its local server on demand.
 - **Universal Ctags** — exact tag lookup and editor integration with very fast cold indexing. No server; the tags file is rebuilt rather than refreshed.
 - **ripgrep** — zero-setup text search in a fresh checkout. Covers comments, strings and non-code files, and never goes stale because there is no index. It cannot tell a definition from a mention.
 - **Trail** — agent workflows that want ranked task retrieval plus caller and blast-radius context, and teams adopting its shared memory of past decisions.

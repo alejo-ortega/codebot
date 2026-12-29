@@ -38,7 +38,7 @@ El instalador verifica la descarga y guarda `codebot` en `~/.local/bin`. Si la t
 Para elegir la versión o el directorio de instalación, define `CODEBOT_VERSION` o `CODEBOT_INSTALL_DIR`. Por ejemplo, en Bash:
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.0 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.1 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 En un Mac con Intel, compila codebot desde el código fuente. Instala la versión estable de Rust, un compilador de C y Make. Luego ejecuta `cargo install --locked --path .` desde la raíz del [repositorio de codebot](https://github.com/alejo-ortega/codebot).
@@ -50,12 +50,13 @@ En un Mac con Intel, compila codebot desde el código fuente. Instala la versió
 Abre una terminal en cualquier carpeta del repositorio Git donde quieras buscar. Ejecuta estos comandos en orden:
 
 ```sh
-codebot start
 codebot add .
 codebot index
 ```
 
-`start` inicia el servidor local en segundo plano. `add .` registra el repositorio. `index` lee los archivos del disco y anota dónde empieza y termina cada definición. Puedes incluir los cambios que hayas guardado sin hacer un *commit*.
+`add .` inicia el servidor local cuando hace falta y registra el repositorio. Usa `index` para crear el índice de antemano y ver el recuento de archivos. También puedes pasar directamente a la primera consulta.
+
+Fuera de un repositorio, `codebot add projects` muestra los repositorios Git del primer nivel de `projects`. Elige números o intervalos como `1,3-5`, escribe `all` o cancela con `q`. Para automatizarlo, consulta los candidatos y selecciona nombres concretos o todos los repositorios.
 
 Fíjate en el número de archivos que aparece en `files`. Si es cero, comprueba la ruta del proyecto con `codebot info` y consulta qué archivos reconoce codebot con `codebot languages`.
 
@@ -171,14 +172,14 @@ codebot search render --lang python,typescript --kind method
 
 ## Mantén el índice al día
 
-**Ejecuta `codebot index` después de guardar cambios o cambiar de rama.** Las búsquedas usan el último índice que se generó correctamente. codebot reutiliza el análisis de los archivos que siguen iguales.
+`ask`, `search` y `visualize` crean o actualizan el índice automáticamente, incluidos los cambios guardados y los cambios de rama. Usa `--no-refresh` para consultar la última instantánea. Si el editor conserva el tamaño y las fechas, ejecuta `codebot index --verify` para comprobar el contenido.
 
-Si usas <DocLink page="storage">árboles de trabajo vinculados de Git</DocLink>, crea un índice en cada uno. Después de añadir o eliminar un árbol, ejecuta `codebot worktree sync`. En el árbol nuevo, ejecuta `codebot index` y consulta `cache_hits` para saber en cuántos archivos se aprovechó el análisis anterior.
+codebot detecta los nuevos árboles de trabajo vinculados de repositorios registrados al usarlos por primera vez. Cada uno tiene su propio índice y reutiliza el análisis de archivos idénticos. `codebot worktree list` consulta Git y actualiza las altas, los traslados y las bajas. También puedes usar `codebot worktree sync`.
 
 ## Explora el proyecto en el navegador
 
 Ejecuta `codebot visualize` para abrir un mapa local en un navegador con WebGL. Pulsa **Ctrl+K** (**Cmd+K** en macOS) para buscar un archivo o una definición. Haz doble clic en un archivo JavaScript o TypeScript para ver qué archivos importa y cuáles lo importan.
 
-Pulsa **Ctrl+C** en la terminal para cerrar el visor. Para ver tus cambios en el mapa, actualiza el índice y vuelve a abrir el visor.
+Pulsa **Ctrl+C** para cerrar el visor y vuelve a abrirlo para ver los cambios guardados.
 
-Cuando termines, ejecuta `codebot stop` para detener el servidor. El índice se conserva en el disco. La próxima vez, ejecuta `codebot start` para volver a usarlo. Si no puedes conectarte, comprueba el estado de Git y del servidor con `codebot doctor`.
+`codebot stop` detiene el servidor y conserva el índice en disco. El próximo comando de repositorio lo inicia de nuevo. `codebot doctor` comprueba Git, el almacenamiento y la conexión sin iniciar el servidor.

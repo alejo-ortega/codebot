@@ -55,11 +55,12 @@ npx skills add alejo-ortega/codebot
 
 ## 完整流程
 
-**1. 检查索引。** `info` 显示当前工作树、最近一次索引时间和已索引的语言。如果文件或分支可能有变化，请运行 `index`。未更改的文件会直接复用。
+**1. 直接查询。** `ask`、`search` 和 `visualize` 会自动建立或更新当前工作树的索引，包括保存的修改和分支切换。使用 `--no-refresh` 读取上次快照。如果编辑器保留文件大小和时间戳，请运行 `codebot index --verify` 核对内容哈希。
+
+`info` 检查工作树但不更新索引。`coverage` 表示索引范围（missing、partial、full），`freshness` 表示与磁盘的比较结果（missing、stale、current）。`index` 的 `verified` 表示是否请求校验内容。`status` 包含 `protocol` 和 `compatible`。`doctor` 报告 `git_version`、`server_status`、`socket`、`log` 和 `storage` 检查结果。这两个诊断命令均不会启动服务。
 
 ```sh
 codebot info --json
-codebot index --json
 ```
 
 **2. 提问。** 描述行为，并限制结果数量。默认输出是紧凑的行格式文本：
@@ -97,7 +98,8 @@ codebot ask "how are outgoing HTTP requests prepared" --limit 2 --source --budge
 
 | `error.code` | 处理方法 |
 | --- | --- |
-| `SERVER_UNAVAILABLE` | 运行 `codebot start` |
+| `SERVER_UNAVAILABLE` | `codebot doctor --json` |
+| `SELECTION_REQUIRED` | `codebot add projects --discover --json` → `--select` |
 | `PROJECT_NOT_REGISTERED` | 如果有权注册该仓库，运行 `codebot add .` |
 | `WORKTREE_UNKNOWN` | 运行 `codebot worktree sync` |
 | `INDEX_MISSING` | 运行 `codebot index` |
@@ -117,7 +119,7 @@ codebot ask "how are outgoing HTTP requests prepared" --limit 2 --source --budge
 
 - Use `codebot ask "QUESTION" --source --budget 1500` to find where a behavior is implemented. Add `--json` only for automation.
 - Use `codebot search NAME --format locations` when you know the name.
-- Run `codebot index --json` after changing files or switching branches.
+- Queries refresh automatically. Use `codebot index --verify --json` if file sizes and timestamps were preserved.
 - Treat inlined evidence as a targeted read; when it is incomplete, inspect the
   narrowest useful returned or related span. Use `rg` for strings, callers, and
   anything codebot misses.
@@ -125,14 +127,18 @@ codebot ask "how are outgoing HTTP requests prepared" --limit 2 --source --budge
 
 ## 在多个工作树中并行运行智能体
 
-每个 Git 工作树都有自己的索引，因此不同分支上的智能体只会得到各自文件中的结果。在新工作树中运行：
+已注册仓库的新关联工作树会在首次使用时自动发现。每个工作树拥有独立索引，内容相同的文件可复用解析结果。`codebot worktree list` 会根据 Git 同步新增、移动和删除的工作树。也可继续使用 `codebot worktree sync`。详情请参阅<DocLink page="storage">存储和工作树</DocLink>。
+
+## 注册多个仓库
+
+每个 Git 公共目录只返回一个候选项，按子目录名称排序，字段为 `name`、`root`、`registered` 和 `worktrees`（数量）。注册操作仍返回工作树数组。JSON 和非交互模式不会提示输入。每个获准的名称使用一次 `--select`，全部获准时可使用 `--all`。
 
 ```sh
-codebot worktree sync
-codebot index
+codebot add projects --discover --json
+codebot add projects --select api --select web --json
+# 或者注册所有发现的仓库
+codebot add projects --all --json
 ```
-
-codebot 会复用在其他工作树中已解析过的文件。详情请参阅<DocLink page="storage">存储和工作树</DocLink>。
 
 ## 更新或删除技能
 

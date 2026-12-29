@@ -80,7 +80,6 @@ El <DocLink page="quickstart">inicio rápido</DocLink> explica cada paso.
 <Install />
 
 ```sh frame="code" title="Indexa tu repositorio"
-codebot start
 codebot add .
 codebot index
 ```
@@ -127,10 +126,10 @@ El orden es léxico y determinista. `terms` muestra qué palabras se buscaron, a
 
 ### Listo para árboles de trabajo paralelos
 
-Cada <DocLink page="storage">árbol de trabajo de Git</DocLink> tiene su propio índice y los archivos idénticos se analizan una sola vez. Los agentes de ramas distintas no ven el código de los demás.
+codebot detecta los nuevos árboles de trabajo vinculados de repositorios registrados al usarlos por primera vez. Cada uno tiene su propio índice y reutiliza el análisis de archivos idénticos. `codebot worktree list` consulta Git y actualiza las altas, los traslados y las bajas. También puedes usar `codebot worktree sync`.
 
 ```sh frame="none"
-codebot worktree sync && codebot index
+codebot worktree list
 ```
 
 </div>
@@ -184,7 +183,7 @@ codebot compara palabras. No entiende el significado, así que preguntar por “
 
 - Encontrar llamadas y referencias, o medir el impacto de un cambio
 - Buscar en cadenas, comentarios y código generado
-- Buscar en cambios que aún no has indexado
+- Buscar cambios sin guardar en el editor
 
 </div>
 </Grid>

@@ -4,10 +4,12 @@ description: codebot 的全部命令、JSON 输出、退出状态和错误码。
 ---
 ## 查找代码
 
+`add .` 会按需启动本地服务器并注册仓库。你可以运行 `index` 提前建立索引并查看文件数，也可以直接查询。 `ask`、`search` 和 `visualize` 会自动建立或更新当前工作树的索引，包括保存的修改和分支切换。使用 `--no-refresh` 读取上次快照。如果编辑器保留文件大小和时间戳，请运行 `codebot index --verify` 核对内容哈希。
+
 | 命令 | 用途 |
 | --- | --- |
-| `ask QUESTION [--lang IDS] [--kind KINDS] [--limit N] [--source] [--full] [--budget N]` | 针对自然语言问题，使用确定性的词法和结构证据为相关定义排序。别名 `query`。默认最多返回 5 条结果，上限为 50 条。`--source` 在 token 预算内加入带行号的精简证据；`--full` 优先返回完整代码范围。不使用模型、不联网、不需要密钥 |
-| `search NAME [--lang IDS] [--kind KINDS] [--limit N] [--format detailed\|locations]` | 在限定名中查找子字符串，区分大小写，完全匹配的名称优先显示。默认最多返回 20 条结果，上限为 200 条。`locations` 只保留 `path`、`start_line` 和 `end_line` |
+| `ask QUESTION [--no-refresh] [--lang IDS] [--kind KINDS] [--limit N] [--source] [--full] [--budget N]` | 针对自然语言问题，使用确定性的词法和结构证据为相关定义排序。别名 `query`。默认最多返回 5 条结果，上限为 50 条。`--source` 在 token 预算内加入带行号的精简证据；`--full` 优先返回完整代码范围。不使用模型、不联网、不需要密钥 |
+| `search NAME [--no-refresh] [--lang IDS] [--kind KINDS] [--limit N] [--format detailed\|locations]` | 在限定名中查找子字符串，区分大小写，完全匹配的名称优先显示。默认最多返回 20 条结果，上限为 200 条。`locations` 只保留 `path`、`start_line` 和 `end_line` |
 
 ```sh
 codebot index --lang python,go
@@ -21,12 +23,25 @@ codebot search Widget.render --format locations
 
 | 命令 | 用途 |
 | --- | --- |
-| `add [path]` | 注册 Git 仓库并发现关联工作树 |
-| `index [--lang IDS]` | 更新当前工作树的索引，可用逗号分隔的标识符列表限制范围 |
-| `list` / `info` | 显示已注册的工作树 / 当前工作树的信息 |
-| `worktree list` / `worktree sync` | 查看已注册的路径 / 从 Git 同步路径 |
+| `add [path] [--discover\|--all\|--select NAME…]` | 注册 Git 仓库并发现关联工作树 |
+| `index [--verify] [--lang IDS]` | 更新当前工作树的索引，可用逗号分隔的标识符列表限制范围 |
+| `list` / `info` | 更新可访问项目的工作树列表 / 检查当前工作树 |
+| `worktree list` / `worktree sync` | 与 Git 同步并列出已注册的工作树 |
 | `languages` | 显示内置语言标识符、扩展名和特殊文件名，离线时也可使用 |
 | `remove` | 注销当前项目并删除其关联的所有索引，然后清理未使用的对象 |
+
+在仓库外运行 `codebot add projects`，列出 `projects` 下第一层目录中的 Git 仓库。输入编号或范围（如 `1,3-5`），输入 `all` 全选，或输入 `q` 取消。自动化脚本可以先列出候选项，然后按名称选择或全选。
+
+```sh
+codebot add projects --discover --json
+codebot add projects --select api --select web --json
+# 或者注册所有发现的仓库
+codebot add projects --all --json
+```
+
+每个 Git 公共目录只返回一个候选项，按子目录名称排序，字段为 `name`、`root`、`registered` 和 `worktrees`（数量）。注册操作仍返回工作树数组。JSON 和非交互模式不会提示输入。每个获准的名称使用一次 `--select`，全部获准时可使用 `--all`。
+
+已注册仓库的新关联工作树会在首次使用时自动发现。每个工作树拥有独立索引，内容相同的文件可复用解析结果。`codebot worktree list` 会根据 Git 同步新增、移动和删除的工作树。也可继续使用 `codebot worktree sync`。
 
 ## 服务器和维护
 
@@ -37,7 +52,13 @@ codebot search Widget.render --format locations
 | `doctor` | 检查 Git 是否可用，并报告路径和连接状态 |
 | `update [--check]` | 从 GitHub 安装新版本，加上 `--check` 则仅检查更新 |
 | `skill show\|install\|status\|update\|uninstall` | 管理智能体技能。`--dir` 指定技能目录，可以位于项目中或用户主目录中 |
-| `visualize [--port PORT] [--no-open]` | 在本地浏览器中查看工作树索引的交互式快照。默认自动选择端口。按 Ctrl+C 停止查看器。 |
+| `visualize [--no-refresh] [--port PORT] [--no-open]` | 在本地浏览器中查看工作树索引的交互式快照。默认自动选择端口。按 Ctrl+C 停止查看器。 |
+
+服务持续运行直到停止。并发启动共用一个进程。如果版本不兼容，请等待其他客户端完成操作，然后运行 `codebot stop` 并重试。服务停止时，`status` 和 `stop` 返回 `SERVER_UNAVAILABLE`。
+
+`codebot stop` 停止服务并保留磁盘索引。下次操作仓库时服务会自动启动。`codebot doctor` 检查 Git、存储和连接，不会启动服务。
+
+`info` 检查工作树但不更新索引。`coverage` 表示索引范围（missing、partial、full），`freshness` 表示与磁盘的比较结果（missing、stale、current）。`index` 的 `verified` 表示是否请求校验内容。`status` 包含 `protocol` 和 `compatible`。`doctor` 报告 `git_version`、`server_status`、`socket`、`log` 和 `storage` 检查结果。这两个诊断命令均不会启动服务。
 
 ## 输出格式
 
@@ -59,12 +80,12 @@ codebot search Widget.render --format locations
 | `data.results` | `ask`、`search` | 匹配的定义，最佳结果在前 |
 | `data.truncated` | `ask`、`search` | 匹配项多于 `--limit` 允许的数量时为 `true` |
 | `data.terms` | `ask` | 去掉虚词和词尾后实际检索的单词 |
-| `data.indexed_at` | `search`、`info` | 最近一次索引时间（Unix 时间戳，单位为秒） |
+| `data.indexed_at` | `search`, `info` | 索引上次变化的时间（Unix 秒） |
 | `data.source` | `ask --source` | 证据模式、预算、字节数和截断摘要 |
 
 `ask` 的结果包含 `name`、`kind`、`path`、`start_line` 和 `end_line`。容器结果还可能包含带有相同位置字段的 `related` 实现方法，小型包装函数也可以用该字段指向背后的实现。使用 `--source` 时，结果或相关条目可以包含 `evidence` 对象，其中有 `text`、`complete`、`truncated`、`bytes` 和证据行范围。`search` 还包含 `language`、`qualified_name` 和 `parent`；`--format locations` 只保留 `path`、`start_line` 和 `end_line`。路径相对于工作树根目录，行号从 1 开始。
 
-错误码包括 `SERVER_UNAVAILABLE`、`PROJECT_NOT_REGISTERED`、`WORKTREE_UNKNOWN`、`INDEX_MISSING`、`INDEX_STALE`、`GIT_ERROR`、`INVALID_ARGUMENT` 和 `COMMAND_FAILED`。每个错误的处理方法见[智能体指南](../skill/#从错误中恢复)。
+错误码包括 `SERVER_UNAVAILABLE`、`SELECTION_REQUIRED`、`PROJECT_NOT_REGISTERED`、`WORKTREE_UNKNOWN`、`INDEX_MISSING`、`INDEX_STALE`、`GIT_ERROR`、`INVALID_ARGUMENT` 和 `COMMAND_FAILED`。每个错误的处理方法见[智能体指南](../skill/#从错误中恢复)。
 
 ## `ask` 如何排序
 

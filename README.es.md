@@ -49,7 +49,7 @@ Linux o macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 PowerShell en Windows: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. Ejecuta `codebot --version`. Si hace falta, usa el ejecutable de ~/.local/bin y explícame cómo añadir ese directorio al PATH.
-2. Ejecuta `codebot start`, `codebot add .` y `codebot index`, en ese orden.
+2. Ejecuta `codebot add .` y `codebot index`.
 3. Si aún no tienes la habilidad de codebot, pregúntame si la quiero en todos mis proyectos o solo en este. Ejecuta `codebot skill install --dir DIR`, donde DIR es ~/.agents/skills para todos los proyectos o .agents/skills para este. Si usas Claude Code, usa ~/.claude/skills o .claude/skills.
 4. Ejecuta `codebot info` y resume cuántos archivos se indexaron por lenguaje.
 
@@ -96,13 +96,20 @@ para añadir ese directorio al `PATH` y abre otra terminal.
 **2. Indexa tu repositorio.** En una terminal dentro de él, ejecuta:
 
 ```sh
-codebot start
 codebot add .
 codebot index
 ```
 
-`start` inicia el servidor local, `add .` registra el repositorio e `index` lee
-los archivos del disco, incluidos los cambios sin confirmar.
+`add .` inicia el servidor local cuando hace falta y registra el repositorio. Usa `index` para crear el índice de antemano y ver el recuento de archivos. También puedes pasar directamente a la primera consulta.
+
+Fuera de un repositorio, `codebot add projects` muestra los repositorios Git del primer nivel de `projects`. Elige números o intervalos como `1,3-5`, escribe `all` o cancela con `q`. Para automatizarlo, consulta los candidatos y selecciona nombres concretos o todos los repositorios.
+
+```sh
+codebot add projects --discover --json
+codebot add projects --select api --select web --json
+# Como alternativa, registra todos los repositorios encontrados
+codebot add projects --all --json
+```
 
 **3. Instala la habilidad para tu agente.** Añádela a todos tus proyectos o solo a
 uno. Para un solo proyecto, ejecuta el comando desde la raíz del repositorio.
@@ -126,15 +133,15 @@ añade esto a su `AGENTS.md` o `CLAUDE.md`:
 
 - Use `codebot ask "QUESTION" --source --budget 1500` to find where a behavior is implemented. Add `--json` only for automation.
 - Use `codebot search NAME --format locations` when you know the name.
-- Run `codebot index --json` after changing files or switching branches.
+- Queries refresh automatically. Use `codebot index --verify --json` if file sizes and timestamps were preserved.
 - Treat inlined evidence as a targeted read; when it is incomplete, inspect the
   narrowest useful returned or related span. Use `rg` for strings, callers, and
   anything codebot misses.
 ```
 
-**Ejecuta `codebot index` de nuevo después de editar archivos o cambiar de rama.**
-Los resultados proceden del último índice completado. `codebot stop` detiene el
-servidor y conserva el índice en el disco.
+`ask`, `search` y `visualize` crean o actualizan el índice automáticamente, incluidos los cambios guardados y los cambios de rama. Usa `--no-refresh` para consultar la última instantánea. Si el editor conserva el tamaño y las fechas, ejecuta `codebot index --verify` para comprobar el contenido.
+
+`codebot stop` detiene el servidor y conserva el índice en disco. El próximo comando de repositorio lo inicia de nuevo. `codebot doctor` comprueba Git, el almacenamiento y la conexión sin iniciar el servidor.
 
 ## Encuentra código
 
@@ -169,16 +176,12 @@ Consulta los controles y límites en la [referencia del visor](https://codebot.a
 
 ## Trabaja con varios árboles de trabajo de Git
 
-`codebot add .` detecta los árboles de trabajo vinculados. Consulta la lista
-con `codebot worktree list` y ejecuta `codebot worktree sync` cuando añadas
-o elimines uno. Crea el índice de cada árbol por separado. Si dos archivos
-tienen el mismo contenido, codebot puede reutilizar el análisis anterior.
+codebot detecta los nuevos árboles de trabajo vinculados de repositorios registrados al usarlos por primera vez. Cada uno tiene su propio índice y reutiliza el análisis de archivos idénticos. `codebot worktree list` consulta Git y actualiza las altas, los traslados y las bajas. También puedes usar `codebot worktree sync`.
+
 Para actualizar solo los archivos de Rust y Go, usa `codebot index --lang rust,go`.
 
 Guarda los [datos de codebot](https://codebot.alejo-ortega.xyz/es/storage/)
-fuera de tus repositorios. codebot no detecta
-cambios ni limpia la caché de forma automática. Tampoco resuelve tipos ni
-genera un grafo de llamadas.
+fuera de tus repositorios. codebot comprueba los archivos al consultarlos y elimina los resultados de análisis sin referencias. No resuelve tipos ni genera un grafo de llamadas.
 
 ## Actualiza codebot
 

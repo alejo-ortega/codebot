@@ -80,7 +80,6 @@ sed -n '351,377p' src/requests/models.py
 <Install />
 
 ```sh frame="code" title="为仓库建立索引"
-codebot start
 codebot add .
 codebot index
 ```
@@ -127,10 +126,10 @@ codebot skill install
 
 ### 支持并行工作树
 
-每个 <DocLink page="storage">Git 工作树</DocLink>都有自己的索引，相同的文件只解析一次。不同分支上的智能体不会看到彼此的代码。
+已注册仓库的新关联工作树会在首次使用时自动发现。每个工作树拥有独立索引，内容相同的文件可复用解析结果。`codebot worktree list` 会根据 Git 同步新增、移动和删除的工作树。也可继续使用 `codebot worktree sync`。
 
 ```sh frame="none"
-codebot worktree sync && codebot index
+codebot worktree list
 ```
 
 </div>
@@ -184,7 +183,7 @@ codebot 匹配的是单词，并不理解语义。如果代码中没有把二者
 
 - 查找调用方和引用，或评估改动的影响
 - 搜索字符串、注释和生成的代码
-- 搜索尚未建立索引的修改
+- 搜索编辑器中尚未保存的修改
 
 </div>
 </Grid>

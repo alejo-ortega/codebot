@@ -49,7 +49,7 @@ Linux or macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 Windows PowerShell: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. Check `codebot --version`. If needed, use the executable in ~/.local/bin and tell me how to add that directory to PATH.
-2. Run `codebot start`, `codebot add .` and `codebot index` in order.
+2. Run `codebot add .` and `codebot index`.
 3. If you don't have the codebot skill yet, ask whether I want it in all my projects or only this one. Run `codebot skill install --dir DIR`, where DIR is ~/.agents/skills for all projects or .agents/skills for this one. For Claude Code, use ~/.claude/skills or .claude/skills.
 4. Run `codebot info` and summarize the file counts by language.
 
@@ -96,13 +96,20 @@ to add that directory to `PATH`, then open a new terminal.
 **2. Index your repository.** From a terminal inside it, run:
 
 ```sh
-codebot start
 codebot add .
 codebot index
 ```
 
-`start` launches the local server, `add .` registers the repository, and
-`index` reads the files on disk, including changes you haven’t committed.
+`add .` starts the local server on demand and registers the repository. Use `index` to build the index ahead of time and see file counts. You can also go straight to your first query.
+
+Outside a checkout, `codebot add projects` lists Git repositories directly inside `projects`. Select numbers or ranges such as `1,3-5`, enter `all`, or cancel with `q`. For automation, discover candidates, then choose specific names or all repositories.
+
+```sh
+codebot add projects --discover --json
+codebot add projects --select api --select web --json
+# Alternatively, register every discovered repository
+codebot add projects --all --json
+```
 
 **3. Install the agent skill.** Add it for all your projects or for one. For a
 single project, run the command from the repository root.
@@ -126,15 +133,15 @@ project. To make codebot the default in a repository, add this to its
 
 - Use `codebot ask "QUESTION" --source --budget 1500` to find where a behavior is implemented. Add `--json` only for automation.
 - Use `codebot search NAME --format locations` when you know the name.
-- Run `codebot index --json` after changing files or switching branches.
+- Queries refresh automatically. Use `codebot index --verify --json` if file sizes and timestamps were preserved.
 - Treat inlined evidence as a targeted read; when it is incomplete, inspect the
   narrowest useful returned or related span. Use `rg` for strings, callers, and
   anything codebot misses.
 ```
 
-**Run `codebot index` again after editing files or switching branches.**
-Results come from the last completed index. `codebot stop` stops the server
-and keeps the index on disk.
+`ask`, `search` and `visualize` build or refresh the current checkout automatically, including saved edits and branch switches. Use `--no-refresh` to read the last snapshot. If an editor preserves file sizes and timestamps, run `codebot index --verify` to check content hashes.
+
+`codebot stop` stops the server and keeps the index on disk. The next repository command starts it again. `codebot doctor` checks Git, storage and connectivity without starting the server.
 
 ## Find code
 
@@ -169,15 +176,12 @@ can read the map. Press **Ctrl+C** to close it. See the
 
 ## Use multiple Git worktrees
 
-`codebot add .` finds linked worktrees. Run `codebot worktree list` to see
-them and `codebot worktree sync` after adding or removing one. Index each
-worktree separately. Identical files can reuse earlier analysis, so the
-second pass has less work to do. To refresh just Rust and Go files, run
-`codebot index --lang rust,go`.
+New linked worktrees of registered repositories are discovered on first use. Each has its own index and reuses parsed content from identical files. `codebot worktree list` reconciles additions, moves and removals with Git. `codebot worktree sync` remains available.
+
+To refresh only Rust and Go files, run `codebot index --lang rust,go`.
 
 Keep [storage directories](https://codebot.alejo-ortega.xyz/storage/) outside your
-repositories. codebot doesn’t watch for changes,
-automatically evict cached files, resolve types, or build a call graph.
+repositories. codebot checks files on demand and removes unreferenced parse objects. It does not resolve types or build a call graph.
 
 ## Upgrade
 

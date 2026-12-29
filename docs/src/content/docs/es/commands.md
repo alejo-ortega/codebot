@@ -4,10 +4,12 @@ description: Todos los comandos de codebot, su salida JSON y sus códigos de sal
 ---
 ## Encontrar código
 
+`add .` inicia el servidor local cuando hace falta y registra el repositorio. Usa `index` para crear el índice de antemano y ver el recuento de archivos. También puedes pasar directamente a la primera consulta. `ask`, `search` y `visualize` crean o actualizan el índice automáticamente, incluidos los cambios guardados y los cambios de rama. Usa `--no-refresh` para consultar la última instantánea. Si el editor conserva el tamaño y las fechas, ejecuta `codebot index --verify` para comprobar el contenido.
+
 | Comando | Efecto |
 | --- | --- |
-| `ask QUESTION [--lang IDS] [--kind KINDS] [--limit N] [--source] [--full] [--budget N]` | Ordena las definiciones relevantes para una pregunta en lenguaje natural con evidencia léxica y estructural determinista. Alias `query`. Devuelve hasta 5 resultados por defecto y admite un máximo de 50. `--source` añade evidencia numerada dentro del presupuesto de tokens; `--full` prefiere tramos completos. Sin modelo, red ni clave |
-| `search NAME [--lang IDS] [--kind KINDS] [--limit N] [--format detailed\|locations]` | Busca coincidencias parciales en nombres cualificados, distingue mayúsculas de minúsculas y muestra primero las coincidencias exactas. Devuelve hasta 20 resultados por defecto y admite un máximo de 200. `locations` conserva solo `path`, `start_line` y `end_line` |
+| `ask QUESTION [--no-refresh] [--lang IDS] [--kind KINDS] [--limit N] [--source] [--full] [--budget N]` | Ordena las definiciones relevantes para una pregunta en lenguaje natural con evidencia léxica y estructural determinista. Alias `query`. Devuelve hasta 5 resultados por defecto y admite un máximo de 50. `--source` añade evidencia numerada dentro del presupuesto de tokens; `--full` prefiere tramos completos. Sin modelo, red ni clave |
+| `search NAME [--no-refresh] [--lang IDS] [--kind KINDS] [--limit N] [--format detailed\|locations]` | Busca coincidencias parciales en nombres cualificados, distingue mayúsculas de minúsculas y muestra primero las coincidencias exactas. Devuelve hasta 20 resultados por defecto y admite un máximo de 200. `locations` conserva solo `path`, `start_line` y `end_line` |
 
 ```sh
 codebot index --lang python,go
@@ -21,12 +23,25 @@ codebot search Widget.render --format locations
 
 | Comando | Efecto |
 | --- | --- |
-| `add [path]` | Registra un repositorio de Git y detecta los árboles de trabajo vinculados |
-| `index [--lang IDS]` | Actualiza el índice del árbol de trabajo actual; se puede limitar a una lista de identificadores separados por comas |
-| `list` / `info` | Muestra los árboles de trabajo registrados / el árbol de trabajo actual |
-| `worktree list` / `worktree sync` | Consulta / actualiza las rutas registradas a partir de Git |
+| `add [path] [--discover\|--all\|--select NAME…]` | Registra un repositorio de Git y detecta los árboles de trabajo vinculados |
+| `index [--verify] [--lang IDS]` | Actualiza el índice del árbol de trabajo actual; se puede limitar a una lista de identificadores separados por comas |
+| `list` / `info` | Actualiza la lista de árboles de proyectos accesibles / inspecciona el árbol actual |
+| `worktree list` / `worktree sync` | Sincroniza los árboles registrados con Git y muestra la lista |
 | `languages` | Muestra los identificadores de lenguajes incorporados, sus extensiones y nombres de archivo especiales, incluso sin conexión |
 | `remove` | Elimina el registro del proyecto actual y todos sus índices vinculados, y luego limpia los objetos sin usar |
+
+Fuera de un repositorio, `codebot add projects` muestra los repositorios Git del primer nivel de `projects`. Elige números o intervalos como `1,3-5`, escribe `all` o cancela con `q`. Para automatizarlo, consulta los candidatos y selecciona nombres concretos o todos los repositorios.
+
+```sh
+codebot add projects --discover --json
+codebot add projects --select api --select web --json
+# Como alternativa, registra todos los repositorios encontrados
+codebot add projects --all --json
+```
+
+La detección devuelve un candidato por directorio común de Git, ordenado por nombre, con `name`, `root`, `registered` y `worktrees` (cantidad). El registro devuelve la lista habitual de árboles. Las llamadas con JSON o sin terminal nunca preguntan. Repite `--select` por cada nombre autorizado o usa `--all` si todos están autorizados.
+
+codebot detecta los nuevos árboles de trabajo vinculados de repositorios registrados al usarlos por primera vez. Cada uno tiene su propio índice y reutiliza el análisis de archivos idénticos. `codebot worktree list` consulta Git y actualiza las altas, los traslados y las bajas. También puedes usar `codebot worktree sync`.
 
 ## Servidor y mantenimiento
 
@@ -37,7 +52,13 @@ codebot search Widget.render --format locations
 | `doctor` | Informa sobre la disponibilidad de Git, las rutas y la conectividad |
 | `update [--check]` | Instala una versión más reciente de GitHub o solo comprueba si hay una disponible |
 | `skill show\|install\|status\|update\|uninstall` | Gestiona la habilidad para agentes. `--dir` define el directorio de habilidades, en un proyecto o en tu directorio personal |
-| `visualize [--port PORT] [--no-open]` | Abre una vista interactiva del índice en el navegador local. El puerto se elige automáticamente. Ctrl+C detiene el visor. |
+| `visualize [--no-refresh] [--port PORT] [--no-open]` | Abre una vista interactiva del índice en el navegador local. El puerto se elige automáticamente. Ctrl+C detiene el visor. |
+
+El servidor sigue activo hasta que lo detengas. Los inicios simultáneos comparten un proceso. Si la versión es incompatible, espera a que terminen los demás clientes, ejecuta `codebot stop` y vuelve a intentarlo. Con el servidor detenido, `status` y `stop` devuelven `SERVER_UNAVAILABLE`.
+
+`codebot stop` detiene el servidor y conserva el índice en disco. El próximo comando de repositorio lo inicia de nuevo. `codebot doctor` comprueba Git, el almacenamiento y la conexión sin iniciar el servidor.
+
+`info` comprueba el árbol sin actualizar el índice. `coverage` indica su alcance (missing, partial, full) y `freshness` lo compara con el disco (missing, stale, current). En `index`, `verified` indica si se solicitó verificar el contenido. `status` incluye `protocol` y `compatible`. `doctor` muestra `git_version`, `server_status`, `socket`, `log` y las comprobaciones de `storage`. Ninguno de estos dos últimos comandos inicia el servidor.
 
 ## Formatos de salida
 
@@ -59,12 +80,12 @@ De forma predeterminada, `ask` y `search` imprimen texto compacto por líneas pa
 | `data.results` | `ask`, `search` | Definiciones que coinciden, de mejor a peor |
 | `data.truncated` | `ask`, `search` | `true` si hay más coincidencias de las que permite `--limit` |
 | `data.terms` | `ask` | Palabras buscadas, sin palabras vacías ni terminaciones |
-| `data.indexed_at` | `search`, `info` | Última indexación, en segundos Unix |
+| `data.indexed_at` | `search`, `info` | Último cambio del índice en segundos Unix |
 | `data.source` | `ask --source` | Modo de evidencia, presupuesto, bytes y resumen de truncamiento |
 
 Los resultados de `ask` incluyen `name`, `kind`, `path`, `start_line` y `end_line`. Los contenedores también pueden incluir métodos de implementación `related`, y las funciones delegadas pequeñas pueden usar el mismo campo para apuntar a la implementación subyacente, con los mismos campos de ubicación. Con `--source`, los resultados o las entradas relacionadas pueden incluir un objeto `evidence` con `text`, `complete`, `truncated`, `bytes` y el rango de líneas de la evidencia. `search` añade `language`, `qualified_name` y `parent`; `--format locations` conserva solo `path`, `start_line` y `end_line`. Las rutas son relativas a la raíz del árbol de trabajo y las líneas se cuentan desde 1.
 
-Los códigos de error son `SERVER_UNAVAILABLE`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `INDEX_STALE`, `GIT_ERROR`, `INVALID_ARGUMENT` y `COMMAND_FAILED`. La [guía para agentes](../skill/#recupérate-de-los-errores) indica cómo resolver cada uno.
+Los códigos de error son `SERVER_UNAVAILABLE`, `SELECTION_REQUIRED`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `INDEX_STALE`, `GIT_ERROR`, `INVALID_ARGUMENT` y `COMMAND_FAILED`. La [guía para agentes](../skill/#recupérate-de-los-errores) indica cómo resolver cada uno.
 
 ## Cómo ordena `ask` los resultados
 

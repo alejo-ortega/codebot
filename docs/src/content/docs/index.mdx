@@ -80,7 +80,6 @@ The <DocLink page="quickstart">quickstart</DocLink> explains each step.
 <Install />
 
 ```sh frame="code" title="Index your repository"
-codebot start
 codebot add .
 codebot index
 ```
@@ -127,10 +126,10 @@ Ranking is lexical and deterministic. `terms` shows exactly which words were sea
 
 ### Ready for parallel worktrees
 
-Each <DocLink page="storage">Git worktree</DocLink> keeps its own index, and identical files are parsed once. Agents on separate branches don’t see each other’s code.
+New linked worktrees of registered repositories are discovered on first use. Each has its own index and reuses parsed content from identical files. `codebot worktree list` reconciles additions, moves and removals with Git. `codebot worktree sync` remains available.
 
 ```sh frame="none"
-codebot worktree sync && codebot index
+codebot worktree list
 ```
 
 </div>
@@ -184,7 +183,7 @@ codebot matches words. It doesn’t understand meaning, so asking about “authe
 
 - Find callers and references, or judge the impact of a change
 - Search strings, comments, and generated code
-- Search edits you haven’t indexed yet
+- Search unsaved edits in your editor
 
 </div>
 </Grid>

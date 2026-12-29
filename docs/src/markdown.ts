@@ -18,7 +18,7 @@ const guidance = `Use codebot from inside a Git checkout:
 
 - \`codebot ask "QUESTION" --json\` when you know what the code does but not its name.
 - \`codebot search NAME --format locations --json\` when you know the name.
-- \`codebot index --json\` after files or branches change. Results come from the last completed index.
+- Queries refresh automatically. Use \`codebot index --verify --json\` if file sizes and timestamps were preserved.
 
 Results are paths and line ranges, not answers. Read the source before relying on them. Matching is lexical, so use words likely to appear in the code. Use text search for strings, callers and references. If a command fails, \`error.code\` says what to fix.`;
 
