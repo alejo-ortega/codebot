@@ -187,7 +187,10 @@ CodeGraph's markdown `explore` output is a context packet rather than a ranked
 location list. The parser preserves its explicit blast-radius symbol pointers,
 then infers at most one definition line for each symbol named in a source-file
 heading. Heading kinds distinguish methods from same-named functions, and
-function-valued variables require callable initializer syntax. Qualified
+function-valued variables require callable initializer syntax. Before matching
+TypeScript and JavaScript callables, comments, strings and regex literals are
+masked without moving line numbers; that lexical state resets wherever the
+packet omits source lines. Qualified
 duplicate methods require evidence inside their owner scope, and repeated
 unqualified names remain unresolved when the packet lacks enough context to
 distinguish them. Focused headings without kinds require visible declaration
