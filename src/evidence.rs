@@ -197,6 +197,9 @@ pub(crate) fn definition_evidence(
     };
     let file = match root_path.join(path).canonicalize() {
         Ok(path) => path,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return EvidenceLookup::Stale;
+        }
         Err(_) => return EvidenceLookup::Missing,
     };
     if !file.starts_with(&root_path) {
@@ -204,6 +207,9 @@ pub(crate) fn definition_evidence(
     }
     let bytes = match fs::read(file) {
         Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return EvidenceLookup::Stale;
+        }
         Err(_) => return EvidenceLookup::Missing,
     };
     if indexed_hash.is_empty() || blake3::hash(&bytes).to_hex().as_str() != indexed_hash {

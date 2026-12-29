@@ -653,40 +653,105 @@ def parse_task_candidates(tool: str, stdout: str):
                 if numbered and current_block is not None:
                     current_block[2].append((int(numbered.group(1)), numbered.group(2)))
 
-            def symbol_line(symbol, lines):
-                names = [symbol]
-                leaf = symbol.rsplit(".", 1)[-1].rsplit("::", 1)[-1]
-                if leaf != symbol:
-                    names.append(leaf)
-                for name in names:
-                    escaped = re.escape(name)
-                    declarations = [
-                        rf"\b(?:async\s+)?def\s+{escaped}\b",
-                        rf"\bclass\s+{escaped}\b",
-                        rf"\bfunc\s+(?:\([^)]*\)\s*)?{escaped}\b",
-                        rf"\btype\s+{escaped}\b",
-                        rf"\b(?:fn|struct|enum|trait|mod|const|static)\s+{escaped}\b",
-                        rf"\b(?:function|class|interface|type|const|let|var)\s+{escaped}\b",
-                        rf"^\s*(?:export\s+)?(?:async\s+)?{escaped}\s*\(",
+            def leaf_name(symbol):
+                return symbol.rsplit(".", 1)[-1].rsplit("::", 1)[-1]
+
+            def owner_name(symbol):
+                separators = [symbol.rfind("."), symbol.rfind("::")]
+                pos = max(separators)
+                if pos <= 0:
+                    return None
+                owner = symbol[:pos].rsplit(".", 1)[-1].rsplit("::", 1)[-1]
+                return owner or None
+
+            def declaration_matches(name, lines):
+                escaped = re.escape(name)
+                declarations = [
+                    rf"\b(?:async\s+)?def\s+{escaped}\b",
+                    rf"\bclass\s+{escaped}\b",
+                    rf"\bfunc\s+(?:\([^)]*\)\s*)?{escaped}\b",
+                    rf"\btype\s+{escaped}\b",
+                    rf"\b(?:fn|struct|enum|trait|mod|const|static)\s+{escaped}\b",
+                    rf"\b(?:function|class|interface|type|const|let|var)\s+{escaped}\b",
+                    rf"^\s*(?:export\s+)?(?:async\s+)?{escaped}\s*\(",
+                ]
+                matches = []
+                for line_number, text in lines:
+                    if any(re.search(pattern, text) for pattern in declarations):
+                        matches.append(line_number)
+                return matches
+
+            def owner_scope(owner, lines):
+                escaped = re.escape(owner)
+                scope_patterns = [
+                    rf"^\s*impl\s+{escaped}\b",
+                    rf"^\s*(?:export\s+)?class\s+{escaped}\b",
+                    rf"^\s*(?:export\s+)?(?:struct|interface|trait|type)\s+{escaped}\b",
+                ]
+                start_index = None
+                for pattern in scope_patterns:
+                    for index, (_, text) in enumerate(lines):
+                        if re.search(pattern, text):
+                            start_index = index
+                            break
+                    if start_index is not None:
+                        break
+                if start_index is None:
+                    return []
+                start_indent = len(lines[start_index][1]) - len(lines[start_index][1].lstrip())
+                end_index = len(lines)
+                container = re.compile(r"^(\s*)(?:export\s+)?(?:impl|class|struct|interface|trait|type)\s+[A-Za-z_]")
+                for index in range(start_index + 1, len(lines)):
+                    text = lines[index][1]
+                    match = container.match(text)
+                    if match and len(match.group(1)) <= start_indent:
+                        end_index = index
+                        break
+                return lines[start_index:end_index]
+
+            def symbol_line(symbol, lines, used_lines, ambiguous):
+                owner = owner_name(symbol)
+                leaf = leaf_name(symbol)
+                scoped = owner_scope(owner, lines) if owner else []
+                if ambiguous and not scoped:
+                    return None
+                for candidate_lines, require_owner in ((scoped, True), (lines, False)):
+                    if require_owner and not candidate_lines:
+                        continue
+                    matches = [
+                        line_number
+                        for line_number in declaration_matches(leaf, candidate_lines)
+                        if line_number not in used_lines
                     ]
-                    for pattern in declarations:
-                        for line_number, text in lines:
-                            if re.search(pattern, text):
-                                return line_number
-                    # Some explore headings name object properties or locally
-                    # declared values for which no common declaration keyword
-                    # exists. Use one bounded identifier mention rather than
-                    # turning every displayed evidence line into a candidate.
+                    if matches:
+                        return matches[0]
+                    if require_owner:
+                        continue
+                    # Without owner context a repeated leaf is ambiguous: do
+                    # not collapse distinct methods onto one declaration or
+                    # guess from an arbitrary use. Unique object properties and
+                    # local values can still use one bounded identifier mention.
+                    if ambiguous:
+                        return None
+                    escaped = re.escape(leaf)
                     identifier = rf"(?<![A-Za-z0-9_$]){escaped}(?![A-Za-z0-9_$])"
-                    for line_number, text in lines:
-                        if re.search(identifier, text):
+                    for line_number, text in candidate_lines:
+                        if line_number not in used_lines and re.search(identifier, text):
                             return line_number
                 return None
 
+
             for path, symbols, lines in blocks:
+                leaf_counts = {}
                 for symbol in symbols:
-                    line_number = symbol_line(symbol, lines)
+                    leaf = leaf_name(symbol)
+                    leaf_counts[leaf] = leaf_counts.get(leaf, 0) + 1
+                used_lines = set()
+                for symbol in symbols:
+                    leaf = leaf_name(symbol)
+                    line_number = symbol_line(symbol, lines, used_lines, leaf_counts[leaf] > 1)
                     if line_number is not None:
+                        used_lines.add(line_number)
                         add(path, line_number)
     elif tool == "graphify":
         for line in stdout.splitlines():

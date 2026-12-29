@@ -69,9 +69,10 @@ large source dump from being compared directly with a compact locator.
 
 CodeGraph `explore` is a markdown context packet rather than a ranked location
 list. Its explicit blast-radius symbol pointers are preserved, then at most
-one definition line is inferred for each symbol named in a file heading.
-Individual line-numbered source rows count toward coverage and cost, never as
-separate ranked definitions.
+one definition line is inferred for each symbol named in a file heading, using
+owner scopes for qualified methods. Repeated unqualified names remain
+unresolved when the packet lacks context. Individual line-numbered source rows
+count toward coverage and cost, never as separate ranked definitions.
 
 Elapsed milliseconds and stdout bytes are cost proxies, not complete agent
 bills. The benchmark therefore also models evidence cost at four bytes per

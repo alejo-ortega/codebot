@@ -1528,6 +1528,41 @@ fn handle_alpha() {}
 }
 
 #[test]
+fn ask_source_rejects_renamed_file_content() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("renameevidence");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("api.rs"),
+        "fn alpha_handler() {
+    handle_alpha();
+}
+fn handle_alpha() {}
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    fs::rename(repo.join("api.rs"), repo.join("handlers.rs")).unwrap();
+    let error = s.run(
+        &repo,
+        &[
+            "ask",
+            "how are alpha requests handled",
+            "--source",
+            "--budget",
+            "800",
+        ],
+        false,
+    );
+    assert_eq!(error["code"], "INDEX_STALE", "{error:?}");
+    run(&["stop"]);
+}
+
+#[test]
 fn ask_source_escapes_terminal_control_characters() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("controlevidence");

@@ -59,5 +59,50 @@ class ParseTaskCandidatesTest(unittest.TestCase):
         )
 
 
+    def test_codegraph_explore_separates_same_named_methods(self):
+        output = """**`src/requests/models.py`** — Request.prepare(method), PreparedRequest.prepare(method)
+
+```python
+230	class Request(RequestHooksMixin):
+231	    pass
+295	    def prepare(self):
+296	        pass
+313	class PreparedRequest(RequestHooksMixin):
+314	    pass
+351	    def prepare(
+352	        self,
+353	    ):
+354	        pass
+```
+"""
+        self.assertEqual(
+            suite.parse_task_candidates("codegraph", output),
+            ["src/requests/models.py:295", "src/requests/models.py:351"],
+        )
+
+    def test_codegraph_explore_leaves_unqualified_duplicates_unresolved(self):
+        output = """**`app.py`** — prepare(function), prepare(function)
+
+```python
+1	def prepare():
+2	    pass
+3	def prepare():
+4	    pass
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), [])
+
+
+    def test_codegraph_explore_drops_only_ambiguous_duplicate(self):
+        output = """**`app.py`** — prepare(function), prepare(function)
+
+```python
+1	def prepare():
+2	    pass
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), [])
+
+
 if __name__ == "__main__":
     unittest.main()

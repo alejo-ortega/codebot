@@ -1337,27 +1337,32 @@ fn ask_results(
     use rayon::prelude::*;
     ASK_CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
-        let mut temporary = false;
+        let mut local_index = None;
         if let Some(index) = built {
             if let Some(old) = cache.entries.remove(root) {
                 cache.total = cache.total.saturating_sub(old.token_count);
             }
             // Bound memory using postings rather than files: evidence-rich
             // definitions can carry very different numbers of lexical tokens.
-            // An oversize checkout is queried once without caching it; smaller
-            // checkouts replace the whole cache when the bounded budget fills.
+            // An oversize checkout is queried once from this local value and
+            // dropped even when evidence rendering fails; smaller checkouts
+            // replace the whole cache when the bounded budget fills.
             if index.token_count > ASK_CACHE_TOKEN_BUDGET {
-                temporary = true;
+                local_index = Some(index);
             } else {
                 if cache.total + index.token_count > ASK_CACHE_TOKEN_BUDGET {
                     cache.entries.clear();
                     cache.total = 0;
                 }
                 cache.total += index.token_count;
+                cache.entries.insert(root.to_owned(), index);
             }
-            cache.entries.insert(root.to_owned(), index);
         }
-        let index = cache.entries.get(root).unwrap();
+        let index = if let Some(index) = local_index.as_ref() {
+            index
+        } else {
+            cache.entries.get(root).unwrap()
+        };
         let candidates: Vec<&AskCandidate> = index
             .candidates
             .iter()
@@ -2051,9 +2056,6 @@ fn ask_results(
                 .collect();
             reply["idf"] = json!(idf);
             reply["index_tokens"] = json!(index.token_count);
-        }
-        if temporary {
-            cache.entries.remove(root);
         }
         Ok(reply)
     })
