@@ -33,7 +33,9 @@ Retry once. For other failures use `codebot doctor --json` and report the issue.
 
 If the shell cannot find `codebot`, try the executable in `~/.local/bin`. If it is not there either, ask the user before installing it, unless they already asked you to set codebot up. The installer needs Git and verifies its download. Do not use sudo.
 
-- Linux (x86_64, ARM64) or macOS (Apple silicon): `curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash`
+macOS binary distribution is temporarily paused. On macOS, use an existing installation or fall back to text search.
+
+- Linux (x86_64, ARM64): `curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash`
 - Windows (x64), in PowerShell: `irm https://codebot.alejo-ortega.xyz/install.ps1 | iex`
 
 Check `codebot --version`, then run `codebot add .` from the target checkout. If `~/.local/bin` is not on `PATH`, use the full path to the executable and tell the user how to add it. If the user declines, the platform is unsupported or a step fails, say so and fall back to text search.

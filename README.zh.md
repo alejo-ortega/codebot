@@ -29,7 +29,9 @@ codebot 的设计受到 [Graphify](https://github.com/Graphify-Labs/graphify)
 
 ## 设置 codebot
 
-你可以让智能体完成设置，也可以手动设置。两种方式都支持 Linux（x86_64 或 ARM64）、macOS（Apple 芯片）和 Windows（x64），并且都需要 [Git](https://git-scm.com/downloads)。
+你可以让智能体完成设置，也可以手动设置。两种方式都支持 Linux（x86_64 或 ARM64）和 Windows（x64），并且都需要 [Git](https://git-scm.com/downloads)。
+
+macOS 暂停发布新的二进制包。Mac 用户可从源码编译。使用 Apple 芯片的用户仍可设置 `CODEBOT_VERSION=0.7.0` 安装 [v0.7.0](https://github.com/alejo-ortega/codebot/releases/tag/v0.7.0)。
 
 ### 让智能体完成设置
 
@@ -38,7 +40,7 @@ codebot 的设计受到 [Graphify](https://github.com/Graphify-Labs/graphify)
 ```text
 请在当前 Git 仓库中配置 codebot。先确认系统已安装 Git，再根据我的操作系统选择相应的命令：
 
-Linux 或 macOS：curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+Linux：curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 Windows PowerShell：irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. 运行 `codebot --version`。如果找不到命令，请使用 ~/.local/bin 下的可执行文件，并告诉我如何将该目录加入 PATH。
@@ -57,7 +59,7 @@ npx skills add alejo-ortega/codebot
 
 ### 手动设置
 
-**1. 安装 codebot。** 在 Linux 或 macOS 上运行：
+**1. 安装 codebot。** 在 Linux 上运行：
 
 ```sh
 curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
@@ -76,7 +78,7 @@ irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 - 设置 `CODEBOT_VERSION` 或 `CODEBOT_INSTALL_DIR` 可以指定版本或安装目录。
 - 如需手动安装，请下载[对应平台的压缩包](https://github.com/alejo-ortega/codebot/releases/latest)和配套的 `.sha256` 文件。核对校验和后，将可执行文件解压到 `PATH` 中的某个目录。
-- 如果你的 Mac 使用 Intel 芯片，或你想从源码编译，请先安装 Rust 稳定版、C 编译器和 Make，然后在本仓库的根目录下运行 `cargo install --locked --path .`。
+- 如果你想在 macOS 或其他平台上从源码编译，请先安装 Rust 稳定版、C 编译器和 Make，然后在本仓库的根目录下运行 `cargo install --locked --path .`。
 
 </details>
 

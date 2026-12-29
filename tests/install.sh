@@ -33,6 +33,19 @@ STUB
 chmod +x "$work/stub/curl"
 PATH=$work/stub:$PATH
 
+# A default Mac install must stop before requesting a missing archive.
+mkdir "$work/mac"
+printf '%s\n' '#!/usr/bin/env bash' 'echo Darwin' > "$work/mac/uname"
+chmod +x "$work/mac/uname"
+for version in latest v0.7.1; do
+  if message=$(PATH="$work/mac:$PATH" CODEBOT_VERSION="$version" bash "$installer" 2>&1); then
+    echo "unexpected macOS install" >&2
+    exit 1
+  fi
+  [[ $message == *"macOS binaries are temporarily paused"* ]]
+done
+[ ! -e "$bin" ]
+
 if CORRUPT=1 bash "$installer"; then echo "accepted a corrupt archive" >&2; exit 1; fi
 [ ! -e "$bin" ]
 bash "$installer"

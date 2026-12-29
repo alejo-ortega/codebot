@@ -6,7 +6,9 @@ import AgentPrompt from '../../AgentPrompt.astro';
 import Install from '../../Install.astro';
 import DocLink from '../../DocLink.astro';
 
-You’ll install codebot, index a repository, and connect your coding agent. All you need is [Git](https://git-scm.com/downloads) and a repository on your computer. Choose one of the two setups below. Both work on Linux (x86_64 or ARM64), macOS (Apple silicon), and Windows (x64).
+You’ll install codebot, index a repository, and connect your coding agent. All you need is [Git](https://git-scm.com/downloads) and a repository on your computer. Choose one of the two setups below. Both work on Linux (x86_64 or ARM64) and Windows (x64).
+
+We’ve paused macOS binary releases. On a Mac, build the latest version from source. Apple silicon users can still install [v0.7.0](https://github.com/alejo-ortega/codebot/releases/tag/v0.7.0) by setting `CODEBOT_VERSION=0.7.0`.
 
 ## Set up with your agent
 
@@ -33,7 +35,7 @@ Choose the command for your system. On Windows, use PowerShell. On Linux, you’
 The installer verifies the download and puts `codebot` in `~/.local/bin`. If your terminal can’t find `codebot`, follow the installer’s instructions to add that directory to `PATH`, then open a new terminal.
 
 <details>
-<summary>Other installation options, including Intel Macs</summary>
+<summary>Other installation options, including macOS</summary>
 
 To choose a release or install directory, set `CODEBOT_VERSION` or `CODEBOT_INSTALL_DIR`. For example, in Bash:
 
@@ -41,7 +43,7 @@ To choose a release or install directory, set `CODEBOT_VERSION` or `CODEBOT_INST
 curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.1 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
-On an Intel Mac, build from source. Install stable Rust, a C compiler, and Make, then run `cargo install --locked --path .` from the root of the [codebot repository](https://github.com/alejo-ortega/codebot).
+On a Mac, build from source. Install stable Rust, a C compiler, and Make, then run `cargo install --locked --path .` from the root of the [codebot repository](https://github.com/alejo-ortega/codebot).
 
 </details>
 

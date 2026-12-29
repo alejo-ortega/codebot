@@ -6,7 +6,9 @@ import AgentPrompt from '../../../AgentPrompt.astro';
 import Install from '../../../Install.astro';
 import DocLink from '../../../DocLink.astro';
 
-Vas a instalar codebot, crear el índice de un repositorio y conectar tu agente de programación. Solo necesitas [Git](https://git-scm.com/downloads) y un repositorio en tu equipo. Elige una de las dos formas de configurarlo. Ambas funcionan en Linux (x86_64 o ARM64), macOS (chips de Apple) y Windows (x64).
+Vas a instalar codebot, crear el índice de un repositorio y conectar tu agente de programación. Solo necesitas [Git](https://git-scm.com/downloads) y un repositorio en tu equipo. Elige una de las dos formas de configurarlo. Ambas funcionan en Linux (x86_64 o ARM64) y Windows (x64).
+
+La distribución de nuevos binarios para macOS está en pausa. En un Mac, compila desde el código fuente. Si usas un chip de Apple, todavía puedes instalar [v0.7.0](https://github.com/alejo-ortega/codebot/releases/tag/v0.7.0) con `CODEBOT_VERSION=0.7.0`.
 
 ## Configúralo con tu agente
 
@@ -33,7 +35,7 @@ Elige el comando para tu sistema. En Windows, usa PowerShell. En Linux necesitas
 El instalador verifica la descarga y guarda `codebot` en `~/.local/bin`. Si la terminal no reconoce el comando `codebot`, sigue las instrucciones del instalador para añadir ese directorio al `PATH` y abre otra terminal.
 
 <details>
-<summary>Otras opciones de instalación, incluidos los Mac con Intel</summary>
+<summary>Otras opciones de instalación, incluido macOS</summary>
 
 Para elegir la versión o el directorio de instalación, define `CODEBOT_VERSION` o `CODEBOT_INSTALL_DIR`. Por ejemplo, en Bash:
 
@@ -41,7 +43,7 @@ Para elegir la versión o el directorio de instalación, define `CODEBOT_VERSION
 curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.1 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
-En un Mac con Intel, compila codebot desde el código fuente. Instala la versión estable de Rust, un compilador de C y Make. Luego ejecuta `cargo install --locked --path .` desde la raíz del [repositorio de codebot](https://github.com/alejo-ortega/codebot).
+En un Mac, compila codebot desde el código fuente. Instala la versión estable de Rust, un compilador de C y Make. Luego ejecuta `cargo install --locked --path .` desde la raíz del [repositorio de codebot](https://github.com/alejo-ortega/codebot).
 
 </details>
 

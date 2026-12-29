@@ -6,7 +6,7 @@ const { lang } = Astro.locals.starlightRoute;
 const prompts = {
   en: `Set up codebot in this Git repository. Check that Git is installed, then use the command for my platform:
 
-Linux or macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+Linux: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 Windows PowerShell: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. Check \`codebot --version\`. If needed, use the executable in ~/.local/bin and tell me how to add that directory to PATH.
@@ -17,7 +17,7 @@ Windows PowerShell: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 If a step fails, stop and show me the error. Do not use sudo or build from source.`,
   es: `Configura codebot en este repositorio Git. Comprueba que Git esté instalado y ejecuta el comando que corresponda a mi sistema:
 
-Linux o macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+Linux: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 PowerShell en Windows: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. Ejecuta \`codebot --version\`. Si hace falta, usa el ejecutable de ~/.local/bin y explícame cómo añadir ese directorio al PATH.
@@ -28,7 +28,7 @@ PowerShell en Windows: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 Si algún paso falla, detente y muéstrame el error. No uses sudo ni compiles desde el código fuente.`,
   'zh-CN': `请在当前 Git 仓库中配置 codebot。先确认系统已安装 Git，再根据我的操作系统选择相应的命令：
 
-Linux 或 macOS：curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+Linux：curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 Windows PowerShell：irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. 运行 \`codebot --version\`。如果找不到命令，请使用 ~/.local/bin 下的可执行文件，并告诉我如何将该目录加入 PATH。

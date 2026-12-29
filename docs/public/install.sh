@@ -39,6 +39,10 @@ main() {
       sum="sha256sum"
       ;;
     Darwin)
+      # Keep previously published versions available by explicit request.
+      if [[ ! ${CODEBOT_VERSION:-latest} =~ ^v?0\.([0-6]\.[0-9]+|7\.0)$ ]]; then
+        fail "macOS binaries are temporarily paused. Build from source or set CODEBOT_VERSION=0.7.0 on Apple silicon."
+      fi
       # A shell running under Rosetta reports x86_64 on Apple Silicon.
       if [ "$arch" = arm64 ] || [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
         target=aarch64-apple-darwin

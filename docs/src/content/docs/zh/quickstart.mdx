@@ -6,7 +6,9 @@ import AgentPrompt from '../../../AgentPrompt.astro';
 import Install from '../../../Install.astro';
 import DocLink from '../../../DocLink.astro';
 
-接下来，你将安装 codebot、为仓库建立索引，并连接编程智能体。开始前，请确认电脑上已安装 [Git](https://git-scm.com/downloads)，并准备好一个本地仓库。请从下面两种设置方式中选择一种，它们都支持 Linux（x86_64 或 ARM64）、macOS（Apple 芯片）和 Windows（x64）。
+接下来，你将安装 codebot、为仓库建立索引，并连接编程智能体。开始前，请确认电脑上已安装 [Git](https://git-scm.com/downloads)，并准备好一个本地仓库。请从下面两种设置方式中选择一种，它们都支持 Linux（x86_64 或 ARM64）和 Windows（x64）。
+
+macOS 暂停发布新的二进制包。Mac 用户可从源码编译。使用 Apple 芯片的用户仍可设置 `CODEBOT_VERSION=0.7.0` 安装 [v0.7.0](https://github.com/alejo-ortega/codebot/releases/tag/v0.7.0)。
 
 ## 让智能体完成设置
 
@@ -33,7 +35,7 @@ npx skills add alejo-ortega/codebot
 安装脚本会校验下载的文件，并将 `codebot` 安装到 `~/.local/bin`。如果终端提示找不到 `codebot` 命令，请按照安装脚本的提示将该目录加入 `PATH`，然后重新打开终端。
 
 <details>
-<summary>其他安装方式（包括 Intel 芯片的 Mac）</summary>
+<summary>其他安装方式（包括 macOS）</summary>
 
 如需指定版本或安装目录，请设置 `CODEBOT_VERSION` 或 `CODEBOT_INSTALL_DIR`。例如，在 Bash 中运行：
 
@@ -41,7 +43,7 @@ npx skills add alejo-ortega/codebot
 curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.1 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
-如果你的 Mac 使用 Intel 芯片，请从源码编译。先安装 Rust 稳定版、C 编译器和 Make，再到 [codebot 仓库](https://github.com/alejo-ortega/codebot)的根目录下运行 `cargo install --locked --path .`。
+如果你使用 Mac，请从源码编译。先安装 Rust 稳定版、C 编译器和 Make，再到 [codebot 仓库](https://github.com/alejo-ortega/codebot)的根目录下运行 `cargo install --locked --path .`。
 
 </details>
 

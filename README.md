@@ -35,8 +35,10 @@ definition retrieval.
 ## Set up codebot
 
 Set it up with your agent or do it yourself. Both ways work on Linux (x86_64
-or ARM64), macOS (Apple silicon), and Windows (x64), and need
+or ARM64) and Windows (x64), and need
 [Git](https://git-scm.com/downloads).
+
+We’ve paused macOS binary releases. On a Mac, build the latest version from source. Apple silicon users can still install [v0.7.0](https://github.com/alejo-ortega/codebot/releases/tag/v0.7.0) by setting `CODEBOT_VERSION=0.7.0`.
 
 ### Set up with your agent
 
@@ -45,7 +47,7 @@ Paste this into your coding agent from the repository you want to index:
 ```text
 Set up codebot in this Git repository. Check that Git is installed, then use the command for my platform:
 
-Linux or macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+Linux: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 Windows PowerShell: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. Check `codebot --version`. If needed, use the executable in ~/.local/bin and tell me how to add that directory to PATH.
@@ -66,7 +68,7 @@ npx skills add alejo-ortega/codebot
 
 ### Set up manually
 
-**1. Install codebot.** On Linux or macOS:
+**1. Install codebot.** On Linux:
 
 ```sh
 curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
@@ -89,7 +91,7 @@ to add that directory to `PATH`, then open a new terminal.
 
 - Set `CODEBOT_VERSION` or `CODEBOT_INSTALL_DIR` to change the release or destination.
 - To install manually, download the [release archive](https://github.com/alejo-ortega/codebot/releases/latest) for your platform and its `.sha256` file. Verify the checksum and extract the executable to a directory on `PATH`.
-- To build from source, including on Intel Macs, install stable Rust, a C compiler, and Make. From the root of this repository, run `cargo install --locked --path .`.
+- To build from source, including on macOS, install stable Rust, a C compiler, and Make. From the root of this repository, run `cargo install --locked --path .`.
 
 </details>
 

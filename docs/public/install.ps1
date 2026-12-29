@@ -10,7 +10,7 @@
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
     if ($env:OS -ne 'Windows_NT' -or -not [Environment]::Is64BitOperatingSystem) {
-        throw 'This installer needs 64-bit Windows. On macOS or Linux use install.sh.'
+        throw 'This installer needs 64-bit Windows. On Linux use install.sh. macOS binaries are temporarily paused.'
     }
     $releases = 'https://github.com/alejo-ortega/codebot/releases'
     $archive = 'codebot-x86_64-pc-windows-msvc.zip'

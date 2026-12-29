@@ -35,8 +35,10 @@ con lenguaje natural.
 ## Configura codebot
 
 Puedes configurarlo con tu agente o hacerlo tú. Ambas opciones funcionan en Linux
-(x86_64 o ARM64), macOS (chips de Apple) y Windows (x64), y requieren
+(x86_64 o ARM64) y Windows (x64), y requieren
 [Git](https://git-scm.com/downloads).
+
+La distribución de nuevos binarios para macOS está en pausa. En un Mac, compila desde el código fuente. Si usas un chip de Apple, todavía puedes instalar [v0.7.0](https://github.com/alejo-ortega/codebot/releases/tag/v0.7.0) con `CODEBOT_VERSION=0.7.0`.
 
 ### Configúralo con tu agente
 
@@ -45,7 +47,7 @@ Pega esto en tu agente de programación desde el repositorio que quieras indexar
 ```text
 Configura codebot en este repositorio Git. Comprueba que Git esté instalado y ejecuta el comando que corresponda a mi sistema:
 
-Linux o macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+Linux: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 PowerShell en Windows: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. Ejecuta `codebot --version`. Si hace falta, usa el ejecutable de ~/.local/bin y explícame cómo añadir ese directorio al PATH.
@@ -66,7 +68,7 @@ npx skills add alejo-ortega/codebot
 
 ### Configúralo manualmente
 
-**1. Instala codebot.** En Linux o macOS:
+**1. Instala codebot.** En Linux:
 
 ```sh
 curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
@@ -89,7 +91,7 @@ para añadir ese directorio al `PATH` y abre otra terminal.
 
 - Define `CODEBOT_VERSION` o `CODEBOT_INSTALL_DIR` para cambiar la versión o el directorio de instalación.
 - Para instalar a mano, descarga el [paquete para tu sistema](https://github.com/alejo-ortega/codebot/releases/latest) y su archivo `.sha256`. Verifica la suma de comprobación y extrae el ejecutable en un directorio del `PATH`.
-- Para compilar desde el código fuente, incluidos los Mac con Intel, instala la versión estable de Rust, un compilador de C y Make. Ejecuta `cargo install --locked --path .` desde la raíz de este repositorio.
+- Para compilar desde el código fuente, incluido macOS, instala la versión estable de Rust, un compilador de C y Make. Ejecuta `cargo install --locked --path .` desde la raíz de este repositorio.
 
 </details>
 
