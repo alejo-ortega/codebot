@@ -215,7 +215,7 @@ En la ejecución fijada actual, con 120 intentos (40 preguntas × 3 repeticiones
 codebot colocó una definición aceptada en primer lugar en el 70% de los intentos
 y entre las cinco primeras en el 100%; las mejores tasas compactas de un
 competidor fueron 20% y 45%. La búsqueda exacta de nombres logró 100% Hit@1
-con una mediana de 2,5 ms. Las respuestas con código mantuvieron 100% Hit@5,
+con una mediana de 1,8 ms. Las respuestas con código mantuvieron 100% Hit@5,
 con un 77,5% de cobertura estricta y unos 758 tokens estimados de
 evidencia por respuesta correcta; el coste más bajo de un competidor fue de
 unas 3.520. Lee los [resultados y la metodología

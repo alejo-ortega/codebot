@@ -6,7 +6,7 @@ Measures:
   3. Qualified name lookups (2 verified Type.method targets per repo): Hit@1, Hit@5, median ms, median stdout bytes.
   4. Negative / missing symbol lookups (2 nonexistent names per repo): zero false positives and median ms.
   5. Incremental developer workflow: unchanged re-index, 1-file edit refresh (+ verification), and linked Git worktree indexing.
-  6. Natural-language task queries (2 verified questions per repo): exact/file rank of acceptable
+  6. Natural-language task queries (8 verified questions per repo): exact/file rank of acceptable
      answers, latency and stdout bytes. Only tools with a native natural-language interface run it
      (codebot ask, trail ask, codegraph context, graphify query); ctags and rg are unsupported.
 

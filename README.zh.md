@@ -162,7 +162,7 @@ codebot index
 在当前固定版本的运行中，120 次任务尝试（40 个问题 × 3 次重复）里，codebot
 在 70% 的尝试中把可接受的定义排在第一，在 100% 的尝试中排进前五；竞争对手
 在紧凑模式下的最佳比例分别为 20% 和 45%。精确名称查询的 Hit@1 为 100%，
-中位耗时 2.5 ms。带源码证据的回答保持了 100% Hit@5，严格源码完整率为
+中位耗时 1.8 ms。带源码证据的回答保持了 100% Hit@5，严格源码完整率为
 77.5%，每个正确答案约消耗 758 个估算证据令牌；竞争对手的最低成本约为
 3,520。阅读[完整的基准结果和方法](https://codebot.alejo-ortega.xyz/benchmarks/)（英文），
 或[复现这些对比](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md)。

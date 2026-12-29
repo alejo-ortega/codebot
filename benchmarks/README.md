@@ -189,9 +189,9 @@ then infers at most one definition line for each symbol named in a source-file
 heading. Qualified duplicate methods require evidence inside their owner
 scope; repeated unqualified names remain unresolved when the packet lacks
 enough context to distinguish them. Individual evidence rows are used for
-coverage and cost but are never counted as separate ranked definitions. This is a conservative
-approximation of how an agent can use that interface, not a claim that
-`explore` exposes the same ranking contract as JSON location output.
+coverage and cost but are never counted as separate ranked definitions. This
+is a conservative approximation of how an agent can use that interface, not a
+claim that `explore` exposes the same ranking contract as JSON location output.
 
 `ask` (alias `query`) is deterministic and offline: it ranks definitions by
 matching the question's words against names, qualified names, paths,
@@ -205,9 +205,9 @@ Response tokens are estimated at four bytes per token. Because a compact
 location list can shift cost into a follow-up file read, the suite also
 models evidence tokens: if the returned source does not cover at least 98%
 of the source bytes in the first 80 lines of the correct target span, the
-model conservatively adds that target window as a required read. This is a comparable cost model, not a billing
-measurement. For real end-to-end model-input and turn costs, use the
-agent-evaluation protocol below.
+model conservatively adds that target window as a required read. This is a
+comparable cost model, not a billing measurement. For real end-to-end
+model-input and turn costs, use the agent-evaluation protocol below.
 
 ## Agent brief
 
@@ -250,9 +250,9 @@ pair. Obtain a spending limit before paid runs.
 free SWE-2.1 Medium model. It prepares isolated repository copies, enforces
 tool-specific retrieval discipline, exports ATIF telemetry, checks answers
 against the accepted spans, applies a 300-second agent cap by default, and
-flags competing-tool or broad-search contamination. Case order is deterministically shuffled with a seed to reduce
-manual ordering bias, but wall-time and cache behavior remain noisy in a small
-parallel matrix. Example:
+flags competing-tool or broad-search contamination. Case order is deterministically
+shuffled with a seed to reduce manual ordering bias, but wall-time and cache
+behavior remain noisy in a small parallel matrix. Example:
 
 ```sh
 python3 benchmarks/agent_eval.py --repos requests --tasks prepare-request \
@@ -276,8 +276,9 @@ python3 benchmarks/agent_eval.py --report target/agent-eval.jsonl --publish benc
 
 ATIF prompt tokens are cumulative model-input tokens across turns. The report
 also subtracts cached prompt tokens as a marginal-context estimate; that estimate
-is timing-sensitive and neither token column is a billing measurement. Keep the Devin system prompt, model, tasks and tool
-instructions constant across compared arms. Correctness includes timed-out
-sessions. If ATIF telemetry cannot be exported, token, tool-call and
-contamination aggregates omit that session and publish it as unknown rather
-than treating the missing measurement as zero.
+is timing-sensitive and neither token column is a billing measurement. Keep the
+Devin system prompt, model, tasks and tool instructions constant across
+compared arms. Correctness includes timed-out sessions. If ATIF telemetry
+cannot be exported, token, tool-call and contamination aggregates omit that
+session and publish it as unknown rather than treating the missing measurement
+as zero.

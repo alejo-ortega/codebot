@@ -210,7 +210,7 @@ not billing data.
 In the current pinned run, across 120 task attempts (40 questions × 3 trials),
 codebot ranked an accepted definition first in 70% of attempts and in the top
 five in 100%; the best competitor compact-mode rates were 20% and 45%. Exact
-name lookup was 100% Hit@1 with a 2.5 ms median. Source-bearing answers kept
+name lookup was 100% Hit@1 with a 1.8 ms median. Source-bearing answers kept
 100% Hit@5, with 77.5% strict source completeness and about 758 modeled
 evidence tokens per correct answer; the lowest competitor cost was about
 3,520. Read the [full benchmark results and methodology](https://codebot.alejo-ortega.xyz/benchmarks/)
