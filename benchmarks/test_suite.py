@@ -220,6 +220,41 @@ class ParseTaskCandidatesTest(unittest.TestCase):
             ["general.ts:34", "general.ts:421"],
         )
 
+    def test_codegraph_explore_ignores_commented_arrow_definition(self):
+        output = """**`app.ts`** — build(function)
+
+```typescript
+1	/*
+2	const build =
+3	  (item) => item.legacyId
+4	*/
+5	export const build = (item) => item.id
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.ts:5"])
+
+    def test_codegraph_explore_matches_arrow_with_regex_and_parameter_comment(self):
+        output = """**`app.ts`** — build(function), helper(function)
+
+```typescript
+1	export const build = (pattern = /[)]/) => pattern.source
+2	export const helper = (item /* ) */) => item.id
+```
+"""
+        self.assertEqual(
+            suite.parse_task_candidates("codegraph", output),
+            ["app.ts:1", "app.ts:2"],
+        )
+
+    def test_codegraph_explore_matches_async_parameter_arrow(self):
+        output = """**`app.ts`** — build(function)
+
+```typescript
+1	export const build = async => async.id
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.ts:1"])
+
     def test_codegraph_explore_uses_explicit_go_receiver(self):
         output = """**`builder.go`** — Builder.Build(method)
 
