@@ -673,13 +673,24 @@ def parse_task_candidates(tool: str, stdout: str):
                     rf"\btype\s+{escaped}\b",
                     rf"\b(?:fn|struct|enum|trait|mod|const|static)\s+{escaped}\b",
                     rf"\b(?:function|class|interface|type|const|let|var)\s+{escaped}\b",
-                    rf"^\s*(?:export\s+)?(?:async\s+)?{escaped}\s*\(",
                 ]
-                matches = []
+                # Class/object methods often omit a declaration keyword in
+                # TypeScript and JavaScript. Require method-definition syntax
+                # so an ordinary call such as `helper()` is not mistaken for
+                # the implementation, and prefer explicit declarations even
+                # when they appear later in the excerpt.
+                bare_method = (
+                    rf"^\s*(?:export\s+)?(?:async\s+)?{escaped}\s*"
+                    rf"\([^;]*\)\s*(?::\s*[^;{{]+)?\{{"
+                )
+                explicit = []
+                bare = []
                 for line_number, text in lines:
                     if any(re.search(pattern, text) for pattern in declarations):
-                        matches.append(line_number)
-                return matches
+                        explicit.append(line_number)
+                    elif re.search(bare_method, text):
+                        bare.append(line_number)
+                return explicit or bare
 
             def receiver_matches(owner, name, lines):
                 escaped_owner = re.escape(owner)

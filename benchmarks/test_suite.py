@@ -133,6 +133,20 @@ class ParseTaskCandidatesTest(unittest.TestCase):
 """
         self.assertEqual(suite.parse_task_candidates("codegraph", output), [])
 
+    def test_codegraph_explore_prefers_declaration_over_prior_call(self):
+        output = """**`app.ts`** — helper(function)
+
+```typescript
+1	function useHelper() {
+2	  return helper()
+3	}
+4	export function helper() {
+5	  return true
+6	}
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.ts:4"])
+
     def test_codegraph_explore_uses_explicit_go_receiver(self):
         output = """**`builder.go`** — Builder.Build(method)
 
