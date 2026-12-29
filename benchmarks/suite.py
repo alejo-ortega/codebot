@@ -713,8 +713,15 @@ def parse_task_candidates(tool: str, stdout: str):
                 owner = owner_name(symbol)
                 leaf = leaf_name(symbol)
                 scoped = owner_scope(owner, lines) if owner else []
-                if ambiguous and not scoped:
-                    return None
+                if ambiguous:
+                    if not scoped:
+                        return None
+                    matches = [
+                        line_number
+                        for line_number in declaration_matches(leaf, scoped)
+                        if line_number not in used_lines
+                    ]
+                    return matches[0] if matches else None
                 for candidate_lines, require_owner in ((scoped, True), (lines, False)):
                     if require_owner and not candidate_lines:
                         continue

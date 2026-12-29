@@ -104,5 +104,22 @@ class ParseTaskCandidatesTest(unittest.TestCase):
         self.assertEqual(suite.parse_task_candidates("codegraph", output), [])
 
 
+    def test_codegraph_explore_omits_unmatched_qualified_duplicate(self):
+        output = """**`app.py`** — Second.run(method), First.run(method)
+
+```python
+1	class First:
+2	    pass
+3	class Second:
+4	    pass
+9	    def run(self):
+10	        pass
+15	def run():
+16	    pass
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.py:9"])
+
+
 if __name__ == "__main__":
     unittest.main()
