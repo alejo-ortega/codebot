@@ -64,7 +64,7 @@ codebot search Widget.render --format locations
 
 `ask` 的结果包含 `name`、`kind`、`path`、`start_line` 和 `end_line`。容器结果还可能包含带有相同位置字段的 `related` 实现方法，小型包装函数也可以用该字段指向背后的实现。使用 `--source` 时，结果或相关条目可以包含 `evidence` 对象，其中有 `text`、`complete`、`truncated`、`bytes` 和证据行范围。`search` 还包含 `language`、`qualified_name` 和 `parent`；`--format locations` 只保留 `path`、`start_line` 和 `end_line`。路径相对于工作树根目录，行号从 1 开始。
 
-错误码包括 `SERVER_UNAVAILABLE`、`PROJECT_NOT_REGISTERED`、`WORKTREE_UNKNOWN`、`INDEX_MISSING`、`GIT_ERROR`、`INVALID_ARGUMENT` 和 `COMMAND_FAILED`。每个错误的处理方法见[智能体指南](../skill/#从错误中恢复)。
+错误码包括 `SERVER_UNAVAILABLE`、`PROJECT_NOT_REGISTERED`、`WORKTREE_UNKNOWN`、`INDEX_MISSING`、`INDEX_STALE`、`GIT_ERROR`、`INVALID_ARGUMENT` 和 `COMMAND_FAILED`。每个错误的处理方法见[智能体指南](../skill/#从错误中恢复)。
 
 ## `ask` 如何排序
 

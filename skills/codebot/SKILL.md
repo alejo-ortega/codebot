@@ -21,6 +21,7 @@ On failure, rerun the command with `--json` if the machine-readable error code i
 - `PROJECT_NOT_REGISTERED`: if authorized to register this repository, run `codebot add .`.
 - `WORKTREE_UNKNOWN`: run `codebot worktree sync`.
 - `INDEX_MISSING`: run `codebot index --json`.
+- `INDEX_STALE`: files changed after indexing; run `codebot index --json` before using source evidence.
 - `GIT_ERROR`: verify the working directory and Git installation.
 
 Retry once. For other failures use `codebot doctor --json` and report the issue. Never remove projects or change installed skills as a troubleshooting step.

@@ -183,6 +183,14 @@ registration, cold indexing and the first task query. Ctags and ripgrep have
 no native natural-language query interface, so they are marked unsupported
 rather than approximated with literal text search.
 
+CodeGraph's markdown `explore` output is a context packet rather than a ranked
+location list. The parser preserves its explicit blast-radius symbol pointers,
+then infers at most one definition line for each symbol named in a source-file
+heading. Individual line-numbered evidence rows are used for coverage and cost
+but are never counted as separate ranked definitions. This is a conservative
+approximation of how an agent can use that interface, not a claim that
+`explore` exposes the same ranking contract as JSON location output.
+
 `ask` (alias `query`) is deterministic and offline: it ranks definitions by
 matching the question's words against names, qualified names, paths,
 documentation, signatures, bounded implementation evidence and structural

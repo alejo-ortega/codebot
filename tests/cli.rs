@@ -1472,6 +1472,95 @@ fn ask_source_focuses_matching_lines_in_large_definitions() {
 }
 
 #[test]
+fn ask_source_rejects_stale_file_content() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("staleevidence");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("api.rs"),
+        "fn alpha_handler() {
+    handle_alpha();
+}
+fn handle_alpha() {}
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    fs::write(
+        repo.join("api.rs"),
+        "// inserted before the indexed definitions
+
+
+fn alpha_handler() {
+    handle_alpha();
+}
+fn handle_alpha() {}
+",
+    )
+    .unwrap();
+    let error = s.run(
+        &repo,
+        &[
+            "ask",
+            "how are alpha requests handled",
+            "--source",
+            "--budget",
+            "800",
+        ],
+        false,
+    );
+    assert_eq!(error["code"], "INDEX_STALE", "{error:?}");
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "how are alpha requests handled",
+        "--source",
+        "--budget",
+        "800",
+    ]);
+    assert!(hits["results"][0]["start_line"].as_i64().unwrap() > 2);
+    assert!(hits["results"][0]["evidence"].is_object());
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_source_escapes_terminal_control_characters() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("controlevidence");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("output.py"),
+        "def prepare_output():
+    message = '\x1b[2J\x1b[Hcleared'
+    return message
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "how is output prepared",
+        "--source",
+        "--budget",
+        "800",
+    ]);
+    let evidence = hits["results"][0]["evidence"]["text"].as_str().unwrap();
+    assert!(!evidence.contains('\x1b'), "{evidence:?}");
+    assert!(evidence.contains("\\e[2J\\e[H"), "{evidence:?}");
+    assert_eq!(hits["results"][0]["evidence"]["complete"], false);
+    assert_eq!(hits["results"][0]["evidence"]["truncated"], true);
+    run(&["stop"]);
+}
+
+#[test]
 fn ask_uses_qualified_compound_identifiers() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("compoundquery");

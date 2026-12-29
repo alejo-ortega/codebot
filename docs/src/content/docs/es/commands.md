@@ -64,7 +64,7 @@ De forma predeterminada, `ask` y `search` imprimen texto compacto por líneas pa
 
 Los resultados de `ask` incluyen `name`, `kind`, `path`, `start_line` y `end_line`. Los contenedores también pueden incluir métodos de implementación `related`, y las funciones delegadas pequeñas pueden usar el mismo campo para apuntar a la implementación subyacente, con los mismos campos de ubicación. Con `--source`, los resultados o las entradas relacionadas pueden incluir un objeto `evidence` con `text`, `complete`, `truncated`, `bytes` y el rango de líneas de la evidencia. `search` añade `language`, `qualified_name` y `parent`; `--format locations` conserva solo `path`, `start_line` y `end_line`. Las rutas son relativas a la raíz del árbol de trabajo y las líneas se cuentan desde 1.
 
-Los códigos de error son `SERVER_UNAVAILABLE`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `GIT_ERROR`, `INVALID_ARGUMENT` y `COMMAND_FAILED`. La [guía para agentes](../skill/#recupérate-de-los-errores) indica cómo resolver cada uno.
+Los códigos de error son `SERVER_UNAVAILABLE`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `INDEX_STALE`, `GIT_ERROR`, `INVALID_ARGUMENT` y `COMMAND_FAILED`. La [guía para agentes](../skill/#recupérate-de-los-errores) indica cómo resolver cada uno.
 
 ## Cómo ordena `ask` los resultados
 

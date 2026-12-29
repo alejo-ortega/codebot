@@ -268,6 +268,7 @@ fn response(result: Result<Value>) -> Value {
                 | "PROJECT_NOT_REGISTERED"
                 | "WORKTREE_UNKNOWN"
                 | "INDEX_MISSING"
+                | "INDEX_STALE"
                 | "GIT_ERROR") => c,
                 _ => "COMMAND_FAILED",
             };

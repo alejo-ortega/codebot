@@ -1,5 +1,5 @@
 use super::*;
-use crate::evidence::{definition_evidence, evidence_allowances};
+use crate::evidence::{EvidenceLookup, SourceEvidence, definition_evidence, evidence_allowances};
 use crate::indexer;
 use crate::lexical::{
     identifier_compounds, lexical_tokens, natural_stopword, split_lexical, stem, token_match,
@@ -778,6 +778,7 @@ struct AskCandidate {
     path: String,
     language: String,
     parent: Option<String>,
+    content_hash: Arc<str>,
     reference_centrality: f64,
     import_centrality: f64,
     delegation_centrality: f64,
@@ -821,7 +822,7 @@ thread_local! {
 
 fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex> {
     let mut stmt = db.prepare(
-        "SELECT name,kind,path,start,end,qualified,parent,language,coalesce(terms,'') FROM definitions WHERE root=?",
+        "SELECT d.name,d.kind,d.path,d.start,d.end,d.qualified,d.parent,d.language,coalesce(d.terms,''),o.key FROM definitions d JOIN files f ON f.root=d.root AND f.path=d.path JOIN objects o ON o.id=f.object WHERE d.root=?",
     )?;
     let rows = stmt.query_map([root], |row| {
         Ok((
@@ -834,6 +835,7 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
             row.get::<_, Option<String>>(6)?,
             row.get::<_, String>(7)?,
             row.get::<_, String>(8)?,
+            row.get::<_, String>(9)?,
         ))
     })?;
     let mut rows_vec = Vec::new();
@@ -849,113 +851,125 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     use rayon::prelude::*;
-    let mut candidates: Vec<AskCandidate> =
-        rows_vec
-            .into_par_iter()
-            .map_init(
-                || {
-                    (
-                        HashMap::<String, Vec<String>>::new(),
-                        HashSet::<Arc<str>>::new(),
-                    )
-                },
-                |(path_tokens, interned),
-                 (
-                    name,
-                    kind,
-                    path,
-                    start_line,
-                    end_line,
-                    qualified,
-                    parent,
-                    language,
-                    evidence,
-                )| {
-                    // Paths repeat across every symbol in one file, so tokenize
-                    // each distinct path once per worker thread.
-                    if !path_tokens.contains_key(&path) {
-                        path_tokens.insert(path.clone(), lexical_tokens(&path));
-                    }
-                    let mut weighted: HashMap<String, f64> = HashMap::new();
-                    for (text, weight) in [
-                        (name.as_str(), 8.0),
-                        (qualified.as_str(), 3.0),
-                        (parent.as_deref().unwrap_or_default(), 3.0),
-                        (kind.as_str(), 0.4),
-                        (language.as_str(), 0.2),
-                    ] {
-                        for token in lexical_tokens(text) {
-                            weighted
-                                .entry(token)
-                                .and_modify(|old| *old = old.max(weight))
-                                .or_insert(weight);
-                        }
-                    }
-                    for token in &path_tokens[&path] {
-                        weighted
-                            .entry(token.clone())
-                            .and_modify(|old| *old = old.max(1.0))
-                            .or_insert(1.0);
-                    }
-                    let file_stem = path
-                        .rsplit('/')
-                        .next()
-                        .unwrap_or_default()
-                        .split('.')
-                        .next()
-                        .unwrap_or_default();
-                    for token in lexical_tokens(file_stem) {
+    let mut candidates: Vec<AskCandidate> = rows_vec
+        .into_par_iter()
+        .map_init(
+            || {
+                (
+                    HashMap::<String, Vec<String>>::new(),
+                    HashSet::<Arc<str>>::new(),
+                )
+            },
+            |(path_tokens, interned),
+             (
+                name,
+                kind,
+                path,
+                start_line,
+                end_line,
+                qualified,
+                parent,
+                language,
+                evidence,
+                object_key,
+            )| {
+                // Paths repeat across every symbol in one file, so tokenize
+                // each distinct path once per worker thread.
+                if !path_tokens.contains_key(&path) {
+                    path_tokens.insert(path.clone(), lexical_tokens(&path));
+                }
+                let mut weighted: HashMap<String, f64> = HashMap::new();
+                for (text, weight) in [
+                    (name.as_str(), 8.0),
+                    (qualified.as_str(), 3.0),
+                    (parent.as_deref().unwrap_or_default(), 3.0),
+                    (kind.as_str(), 0.4),
+                    (language.as_str(), 0.2),
+                ] {
+                    for token in lexical_tokens(text) {
                         weighted
                             .entry(token)
-                            .and_modify(|old| *old = old.max(2.0))
-                            .or_insert(2.0);
+                            .and_modify(|old| *old = old.max(weight))
+                            .or_insert(weight);
                     }
-                    for evidence in evidence.split_whitespace() {
-                        if let Some((token, weight)) = evidence.rsplit_once(':')
+                }
+                for token in &path_tokens[&path] {
+                    weighted
+                        .entry(token.clone())
+                        .and_modify(|old| *old = old.max(1.0))
+                        .or_insert(1.0);
+                }
+                let file_stem = path
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or_default()
+                    .split('.')
+                    .next()
+                    .unwrap_or_default();
+                for token in lexical_tokens(file_stem) {
+                    weighted
+                        .entry(token)
+                        .and_modify(|old| *old = old.max(2.0))
+                        .or_insert(2.0);
+                }
+                for evidence in evidence.split_whitespace() {
+                    if let Some((token, weight)) = evidence.rsplit_once(':')
                             // Older indexes may carry a removed ranking marker;
                             // it is metadata, never lexical evidence.
                             && token != "@stub"
                             && let Ok(weight) = weight.parse::<f64>()
-                        {
-                            weighted
-                                .entry(token.to_owned())
-                                .and_modify(|old| *old = old.max(weight))
-                                .or_insert(weight);
-                        }
+                    {
+                        weighted
+                            .entry(token.to_owned())
+                            .and_modify(|old| *old = old.max(weight))
+                            .or_insert(weight);
                     }
-                    AskCandidate {
-                        depth: path.matches('/').count(),
-                        path_class: ask_path_class(&path),
-                        whole: compact_whole_identifier(&name),
-                        qualified_whole: compact_whole_identifier(&qualified),
-                        tokens: weighted
-                            .into_iter()
-                            .map(|(token, weight)| {
-                                let token = if let Some(token) = interned.get(token.as_str()) {
-                                    token.clone()
-                                } else {
-                                    let token: Arc<str> = Arc::from(token.as_str());
-                                    interned.insert(token.clone());
-                                    token
-                                };
-                                (token, weight)
-                            })
-                            .collect(),
-                        name,
-                        qualified,
-                        kind,
-                        path,
-                        language,
-                        parent,
-                        reference_centrality: 0.0,
-                        import_centrality: 0.0,
-                        delegation_centrality: 0.0,
-                        start_line,
-                        end_line,
-                    }
-                },
-            )
-            .collect();
+                }
+                let hash = object_key
+                    .rsplit_once(':')
+                    .map(|(_, hash)| hash)
+                    .unwrap_or(object_key.as_str());
+                let content_hash = if let Some(hash) = interned.get(hash) {
+                    hash.clone()
+                } else {
+                    let hash: Arc<str> = Arc::from(hash);
+                    interned.insert(hash.clone());
+                    hash
+                };
+                AskCandidate {
+                    content_hash,
+                    depth: path.matches('/').count(),
+                    path_class: ask_path_class(&path),
+                    whole: compact_whole_identifier(&name),
+                    qualified_whole: compact_whole_identifier(&qualified),
+                    tokens: weighted
+                        .into_iter()
+                        .map(|(token, weight)| {
+                            let token = if let Some(token) = interned.get(token.as_str()) {
+                                token.clone()
+                            } else {
+                                let token: Arc<str> = Arc::from(token.as_str());
+                                interned.insert(token.clone());
+                                token
+                            };
+                            (token, weight)
+                        })
+                        .collect(),
+                    name,
+                    qualified,
+                    kind,
+                    path,
+                    language,
+                    parent,
+                    reference_centrality: 0.0,
+                    import_centrality: 0.0,
+                    delegation_centrality: 0.0,
+                    start_line,
+                    end_line,
+                }
+            },
+        )
+        .collect();
     // Lexical reference centrality: compound identifier mentions in other
     // definitions are a cheap, language-agnostic approximation of usage. It is
     // intentionally computed from bounded evidence rather than a full compiler
@@ -1160,6 +1174,31 @@ struct AskOptions {
     source: bool,
     full: bool,
     budget: u32,
+}
+
+fn candidate_evidence(
+    root: &str,
+    candidate: &AskCandidate,
+    terms: &[String],
+    allowance: usize,
+    full: bool,
+) -> Result<Option<SourceEvidence>> {
+    match definition_evidence(
+        root,
+        &candidate.path,
+        candidate.content_hash.as_ref(),
+        (candidate.start_line, candidate.end_line),
+        terms,
+        allowance,
+        full,
+    ) {
+        EvidenceLookup::Evidence(evidence) => Ok(Some(evidence)),
+        EvidenceLookup::Missing => Ok(None),
+        EvidenceLookup::Stale => bail!(
+            "INDEX_STALE: {} changed since indexing; run codebot index",
+            candidate.path
+        ),
+    }
 }
 
 fn ask_results(
@@ -1820,15 +1859,9 @@ fn ask_results(
                 } else {
                     allowances[index]
                 };
-                if let Some(evidence) = definition_evidence(
-                    root,
-                    &candidate.path,
-                    candidate.start_line,
-                    candidate.end_line,
-                    &terms,
-                    allowance,
-                    full,
-                ) {
+                if let Some(evidence) =
+                    candidate_evidence(root, candidate, &terms, allowance, full)?
+                {
                     let span_lines = candidate.end_line.saturating_sub(candidate.start_line) + 1;
                     substantive_top_evidence |= index < 2
                         && matches!(candidate.kind.as_str(), "function" | "method" | "macro")
@@ -1915,15 +1948,9 @@ fn ask_results(
                     } else {
                         1536
                     });
-                    if let Some(evidence) = definition_evidence(
-                        root,
-                        &child.path,
-                        child.start_line,
-                        child.end_line,
-                        &terms,
-                        allowance,
-                        full,
-                    ) {
+                    if let Some(evidence) =
+                        candidate_evidence(root, child, &terms, allowance, full)?
+                    {
                         let substantive_child = evidence.complete
                             && child.end_line.saturating_sub(child.start_line) + 1 >= 6;
                         candidate_related_substantive |= substantive_child;
@@ -1988,15 +2015,9 @@ fn ask_results(
                         continue;
                     }
                     let allowance = remaining_bytes.min(2048);
-                    if let Some(evidence) = definition_evidence(
-                        root,
-                        &candidate.path,
-                        candidate.start_line,
-                        candidate.end_line,
-                        &terms,
-                        allowance,
-                        full,
-                    ) {
+                    if let Some(evidence) =
+                        candidate_evidence(root, candidate, &terms, allowance, full)?
+                    {
                         evidence_bytes += evidence.bytes;
                         with_evidence += 1;
                         remaining_bytes = remaining_bytes.saturating_sub(evidence.bytes);

@@ -101,6 +101,7 @@ codebot ask "how are outgoing HTTP requests prepared" --limit 2 --source --budge
 | `PROJECT_NOT_REGISTERED` | 如果有权注册该仓库，运行 `codebot add .` |
 | `WORKTREE_UNKNOWN` | 运行 `codebot worktree sync` |
 | `INDEX_MISSING` | 运行 `codebot index` |
+| `INDEX_STALE` | 运行 `codebot index`；带源码证据的 `ask` 发现文件在索引后已更改 |
 | `GIT_ERROR` | 检查工作目录和 Git 安装 |
 | `INVALID_ARGUMENT` | 根据 `message` 中的用法说明修正命令 |
 | `COMMAND_FAILED` | 阅读 `message`，然后运行 `codebot doctor --json` |

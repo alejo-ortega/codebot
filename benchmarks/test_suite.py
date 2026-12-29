@@ -1,0 +1,63 @@
+"""Regression tests for benchmark output parsers."""
+
+import importlib.util
+import unittest
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("benchmark_suite", Path(__file__).with_name("suite.py"))
+suite = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(suite)
+
+
+class ParseTaskCandidatesTest(unittest.TestCase):
+    def test_codegraph_explore_uses_symbol_candidates_not_evidence_lines(self):
+        output = """**Exploration: what happens when helper is invoked**
+
+**Blast radius — what depends on these (update/verify before editing)**
+
+- `helper` (app.ts:1) — 3 callers in `use.ts`, `app.ts`; no tests found within 3 caller hops
+
+**`app.ts`** — helper(function), prepareRequest(function)
+
+```typescript
+1	export function helper() {
+2	  return 'helper'
+3	}
+4	export function prepareRequest() {
+5	  const value = helper()
+6	  return { value, ready: true }
+7	}
+```
+
+**`use.ts`** — useHelper(function), use.ts(file)
+
+```typescript
+1	import { helper } from './app'
+2	export function useHelper() { return helper() }
+```
+"""
+        self.assertEqual(
+            suite.parse_task_candidates("codegraph", output),
+            ["app.ts:1", "app.ts:4", "use.ts:2"],
+        )
+
+    def test_codegraph_explore_infers_indented_python_methods(self):
+        output = """**`src/requests/models.py`** — prepare(method), PreparedRequest(class)
+
+```python
+230	class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):
+231	    pass
+351	    def prepare(
+352	        self,
+353	    ):
+354	        pass
+```
+"""
+        self.assertEqual(
+            suite.parse_task_candidates("codegraph", output),
+            ["src/requests/models.py:351", "src/requests/models.py:230"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

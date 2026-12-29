@@ -64,7 +64,7 @@ By default, `ask` and `search` print compact line-oriented output for people and
 
 `ask` results include `name`, `kind`, `path`, `start_line` and `end_line`. Container results may also include `related` implementation methods, and thin wrappers may use the same field to point at backing implementations, with the same location fields. With `--source`, results or related entries can include an `evidence` object with `text`, `complete`, `truncated`, `bytes` and the evidence line range. `search` adds `language`, `qualified_name` and `parent`; `--format locations` keeps only `path`, `start_line` and `end_line`. Paths are relative to the checkout root and line numbers start at 1.
 
-The error codes are `SERVER_UNAVAILABLE`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `GIT_ERROR`, `INVALID_ARGUMENT` and `COMMAND_FAILED`. The [agent guide](../skill/#recover-from-errors) lists the fix for each one.
+The error codes are `SERVER_UNAVAILABLE`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `INDEX_STALE`, `GIT_ERROR`, `INVALID_ARGUMENT` and `COMMAND_FAILED`. The [agent guide](../skill/#recover-from-errors) lists the fix for each one.
 
 ## How `ask` ranks results
 

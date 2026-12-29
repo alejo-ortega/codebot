@@ -101,6 +101,7 @@ Con `--json`, un comando fallido devuelve `"ok": false` y un objeto `error` con 
 | `PROJECT_NOT_REGISTERED` | Ejecuta `codebot add .` si tienes permiso para registrar el repositorio |
 | `WORKTREE_UNKNOWN` | Ejecuta `codebot worktree sync` |
 | `INDEX_MISSING` | Ejecuta `codebot index` |
+| `INDEX_STALE` | Ejecuta `codebot index`; `ask` con fuentes detectó que el archivo cambió después de indexarse |
 | `GIT_ERROR` | Comprueba el directorio de trabajo y la instalación de Git |
 | `INVALID_ARGUMENT` | Corrige el comando según las instrucciones de uso de `message` |
 | `COMMAND_FAILED` | Lee `message` y ejecuta `codebot doctor --json` |

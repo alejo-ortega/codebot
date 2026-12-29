@@ -627,22 +627,67 @@ def parse_task_candidates(tool: str, stdout: str):
                 for node in data.get(key, []):
                     add(node.get("filePath"), node.get("startLine"))
         except json.JSONDecodeError:
-            # The source-bearing explore interface is markdown. Its blast-radius
-            # lines are direct symbol pointers, followed by line-numbered source
-            # grouped under file headings.
-            current_file = None
+            # The source-bearing explore interface is markdown, not a ranked
+            # location list. Blast-radius entries are explicit symbol pointers.
+            # File headings name symbols and are followed by line-numbered
+            # evidence; infer at most one definition location per named symbol.
+            # In particular, individual evidence lines are not ranked results.
+            blocks = []
+            current_block = None
             for line in stdout.splitlines():
                 blast = re.match(r"^- `[^`]+` \(([^()]+):(\d+)\)", line)
                 if blast:
                     add(blast.group(1), blast.group(2))
                     continue
-                heading = re.match(r"^\*\*`([^`]+)`\*\*", line)
+                heading = re.match(r"^\*\*`([^`]+)`\*\*\s*—\s*(.+)$", line)
                 if heading:
-                    current_file = heading.group(1)
+                    symbols = []
+                    for symbol, kind in re.findall(r"([^,()]+)\(([^()]*)\)", heading.group(2)):
+                        symbol = symbol.strip()
+                        if symbol and kind.strip() != "file":
+                            symbols.append(symbol)
+                    current_block = [heading.group(1), symbols, []]
+                    blocks.append(current_block)
                     continue
-                numbered = re.match(r"^(\d+)\t", line)
-                if numbered and current_file:
-                    add(current_file, numbered.group(1))
+                numbered = re.match(r"^(\d+)\t(.*)$", line)
+                if numbered and current_block is not None:
+                    current_block[2].append((int(numbered.group(1)), numbered.group(2)))
+
+            def symbol_line(symbol, lines):
+                names = [symbol]
+                leaf = symbol.rsplit(".", 1)[-1].rsplit("::", 1)[-1]
+                if leaf != symbol:
+                    names.append(leaf)
+                for name in names:
+                    escaped = re.escape(name)
+                    declarations = [
+                        rf"\b(?:async\s+)?def\s+{escaped}\b",
+                        rf"\bclass\s+{escaped}\b",
+                        rf"\bfunc\s+(?:\([^)]*\)\s*)?{escaped}\b",
+                        rf"\btype\s+{escaped}\b",
+                        rf"\b(?:fn|struct|enum|trait|mod|const|static)\s+{escaped}\b",
+                        rf"\b(?:function|class|interface|type|const|let|var)\s+{escaped}\b",
+                        rf"^\s*(?:export\s+)?(?:async\s+)?{escaped}\s*\(",
+                    ]
+                    for pattern in declarations:
+                        for line_number, text in lines:
+                            if re.search(pattern, text):
+                                return line_number
+                    # Some explore headings name object properties or locally
+                    # declared values for which no common declaration keyword
+                    # exists. Use one bounded identifier mention rather than
+                    # turning every displayed evidence line into a candidate.
+                    identifier = rf"(?<![A-Za-z0-9_$]){escaped}(?![A-Za-z0-9_$])"
+                    for line_number, text in lines:
+                        if re.search(identifier, text):
+                            return line_number
+                return None
+
+            for path, symbols, lines in blocks:
+                for symbol in symbols:
+                    line_number = symbol_line(symbol, lines)
+                    if line_number is not None:
+                        add(path, line_number)
     elif tool == "graphify":
         for line in stdout.splitlines():
             m = re.match(r"^NODE .*\[src=(\S*) loc=L(\d+)", line)

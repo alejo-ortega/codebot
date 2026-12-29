@@ -11,16 +11,53 @@ pub(crate) struct SourceEvidence {
     pub(crate) end_line: usize,
 }
 
+pub(crate) enum EvidenceLookup {
+    Evidence(SourceEvidence),
+    Stale,
+    Missing,
+}
+
+fn terminal_safe(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    for ch in line.chars() {
+        match ch {
+            '\u{7}' => out.push_str("\\a"),
+            '\u{8}' => out.push_str("\\b"),
+            '\t' => out.push('\t'),
+            '\u{b}' => out.push_str("\\v"),
+            '\u{c}' => out.push_str("\\f"),
+            '\r' => out.push_str("\\r"),
+            '\u{1b}' => out.push_str("\\e"),
+            ch if ch.is_control()
+                || matches!(
+                    ch,
+                    '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+                ) =>
+            {
+                out.push_str(&format!("\\u{{{:x}}}", ch as u32));
+            }
+            ch => out.push(ch),
+        }
+    }
+    out
+}
+
 fn cap_line(line: &str) -> (String, bool) {
     const LIMIT: usize = 240;
-    if line.len() <= LIMIT {
-        return (line.to_owned(), false);
+    let safe = terminal_safe(line);
+    let altered = safe.as_str() != line;
+    if safe.len() <= LIMIT {
+        return (safe, altered);
     }
     let mut end = LIMIT;
-    while end > 0 && !line.is_char_boundary(end) {
+    while end > 0 && !safe.is_char_boundary(end) {
         end -= 1;
     }
-    (format!("{}…", &line[..end]), true)
+    (format!("{}…", &safe[..end]), true)
+}
+
+fn omitted_lines_text(start: usize, end: usize) -> String {
+    format!("… lines {start}-{end} omitted\n")
 }
 
 fn merge_windows(windows: &mut Vec<(usize, usize, f64)>) {
@@ -52,7 +89,7 @@ fn render_windows(
     let mut last = 0;
     for &(start, end, _) in windows {
         if start > next {
-            text.push_str(&format!("… lines {next}-{} omitted\n", start - 1));
+            text.push_str(&omitted_lines_text(next, start - 1));
         }
         for line_no in start..=end {
             let Some(line) = source_lines.get(line_no.saturating_sub(1)) else {
@@ -67,11 +104,44 @@ fn render_windows(
         next = end.saturating_add(1);
     }
     if next <= target_end {
-        text.push_str(&format!("… lines {next}-{target_end} omitted\n"));
+        text.push_str(&omitted_lines_text(next, target_end));
     }
     let complete =
         windows.len() == 1 && windows[0].0 == target_start && windows[0].1 == target_end && !capped;
     (text, complete, capped, first, last)
+}
+
+fn fit_contiguous_end(
+    source_lines: &[&str],
+    target_start: usize,
+    target_end: usize,
+    start: usize,
+    end: usize,
+    allowance: usize,
+) -> usize {
+    let mut cost = if start > target_start {
+        omitted_lines_text(target_start, start - 1).len()
+    } else {
+        0
+    };
+    let mut best = start;
+    for line_no in start..=end {
+        let Some(line) = source_lines.get(line_no.saturating_sub(1)) else {
+            continue;
+        };
+        let (line, _) = cap_line(line);
+        cost += line_no.to_string().len() + 1 + line.len() + 1;
+        let suffix = if line_no < target_end {
+            omitted_lines_text(line_no + 1, target_end).len()
+        } else {
+            0
+        };
+        if cost + suffix > allowance {
+            break;
+        }
+        best = line_no;
+    }
+    best
 }
 
 fn focused_windows(
@@ -111,26 +181,43 @@ fn focused_windows(
 pub(crate) fn definition_evidence(
     root: &str,
     path: &str,
-    start_line: i64,
-    end_line: i64,
+    indexed_hash: &str,
+    span: (i64, i64),
     terms: &[String],
     allowance: usize,
     full: bool,
-) -> Option<SourceEvidence> {
+) -> EvidenceLookup {
+    let (start_line, end_line) = span;
     if allowance < 160 || start_line < 1 || end_line < start_line {
-        return None;
+        return EvidenceLookup::Missing;
     }
-    let root_path = Path::new(root).canonicalize().ok()?;
-    let file = root_path.join(path).canonicalize().ok()?;
+    let root_path = match Path::new(root).canonicalize() {
+        Ok(path) => path,
+        Err(_) => return EvidenceLookup::Missing,
+    };
+    let file = match root_path.join(path).canonicalize() {
+        Ok(path) => path,
+        Err(_) => return EvidenceLookup::Missing,
+    };
     if !file.starts_with(&root_path) {
-        return None;
+        return EvidenceLookup::Missing;
     }
-    let source = fs::read_to_string(file).ok()?;
+    let bytes = match fs::read(file) {
+        Ok(bytes) => bytes,
+        Err(_) => return EvidenceLookup::Missing,
+    };
+    if indexed_hash.is_empty() || blake3::hash(&bytes).to_hex().as_str() != indexed_hash {
+        return EvidenceLookup::Stale;
+    }
+    let source = match String::from_utf8(bytes) {
+        Ok(source) => source,
+        Err(_) => return EvidenceLookup::Missing,
+    };
     let source_lines: Vec<&str> = source.lines().collect();
     let target_start = start_line as usize;
     let target_end = (end_line as usize).min(source_lines.len());
     if target_start > target_end {
-        return None;
+        return EvidenceLookup::Missing;
     }
 
     let full_window = [(target_start, target_end, 8.0)];
@@ -154,15 +241,22 @@ pub(crate) fn definition_evidence(
         windows.remove(index);
         evidence = render_windows(&source_lines, target_start, target_end, &windows);
     }
-    while evidence.0.len() > allowance && windows[0].1 > windows[0].0 {
-        windows[0].1 -= 1;
+    if evidence.0.len() > allowance && windows[0].1 > windows[0].0 {
+        windows[0].1 = fit_contiguous_end(
+            &source_lines,
+            target_start,
+            target_end,
+            windows[0].0,
+            windows[0].1,
+            allowance,
+        );
         evidence = render_windows(&source_lines, target_start, target_end, &windows);
     }
     if evidence.0.len() > allowance || evidence.3 == usize::MAX {
-        return None;
+        return EvidenceLookup::Missing;
     }
     let (text, complete, capped, first, last) = evidence;
-    Some(SourceEvidence {
+    EvidenceLookup::Evidence(SourceEvidence {
         complete: complete && (!full || full_complete) && !full_capped,
         truncated: !complete || capped,
         bytes: text.len(),
