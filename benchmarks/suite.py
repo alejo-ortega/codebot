@@ -691,12 +691,6 @@ def parse_task_candidates(tool: str, stdout: str):
                     index = 0
                     previous = None
 
-                    # Excerpts can begin inside a leading-star documentation
-                    # comment whose opening delimiter was outside the window.
-                    if not in_block_comment and not in_template and raw.lstrip().startswith("*"):
-                        sanitized.append((line_number, " " * len(raw)))
-                        continue
-
                     def blank(position):
                         if chars[position] != "\t":
                             chars[position] = " "
@@ -713,36 +707,40 @@ def parse_task_candidates(tool: str, stdout: str):
                                 index += 1
                             continue
                         if in_template:
-                            blank(index)
                             if template_escape:
+                                blank(index)
                                 template_escape = False
                             elif char == "\\":
+                                blank(index)
                                 template_escape = True
                             elif char == "`":
                                 in_template = False
+                            else:
+                                blank(index)
                             index += 1
                             continue
                         if char == "`":
-                            blank(index)
                             in_template = True
                             template_escape = False
                             index += 1
                             continue
                         if char in {"'", '"'}:
                             quote = char
-                            blank(index)
                             index += 1
                             escaped = False
                             while index < len(raw):
                                 current = raw[index]
-                                blank(index)
                                 if escaped:
+                                    blank(index)
                                     escaped = False
                                 elif current == "\\":
+                                    blank(index)
                                     escaped = True
                                 elif current == quote:
                                     index += 1
                                     break
+                                else:
+                                    blank(index)
                                 index += 1
                             continue
                         if char == "/" and raw[index + 1:index + 2] == "/":
@@ -755,29 +753,38 @@ def parse_task_candidates(tool: str, stdout: str):
                             index += 2
                             in_block_comment = True
                             continue
-                        if char == "/" and (previous is None or previous in "([{=,:;!&|?+-*%~^<>"):
+                        regex_context = (
+                            previous is None
+                            or previous in "([{=,:;!&|?+-*%~^<>"
+                            or re.search(r"\b(?:return|case|throw|typeof|delete|void|yield|await)$", raw[:index].rstrip())
+                        )
+                        if char == "/" and regex_context:
                             # JavaScript/TypeScript regex literals cannot
                             # contain an unescaped newline. Mask their contents
                             # so literal parentheses and comment markers are
                             # never treated as source structure.
-                            blank(index)
                             index += 1
                             in_class = False
                             escaped = False
                             while index < len(raw):
                                 current = raw[index]
-                                blank(index)
                                 if escaped:
+                                    blank(index)
                                     escaped = False
                                 elif current == "\\":
+                                    blank(index)
                                     escaped = True
                                 elif current == "[":
+                                    blank(index)
                                     in_class = True
                                 elif current == "]":
+                                    blank(index)
                                     in_class = False
                                 elif current == "/" and not in_class:
                                     index += 1
                                     break
+                                else:
+                                    blank(index)
                                 index += 1
                             previous = "x"
                             continue
@@ -1023,7 +1030,7 @@ def parse_task_candidates(tool: str, stdout: str):
             for path, symbols, raw_lines in blocks:
                 extension = path.rsplit(".", 1)[-1].lower() if "." in path else ""
                 lines = raw_lines
-                if extension in {"ts", "tsx", "js", "jsx", "mts", "mjs", "cts", "cjs", "rs", "go"}:
+                if extension in {"ts", "tsx", "js", "jsx", "mts", "mjs", "cts", "cjs"}:
                     lines = sanitize_c_style(raw_lines)
                 ambiguity_counts = {}
                 for symbol, kind in symbols:

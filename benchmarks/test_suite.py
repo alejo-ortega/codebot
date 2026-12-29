@@ -255,6 +255,66 @@ class ParseTaskCandidatesTest(unittest.TestCase):
 """
         self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.ts:1"])
 
+    def test_codegraph_explore_returned_regex_does_not_hide_arrow(self):
+        output = """**`app.ts`** — build(function)
+
+```typescript
+1	function pattern() { return /[/*]/ }
+2	export const build = (x) => x
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.ts:2"])
+
+    def test_codegraph_explore_string_assignment_does_not_hide_arrow(self):
+        output = """**`app.ts`** — build(function)
+
+```typescript
+1	const build = "label"
+2	function other() {}
+3	const build = (x) => x
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.ts:3"])
+
+    def test_codegraph_explore_regex_assignment_does_not_hide_arrow(self):
+        output = """**`app.ts`** — build(function)
+
+```typescript
+1	const build = /label/
+2	function other() {}
+3	const build = (x) => x
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.ts:3"])
+
+    def test_codegraph_explore_matches_wrapped_multiplication_default(self):
+        output = """**`app.ts`** — build(function)
+
+```typescript
+1	export const build = (value = (Math.PI
+2	  * 180)) => value
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.ts:1"])
+
+    def test_codegraph_explore_go_and_rust_raw_strings_do_not_hide_definitions(self):
+        go_output = """**`main.go`** — Build(function)
+
+```go
+1	var pattern = `\\`
+2	func Build() {}
+```
+"""
+        rust_output = """**`main.rs`** — build(function)
+
+```rust
+1	const LABEL: &str = r#"Quote: " /*"#;
+2	fn build() {}
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", go_output), ["main.go:2"])
+        self.assertEqual(suite.parse_task_candidates("codegraph", rust_output), ["main.rs:2"])
+
     def test_codegraph_explore_uses_explicit_go_receiver(self):
         output = """**`builder.go`** — Builder.Build(method)
 
