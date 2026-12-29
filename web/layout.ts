@@ -52,7 +52,9 @@ function group(path: string) {
 }
 self.onmessage = async ({ data: url }) => {
   try {
-    const snapshot: Snapshot = await (await fetch(url)).json();
+    const response = await fetch(url);
+    if (!response.ok) throw new Error((await response.json()).error);
+    const snapshot: Snapshot = await response.json();
     const { files, edges } = snapshot;
     const buckets = new Map<string, number[]>();
     const incoming: number[][] = files.map(() => []),

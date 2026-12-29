@@ -1266,6 +1266,18 @@ fn visualize_imports_are_resolved_in_each_worktree() {
     );
     s.run(&root, &["index"], true);
     assert_eq!(s.run(&linked, &["index"], true)["cache_hits"], 2);
+    let other = s.0.path().join("secondary");
+    fs::create_dir(&other).unwrap();
+    git(&other, &["init"]);
+    fs::write(other.join("widget.py"), "def render_widget(): pass\n").unwrap();
+    s.run(&other, &["add"], true);
+    let output = String::from_utf8(s.raw(&other, &["list"], false).stdout).unwrap();
+    let lines = output.lines().collect::<Vec<_>>();
+    assert!(lines[0].contains("primary") && lines[0].contains("indexed"));
+    assert!(lines[1].starts_with("  └─ ") && lines[1].contains("linked"));
+    assert_eq!(lines[2], "");
+    assert!(lines[3].contains("secondary") && lines[3].contains("not indexed"));
+    s.run(&other, &["index"], true);
     let snapshot = |dir: &Path| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_codebot"))
             .current_dir(dir)
@@ -1288,26 +1300,45 @@ fn visualize_imports_are_resolved_in_each_worktree() {
             .unwrap()
             .trim_start_matches("http://")
             .trim_end_matches('/');
-        let get = |host: &str| {
+        let http = |host: &str, path: &str, question: &str| {
             let mut stream = TcpStream::connect(address).unwrap();
-            write!(stream, "GET /graph.json HTTP/1.0\r\nHost: {host}\r\n\r\n").unwrap();
+            let method = if question.is_empty() { "GET" } else { "POST" };
+            write!(stream, "{method} {path} HTTP/1.0\r\nHost: {host}\r\nOrigin: http://{host}\r\nContent-Length: {}\r\n\r\n{question}", question.len()).unwrap();
             let mut response = String::new();
             stream.read_to_string(&mut response).unwrap();
             response
         };
-        let invalid = get("invalid.test");
-        let valid = get(address);
+        let invalid = http("invalid.test", "/graph.json", "");
+        let valid = http(address, "/graph.json", "");
+        let list = http(address, "/repositories.json", "");
+        let missing = http(address, "/graph.json?tree=99", "");
+        let graph = http(address, "/graph.json?tree=2", "");
+        let answer = http(address, "/ask?tree=2", "render widget");
         child.kill().unwrap();
         child.wait().unwrap();
         assert!(invalid.contains("404"));
+        assert!(missing.contains("404"));
+        let parse = |res: &str| {
+            serde_json::from_str::<Value>(res.split_once("\r\n\r\n").unwrap().1).unwrap()
+        };
+        let trees = parse(&list);
+        assert_eq!(trees.as_array().unwrap().len(), 3);
+        assert_eq!(trees[0]["repository"], trees[1]["repository"]);
+        assert_ne!(trees[0]["repository"], trees[2]["repository"]);
+        assert_eq!(parse(&graph)["files"][0]["path"], "widget.py");
+        assert_eq!(parse(&answer)["results"][0]["name"], "render_widget");
         assert!(!valid.contains(dir.to_str().unwrap()));
-        serde_json::from_str::<Value>(valid.split_once("\r\n\r\n").unwrap().1).unwrap()
+        parse(&valid)
     };
     assert_eq!(
         snapshot(&root)["edges"],
         serde_json::json!([[0, 1], [1, 0]])
     );
     assert_eq!(snapshot(&linked)["edges"], serde_json::json!([[0, 1]]));
+    assert_eq!(
+        snapshot(s.0.path())["edges"],
+        serde_json::json!([[0, 1], [1, 0]])
+    );
     fs::write(linked.join("main.ts"), "import '@app/a'").unwrap();
     s.run(&linked, &["index"], true);
     assert_eq!(

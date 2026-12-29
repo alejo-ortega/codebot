@@ -115,9 +115,7 @@ button span,
   flex: none;
 }
 #search {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  margin-left: auto;
   background: #191d24;
   border: 1px solid #2b3039;
   height: 35px;
@@ -128,6 +126,60 @@ button span,
 }
 #search:hover {
   border-color: #566171;
+}
+#ask,
+#run {
+  color: var(--mint);
+  background: #203732;
+  padding: 9px 16px;
+  font-weight: 600;
+}
+#ask:hover,
+#run:hover {
+  background: #294942;
+}
+#ask:disabled {
+  opacity: 0.5;
+}
+#query:not([hidden]) {
+  display: flex;
+  align-items: center;
+}
+#repositories .scroll {
+  max-height: 56vh;
+  overflow: auto;
+}
+#repositories h3 {
+  font-size: 13px;
+  padding: 14px 10px 4px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#repositories a {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 3px 8px;
+  margin-left: 12px;
+  padding: 9px 12px;
+  text-decoration: none;
+  border-radius: 6px;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+#repositories svg {
+  width: 16px;
+  height: 16px;
+}
+#repositories small {
+  grid-column: 2;
+  color: var(--muted);
+}
+#repositories a:hover {
+  background: #232932;
+}
+#repositories a[aria-current] {
+  color: var(--mint);
+  background: #203732;
 }
 kbd {
   margin-left: auto;
@@ -495,9 +547,6 @@ input {
   footer > span {
     display: none;
   }
-  #search {
-    left: 60%;
-  }
 }
 @media (max-width: 800px) {
   header {
@@ -506,8 +555,14 @@ input {
     padding: 0 12px;
   }
   .brand {
-    font-size: 17px;
-    gap: 5px;
+    font-size: 0;
+    gap: 0;
+  }
+  .slash {
+    display: none;
+  }
+  #ask {
+    padding: 7px 10px;
   }
   .brand svg {
     width: 24px;

@@ -25,7 +25,7 @@ codebot search Widget.render --format locations
 | --- | --- |
 | `add [path] [--discover\|--all\|--select NAME…]` | Register a Git repository and discover linked worktrees |
 | `index [--verify] [--lang IDS]` | Refresh the current checkout, optionally limited to comma-separated IDs |
-| `list` / `info` | Refresh the worktree list for reachable projects / inspect the current checkout |
+| `list` / `info` | Refresh and list worktrees grouped by repository / inspect the current checkout |
 | `worktree list` / `worktree sync` | Reconcile registered worktrees with Git and list them |
 | `languages` | Show built-in language IDs, extensions and special filenames, even offline |
 | `remove` | Forget the current project and all linked indexes, then prune unused objects |
@@ -52,7 +52,7 @@ New linked worktrees of registered repositories are discovered on first use. Eac
 | `doctor` | Report Git availability, paths and connectivity |
 | `update [--check]` | Install a newer GitHub release in place, or just check for one |
 | `skill show\|install\|status\|update\|uninstall` | Manage the agent skill. `--dir` sets the skills directory, in a project or your home directory |
-| `visualize [--no-refresh] [--port PORT] [--no-open]` | Serve an interactive snapshot of the indexed worktree on loopback until Ctrl+C. The default port is automatic. |
+| `visualize [--no-refresh] [--port PORT] [--no-open]` | Browse indexed worktrees and run Ask on loopback until Ctrl+C. The default port is automatic. |
 
 The server runs until stopped. Concurrent launches share one process. If the server is incompatible, ensure other clients have finished, then run `codebot stop` and retry. `status` and `stop` return `SERVER_UNAVAILABLE` when stopped.
 
@@ -97,7 +97,9 @@ Use `ask` when you only know what the code should do and `search` when you know 
 
 ## Browser viewer
 
-`codebot visualize` prints a local URL and opens a map of the indexed worktree in a WebGL browser. The viewer is built in, so you don’t need Node.js.
+Run `codebot visualize` from any directory. It prints a local URL and opens a WebGL browser. Click the checkout name to see indexed worktrees grouped by repository. The current registered checkout opens first when available. Opening a graph refreshes only that checkout unless you pass `--no-refresh`. Restart the viewer to discover newly indexed worktrees.
+
+Use **Ask** to rank up to five definitions in the selected worktree’s latest index. Select a result to locate it on the graph. Reload the page to refresh the graph after edits.
 
 - **Architecture** groups files by directory or package. Click a group to browse its files.
 - **Dependencies** shows imports. Double-click a file to see what it imports and which files import it.
@@ -107,7 +109,7 @@ Larger files on the map have more incoming links or definitions. With more than 
 
 Import links cover static JavaScript, TypeScript, and TSX imports and re-exports between indexed files. codebot supports relative paths and `baseUrl` or `paths` in a root `tsconfig.json` written in plain JSON. It skips external packages, dynamic imports, CommonJS calls, inherited configs, and JSON with comments.
 
-Anyone who can access the local port can read the paths, definitions, and links in the snapshot. Press **Ctrl+C** to close the viewer. After edits, run `codebot index` and reopen it.
+Anyone who can access the local port can read checkout paths, browse graphs and query all listed indexes. Press **Ctrl+C** to close the viewer.
 
 ## Update the CLI
 

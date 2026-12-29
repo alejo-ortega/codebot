@@ -26,11 +26,19 @@
         >codebot
       </div>
       <span class="slash">/</span>
-      <div id="repo"></div>
+      <button
+        id="repo"
+        aria-label="Switch repository or worktree"
+        aria-haspopup="dialog"
+      >
+        <i data-lucide="git-branch"></i><span>Repositories</span
+        ><i data-lucide="chevron-down"></i>
+      </button>
       <button id="search" aria-label="Search files and symbols">
         <i data-lucide="search"></i><span>Search files and symbols</span
         ><kbd>Ctrl K</kbd>
       </button>
+      <button id="ask" disabled>Ask</button>
       <span id="status"><b></b>Indexed</span>
       <button id="help" title="Keyboard shortcuts">
         <i data-lucide="circle-help"></i>
@@ -106,12 +114,23 @@
       >
     </footer>
     <dialog>
-      <input
-        autocomplete="off"
-        placeholder="Search files and symbols…"
-        aria-label="Search files and symbols"
-      />
-      <div id="results"></div>
+      <div id="query">
+        <input
+          autocomplete="off"
+          placeholder="Search files and symbols…"
+          aria-label="Search files and symbols"
+        />
+        <button id="run" hidden>Ask</button>
+      </div>
+      <div id="results" aria-live="polite"></div>
+    </dialog>
+    <dialog id="repositories" aria-label="Repositories and worktrees">
+      <div class="head">
+        Repositories and worktrees<button title="Close">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="scroll"></div>
     </dialog>
   </body>
 </html>

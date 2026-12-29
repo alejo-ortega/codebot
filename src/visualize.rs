@@ -3,7 +3,7 @@ use anyhow::Context;
 use rusqlite::Connection;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::Write,
+    io::{Read, Write},
     path::{Component, Path},
 };
 use tiny_http::{Header, Method, Response, Server};
@@ -199,12 +199,7 @@ fn open_browser(url: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-pub fn serve(port: u16, no_open: bool, no_refresh: bool, json: bool) -> Result<()> {
-    let mut reply = server::request(Command::Visualize {
-        port,
-        no_open,
-        no_refresh,
-    })?;
+fn data(mut reply: Value) -> Result<Value> {
     ensure!(
         reply["ok"] == true,
         "{}",
@@ -212,7 +207,74 @@ pub fn serve(port: u16, no_open: bool, no_refresh: bool, json: bool) -> Result<(
             .as_str()
             .unwrap_or("Restart codebot and reindex")
     );
-    let data = serde_json::to_vec(&reply["data"].take())?;
+    Ok(reply["data"].take())
+}
+
+#[derive(Serialize)]
+struct Checkout {
+    repository: String,
+    root: String,
+    current: bool,
+}
+
+fn catalog(no_refresh: bool) -> Result<Vec<Checkout>> {
+    let current = repository::identity(&env::current_dir()?).ok();
+    let list = data(server::request(Command::List)?)?;
+    let mut entries = Vec::new();
+    for (label, trees) in repository::groups(list.as_array().context("Invalid repository list")?) {
+        for row in trees {
+            let root = row["root"].as_str().context("Invalid checkout")?;
+            let current = current
+                .as_ref()
+                .is_some_and(|(id, path)| id == &row["project"] && path == root);
+            if !row["indexed_at"].is_null() || (current && !no_refresh) {
+                entries.push(Checkout {
+                    repository: label.into(),
+                    root: root.into(),
+                    current,
+                });
+            }
+        }
+    }
+    ensure!(
+        !entries.is_empty(),
+        "INDEX_MISSING: run codebot index in a registered checkout"
+    );
+    Ok(entries)
+}
+
+fn query(tree: &Checkout, no_refresh: bool, body: Option<&mut dyn Read>) -> Result<Value> {
+    let command = if let Some(body) = body {
+        let mut question = String::new();
+        body.take(4097).read_to_string(&mut question)?;
+        ensure!(
+            !question.trim().is_empty() && question.len() <= 4096,
+            "Enter a question of up to 4096 bytes"
+        );
+        Command::Ask {
+            question,
+            no_refresh: true,
+            lang: vec![],
+            kind: vec![],
+            limit: 5,
+            source: false,
+            full: false,
+            budget: 1500,
+        }
+    } else {
+        Command::Visualize {
+            port: 0,
+            no_open: true,
+            no_refresh,
+        }
+    };
+    data(server::request_at(tree.root.clone().into(), command)?)
+}
+
+pub fn serve(port: u16, no_open: bool, no_refresh: bool, json: bool) -> Result<()> {
+    let trees = catalog(no_refresh)?;
+    let default = trees.iter().position(|t| t.current).unwrap_or(0);
+    let list = serde_json::to_vec(&trees)?;
     let server = Server::http(("127.0.0.1", port)).map_err(|e| anyhow::anyhow!("{e}"))?;
     let host = server.server_addr().to_string();
     let url = format!("http://{host}/");
@@ -225,24 +287,44 @@ pub fn serve(port: u16, no_open: bool, no_refresh: bool, json: bool) -> Result<(
     if !no_open && let Err(err) = open_browser(&url) {
         eprintln!("Could not launch browser: {err}");
     }
-    for request in server.incoming_requests() {
-        let valid = request.method() == &Method::Get
+    for mut request in server.incoming_requests() {
+        let host_ok = request
+            .headers()
+            .iter()
+            .any(|h| h.field.equiv("Host") && h.value.as_str() == host);
+        let valid = host_ok && request.method() == &Method::Get;
+        let ask = host_ok
+            && request.method() == &Method::Post
             && request
                 .headers()
                 .iter()
-                .any(|h| h.field.equiv("Host") && h.value.as_str() == host);
-        let (mime, body): (&str, &[u8]) = match request.url() {
-            "/" if valid => ("text/html", include_bytes!("../web/dist/index.html")),
-            "/app.js" if valid => ("text/javascript", include_bytes!("../web/dist/app.js")),
-            "/app.css" if valid => ("text/css", include_bytes!("../web/dist/app.css")),
-            "/licenses" if valid => ("text/plain", include_bytes!("../web/THIRD-PARTY.txt")),
-            "/graph.json" if valid => ("application/json", &data),
+                .any(|h| h.field.equiv("Origin") && h.value.as_str() == url.trim_end_matches('/'));
+        let (path, tree) = match request.url().split_once("?tree=") {
+            Some((path, id)) => (path, id.parse::<usize>().ok().and_then(|i| trees.get(i))),
+            None => (request.url(), trees.get(default)),
+        };
+        let payload;
+        let mut status = 200;
+        let (mime, body): (&str, &[u8]) = match (path, tree) {
+            ("/", Some(_)) if valid => ("text/html", include_bytes!("../web/dist/index.html")),
+            ("/app.js", _) if valid => ("text/javascript", include_bytes!("../web/dist/app.js")),
+            ("/app.css", _) if valid => ("text/css", include_bytes!("../web/dist/app.css")),
+            ("/licenses", _) if valid => ("text/plain", include_bytes!("../web/THIRD-PARTY.txt")),
+            ("/repositories.json", _) if valid => ("application/json", &list),
+            (_, Some(tree)) if (valid && path == "/graph.json") || (ask && path == "/ask") => {
+                let result = query(tree, no_refresh, ask.then(|| request.as_reader()));
+                payload = serde_json::to_vec(&result.unwrap_or_else(|e| {
+                    status = 400;
+                    json!({"error":e.to_string()})
+                }))?;
+                ("application/json", &payload)
+            }
             _ => {
                 let _ = request.respond(Response::empty(404));
                 continue;
             }
         };
-        let mut res = Response::new(200.into(), vec![], body, Some(body.len()), None);
+        let mut res = Response::new(status.into(), vec![], body, Some(body.len()), None);
         for (k, v) in [
             ("Content-Type", mime),
             ("Cache-Control", "no-store"),

@@ -163,6 +163,38 @@ pub fn render(data: &Value) -> String {
         if rows.is_empty() {
             return "No repositories found. Use codebot add PATH to register a checkout.\n".into();
         }
+        if rows[0].get("project").is_some() {
+            let width = rows
+                .iter()
+                .map(|row| display(&row["root"]).chars().count())
+                .max()
+                .unwrap();
+            for (label, trees) in repository::groups(rows) {
+                if !out.is_empty() {
+                    out.push('\n');
+                }
+                if trees[0]["root"] != label {
+                    let _ = writeln!(out, "{}", safe(label));
+                }
+                for (i, row) in trees.iter().enumerate() {
+                    let branch = if row["root"] == label {
+                        ""
+                    } else if i + 1 == trees.len() {
+                        "  └─ "
+                    } else {
+                        "  ├─ "
+                    };
+                    let root = format!("{branch}{}", display(&row["root"]));
+                    let status = if row["indexed_at"].is_null() {
+                        "not indexed".into()
+                    } else {
+                        format!("indexed {}", row["indexed_at"])
+                    };
+                    let _ = writeln!(out, "{root:<width$}  {status}", width = width + 5);
+                }
+            }
+            return out;
+        }
         for row in rows {
             if let Some(lang) = row.get("id") {
                 let _ = writeln!(
@@ -182,17 +214,6 @@ pub fn render(data: &Value) -> String {
                         "  registered"
                     } else {
                         ""
-                    }
-                );
-            } else {
-                let _ = writeln!(
-                    out,
-                    "{:<30}  {}",
-                    display(&row["root"]),
-                    if row["indexed_at"].is_null() {
-                        "not indexed".into()
-                    } else {
-                        format!("indexed {}", row["indexed_at"])
                     }
                 );
             }

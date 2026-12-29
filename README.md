@@ -171,9 +171,10 @@ The [agent guide](https://codebot.alejo-ortega.xyz/skill/) lists the fix for eac
 
 ## Explore a project in your browser
 
-Run `codebot visualize` after indexing to open a local map of files, JavaScript
-and TypeScript imports, and definitions. Anyone who can access the local port
-can read the map. Press **Ctrl+C** to close it. See the
+`codebot list` groups worktrees by repository. Run `codebot visualize` from
+any directory and click the checkout name to switch between indexed worktrees.
+Use **Ask** to rank definitions and locate them on the map. Anyone with access
+to the local port can browse all listed indexes. Press **Ctrl+C** to close it. See the
 [viewer reference](https://codebot.alejo-ortega.xyz/commands/#browser-viewer) for controls and limits.
 
 ## Use multiple Git worktrees

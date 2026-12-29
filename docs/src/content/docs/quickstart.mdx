@@ -40,7 +40,7 @@ The installer verifies the download and puts `codebot` in `~/.local/bin`. If you
 To choose a release or install directory, set `CODEBOT_VERSION` or `CODEBOT_INSTALL_DIR`. For example, in Bash:
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.1 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.2 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 On a Mac, build from source. Install stable Rust, a C compiler, and Make, then run `cargo install --locked --path .` from the root of the [codebot repository](https://github.com/alejo-ortega/codebot).
@@ -182,6 +182,6 @@ New linked worktrees of registered repositories are discovered on first use. Eac
 
 Run `codebot visualize` to open a local map in a WebGL browser. Press **Ctrl+K** (**Cmd+K** on macOS) to find a file or definition. Double-click a JavaScript or TypeScript file to see its direct import relationships.
 
-Press **Ctrl+C** to close the viewer and reopen it to see saved changes.
+Click the checkout name to switch between indexed worktrees grouped by repository. Use **Ask** to find relevant definitions in the selected worktree and click a result to locate it on the map. Reload the page to see saved changes. Press **Ctrl+C** to close the viewer.
 
 `codebot stop` stops the server and keeps the index on disk. The next repository command starts it again. `codebot doctor` checks Git, storage and connectivity without starting the server.

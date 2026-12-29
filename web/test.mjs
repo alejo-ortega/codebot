@@ -102,6 +102,17 @@ try {
       }
     }
     if (!stress) {
+      await page.click("#repo");
+      await page.waitForSelector("#repositories a[aria-current]");
+      await page.keyboard.press("Escape");
+      await page.click("#ask");
+      await page.fill("#query input", "createRenderer");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#results button.active");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#details button.active");
+      await page.click("#close");
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Control+k");
       const ms = await page.evaluate(() => {
         const input = document.querySelector("input");

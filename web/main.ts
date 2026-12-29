@@ -20,6 +20,7 @@ import {
   X,
   MousePointer2,
   GitBranch,
+  ChevronDown,
   File,
   CheckSquare,
   Square,
@@ -61,6 +62,8 @@ function dot(color: string) {
 createIcons({
   icons: {
     Search,
+    GitBranch,
+    ChevronDown,
     CircleHelp: CircleQuestionMark,
     PanelLeftClose,
     PanelLeftOpen,
@@ -77,6 +80,47 @@ createIcons({
   },
 });
 $("left").hidden = mobile();
+const picker = document.querySelector<HTMLDialogElement>("#repositories")!;
+$("repo").onclick = () => picker.showModal();
+picker.querySelector("button")!.onclick = () => picker.close();
+picker.onclick = (e) => {
+  if (e.target === picker) picker.close();
+};
+async function repositories() {
+  const trees: { repository: string; root: string; current: boolean }[] =
+    await (await fetch("/repositories.json")).json();
+  const active = new URLSearchParams(location.search).get("tree");
+  const selected =
+    active === null
+      ? Math.max(
+          0,
+          trees.findIndex((t) => t.current),
+        )
+      : Number(active);
+  const list = picker.querySelector(".scroll")!;
+  trees.forEach(({ repository, root }, i) => {
+    if (trees[i - 1]?.repository !== repository)
+      list.append(element("h3", repository));
+    const name = root.split("/").pop() || root;
+    const link = element("a");
+    link.href = `/?tree=${i}`;
+    link.append(
+      icon(GitBranch),
+      element("span", name),
+      element("small", root === repository ? "Main worktree" : root),
+    );
+    if (i === selected) {
+      link.setAttribute("aria-current", "page");
+      $("repo").querySelector("span")!.textContent = name;
+      $("repo").title = `${root} · Switch repository or worktree`;
+    }
+    list.append(link);
+  });
+}
+repositories().catch(() => {
+  picker.querySelector(".scroll")!.textContent =
+    "Could not load repositories. Reload the page.";
+});
 const worker = new LayoutWorker();
 worker.onerror = () => {
   $("loading").textContent = "Could not load graph data.";
@@ -95,7 +139,9 @@ worker.onmessage = ({ data }) => {
     console.error(error);
   }
 };
-worker.postMessage(new URL("/graph.json", location.href).href);
+worker.postMessage(
+  new URL("/graph.json" + location.search, location.href).href,
+);
 function start({
   repo,
   files,
@@ -108,7 +154,6 @@ function start({
   outgoing,
 }: Layout) {
   document.title = repo + " · Codebot";
-  $("repo").append(icon(GitBranch), element("span", repo));
   $("status").title = new Date(indexed * 1000).toLocaleString();
   const count = files.reduce((n, f) => n + f.symbols.length, 0);
   $("stats").append(
@@ -886,6 +931,24 @@ function start({
     ...f.symbols.map(([name], j) => ({ name, i, j, key: name.toLowerCase() })),
   ]);
   let cursor = 0;
+  function result(name: string, i: number, j: number, path: string) {
+    const b = button(
+      name,
+      () => {
+        dialog.close();
+        if (j >= 0) {
+          mode = 2;
+          excluded.clear();
+          enter(membership[i]);
+        }
+        select(i, j, true);
+      },
+      results.querySelector("button") ? "" : "active",
+    );
+    b.append(element("small", path));
+    b.title = `${name} · ${path}`;
+    results.append(b);
+  }
   function search() {
     const query = input.value.toLowerCase().trim();
     const matches = [];
@@ -911,34 +974,85 @@ function start({
     for (const { name, i, j } of matches
       .sort((a, b) => a.score - b.score)
       .slice(0, 30)) {
-      const b = button(
-        name,
-        () => {
-          dialog.close();
-          if (j >= 0) {
-            mode = 2;
-            excluded.clear();
-            enter(membership[i]);
-          }
-          select(i, j, true);
-        },
-        results.childElementCount ? "" : "active",
-      );
-      b.append(element("small", files[i].path));
-      results.append(b);
+      result(name, i, j, files[i].path);
     }
     if (!matches.length) results.append(element("p", "No matches"));
   }
-  input.oninput = search;
-  $("search").onclick = () => {
-    input.hidden = false;
+  let revision = 0;
+  const run = $("run");
+  async function ask() {
+    if (!input.value.trim()) return input.focus();
+    const request = ++revision;
+    results.replaceChildren(element("p", "Ranking definitions…"));
+    try {
+      const response = await fetch("/ask" + location.search, {
+        method: "POST",
+        body: input.value,
+      });
+      const data = await response.json();
+      if (request !== revision) return;
+      if (!response.ok) throw new Error(data.error);
+      cursor = 0;
+      results.replaceChildren(
+        element(
+          "p",
+          data.results.length
+            ? `Terms: ${data.terms.join(", ")}`
+            : "No ranked definitions. Try other terms.",
+        ),
+      );
+      for (const hit of data.results) {
+        const i = files.findIndex((f) => f.path === hit.path);
+        const j = files[i]?.symbols.findIndex(
+          ([name, kind, start, end]) =>
+            start === hit.start_line &&
+            end === hit.end_line &&
+            kind === hit.kind &&
+            (name === hit.name || name.endsWith("." + hit.name)),
+        );
+        const path = `${hit.path}:${hit.start_line}–${hit.end_line}`;
+        if (i < 0)
+          results.append(element("p", `${path} · Reload to update graph`));
+        else result(hit.name, i, j, path);
+      }
+      input.focus();
+    } catch (error) {
+      if (request === revision)
+        results.replaceChildren(element("p", String(error)));
+    }
+  }
+  run.onclick = ask;
+  function openQuery(asking: boolean) {
+    $("query").hidden = false;
+    run.hidden = !asking;
+    input.placeholder = asking
+      ? "Ask about this worktree…"
+      : "Search files and symbols…";
+    input.setAttribute("aria-label", input.placeholder);
     input.value = "";
+    input.oninput = asking
+      ? () => {
+          revision++;
+          results.replaceChildren();
+        }
+      : search;
+    if (asking)
+      results.replaceChildren(
+        element(
+          "p",
+          "Ask ranks definitions in the selected worktree. Select a result to locate it on the graph.",
+        ),
+      );
+    else search();
     dialog.showModal();
     input.focus();
-    search();
-  };
+  }
+  dialog.onclose = () => revision++;
+  $("search").onclick = () => openQuery(false);
+  $("ask").removeAttribute("disabled");
+  $("ask").onclick = () => openQuery(true);
   $("help").onclick = () => {
-    input.hidden = true;
+    $("query").hidden = true;
     results.replaceChildren(
       ...[
         "Keyboard shortcuts",
@@ -954,10 +1068,17 @@ function start({
     if (e.target === dialog) dialog.close();
   };
   window.onkeydown = (e) => {
+    if (picker.open) return;
     if (dialog.open) {
+      if (e.target !== input || e.isComposing) return;
       const rows = results.querySelectorAll("button");
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (rows.length) rows[cursor].click();
+        else if (!run.hidden) void ask();
+        return;
+      }
       if (!rows.length) return;
-      if (e.key === "Enter") rows[cursor].click();
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         rows[cursor].classList.remove("active");

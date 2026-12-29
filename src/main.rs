@@ -124,7 +124,7 @@ enum Command {
         #[arg(long, value_enum, default_value = "detailed")]
         format: SearchFormat,
     },
-    /// Open a local interactive snapshot of the indexed checkout
+    /// Browse indexed repositories and worktrees and ask questions locally
     Visualize {
         /// Read the last completed index without refreshing
         #[arg(long)]

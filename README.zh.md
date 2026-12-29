@@ -146,7 +146,7 @@ codebot add projects --all --json
 
 ## 在浏览器中探索项目
 
-建立索引后，运行 `codebot visualize` 即可打开本地结构图，查看文件、JavaScript 和 TypeScript 导入关系以及定义。能访问该本地端口的任何人都可以读取图中的内容。按 **Ctrl+C** 关闭。操作方式和限制见[查看器参考](https://codebot.alejo-ortega.xyz/zh/commands/#浏览器查看器)。
+`codebot list` 按仓库分组列出工作树。在任意目录运行 `codebot visualize`，点击工作树名称即可切换已索引的工作树。用 **Ask** 按相关性查找定义并在图中定位。能访问该本地端口的任何人都能查询列出的所有索引。按 **Ctrl+C** 关闭。操作方式和限制见[查看器参考](https://codebot.alejo-ortega.xyz/zh/commands/#浏览器查看器)。
 
 ## 使用多个 Git 工作树
 

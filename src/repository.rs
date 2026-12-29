@@ -104,6 +104,18 @@ pub fn paths(db: &Connection, project: Option<&str>) -> Result<Value> {
     Ok(Value::Array(rows.collect::<rusqlite::Result<_>>()?))
 }
 
+// List rows are sorted by Git common directory, then checkout path.
+pub fn groups(rows: &[Value]) -> impl Iterator<Item = (&str, Vec<&Value>)> {
+    rows.chunk_by(|a, b| a["project"] == b["project"])
+        .map(|group| {
+            let project = group[0]["project"].as_str().unwrap();
+            let label = project.strip_suffix("/.git").unwrap_or(project);
+            let mut trees = group.iter().collect::<Vec<_>>();
+            trees.sort_by_key(|row| row["root"] != label);
+            (label, trees)
+        })
+}
+
 struct Project {
     id: String,
     roots: BTreeSet<String>,

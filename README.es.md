@@ -171,9 +171,10 @@ Si un comando falla, `--json` devuelve un `error.code`, por ejemplo
 
 ## Explora un proyecto en el navegador
 
-Ejecuta `codebot visualize` después de indexar para abrir un mapa local de
-archivos, importaciones de JavaScript y TypeScript, y definiciones. Cualquiera
-con acceso al puerto local puede leer el mapa. Pulsa **Ctrl+C** para cerrarlo.
+`codebot list` agrupa los árboles de trabajo por repositorio. Ejecuta `codebot visualize`
+desde cualquier directorio y pulsa el nombre del árbol para cambiar de índice.
+Usa **Ask** para buscar definiciones por relevancia y ubicarlas en el mapa.
+Cualquiera con acceso al puerto local puede consultar todos los índices del visor. Pulsa **Ctrl+C** para cerrarlo.
 Consulta los controles y límites en la [referencia del visor](https://codebot.alejo-ortega.xyz/es/commands/#visor-del-navegador).
 
 ## Trabaja con varios árboles de trabajo de Git

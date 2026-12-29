@@ -25,7 +25,7 @@ codebot search Widget.render --format locations
 | --- | --- |
 | `add [path] [--discover\|--all\|--select NAME…]` | 注册 Git 仓库并发现关联工作树 |
 | `index [--verify] [--lang IDS]` | 更新当前工作树的索引，可用逗号分隔的标识符列表限制范围 |
-| `list` / `info` | 更新可访问项目的工作树列表 / 检查当前工作树 |
+| `list` / `info` | 更新工作树列表并按仓库分组显示 / 检查当前工作树 |
 | `worktree list` / `worktree sync` | 与 Git 同步并列出已注册的工作树 |
 | `languages` | 显示内置语言标识符、扩展名和特殊文件名，离线时也可使用 |
 | `remove` | 注销当前项目并删除其关联的所有索引，然后清理未使用的对象 |
@@ -97,7 +97,9 @@ codebot add projects --all --json
 
 ## 浏览器查看器
 
-`codebot visualize` 会输出一个本地网址，并在支持 WebGL 的浏览器中打开已索引工作树的结构图。查看器已内置，无需安装 Node.js。
+在任意目录运行 `codebot visualize`。它会输出本地网址并打开支持 WebGL 的浏览器。点击工作树名称，即可查看按仓库分组的已索引工作树。查看器优先打开当前已注册的工作树。打开结构图时只更新所选工作树的索引，使用 `--no-refresh` 可跳过更新。重启查看器即可发现新建的索引。
+
+**Ask** 会在所选工作树的最新索引中按相关性列出最多五个定义。点击结果即可在图中定位。修改文件后请刷新页面。
 
 - **Architecture** 按目录或包对文件分组。点击分组即可浏览其中的文件。
 - **Dependencies** 显示导入关系。双击文件可查看它导入了哪些文件，以及哪些文件导入了它。
@@ -107,7 +109,7 @@ codebot add projects --all --json
 
 导入链接涵盖已索引文件之间的 JavaScript、TypeScript 和 TSX 静态导入与重新导出。codebot 支持相对路径，以及根目录下纯 JSON 格式 `tsconfig.json` 中的 `baseUrl` 或 `paths`。外部包、动态导入、CommonJS 调用、继承的配置和带注释的 JSON 会被跳过。
 
-能访问该本地端口的任何人都可以读取快照中的路径、定义和链接。按 **Ctrl+C** 关闭查看器。修改文件后，请运行 `codebot index` 并重新打开。
+能访问该本地端口的任何人都可以查看工作树路径、浏览结构图并查询列出的所有索引。按 **Ctrl+C** 关闭查看器。
 
 ## 更新命令行工具
 

@@ -74,13 +74,15 @@ struct Request {
     command: Command,
 }
 
-fn exchange(mut stream: UnixStream, command: Command, timeout: Option<Duration>) -> Result<Value> {
+fn exchange(
+    mut stream: UnixStream,
+    cwd: PathBuf,
+    command: Command,
+    timeout: Option<Duration>,
+) -> Result<Value> {
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     stream.set_read_timeout(timeout)?;
-    let bytes = serde_json::to_vec(&Request {
-        cwd: env::current_dir()?,
-        command,
-    })?;
+    let bytes = serde_json::to_vec(&Request { cwd, command })?;
     ensure!(
         bytes.len() <= 65536,
         "Request exceeds 64 KiB. Split the selection into smaller batches"
@@ -126,7 +128,7 @@ fn connect() -> Result<Option<UnixStream>> {
 }
 
 fn status(stream: UnixStream, timeout: Option<Duration>) -> Result<Value> {
-    let mut reply = exchange(stream, Command::Status, timeout)
+    let mut reply = exchange(stream, env::current_dir()?, Command::Status, timeout)
         .context("SERVER_UNAVAILABLE: server busy or unresponsive. Check codebot doctor")?;
     ensure!(
         reply["ok"] == true,
@@ -150,6 +152,10 @@ fn compatible(reply: &Value) -> Result<()> {
 }
 
 pub fn request(command: Command) -> Result<Value> {
+    request_at(env::current_dir()?, command)
+}
+
+pub fn request_at(cwd: PathBuf, command: Command) -> Result<Value> {
     let lifecycle = matches!(command, Command::Stop | Command::Status);
     let stream = match connect()? {
         Some(s) => s,
@@ -172,7 +178,7 @@ pub fn request(command: Command) -> Result<Value> {
         compatible(&status(stream, Some(Duration::from_secs(30)))?)?;
         connect()?.context("SERVER_UNAVAILABLE: server stopped before request. Retry")?
     };
-    exchange(stream, command, None)
+    exchange(stream, cwd, command, None)
         .context("SERVER_UNAVAILABLE: connection lost. Check codebot doctor before retrying")
 }
 

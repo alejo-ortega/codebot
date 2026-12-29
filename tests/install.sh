@@ -37,7 +37,7 @@ PATH=$work/stub:$PATH
 mkdir "$work/mac"
 printf '%s\n' '#!/usr/bin/env bash' 'echo Darwin' > "$work/mac/uname"
 chmod +x "$work/mac/uname"
-for version in latest v0.7.1; do
+for version in latest v0.7.2; do
   if message=$(PATH="$work/mac:$PATH" CODEBOT_VERSION="$version" bash "$installer" 2>&1); then
     echo "unexpected macOS install" >&2
     exit 1

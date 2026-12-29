@@ -25,7 +25,7 @@ codebot search Widget.render --format locations
 | --- | --- |
 | `add [path] [--discover\|--all\|--select NAME…]` | Registra un repositorio de Git y detecta los árboles de trabajo vinculados |
 | `index [--verify] [--lang IDS]` | Actualiza el índice del árbol de trabajo actual; se puede limitar a una lista de identificadores separados por comas |
-| `list` / `info` | Actualiza la lista de árboles de proyectos accesibles / inspecciona el árbol actual |
+| `list` / `info` | Actualiza y agrupa los árboles de trabajo por repositorio / inspecciona el árbol actual |
 | `worktree list` / `worktree sync` | Sincroniza los árboles registrados con Git y muestra la lista |
 | `languages` | Muestra los identificadores de lenguajes incorporados, sus extensiones y nombres de archivo especiales, incluso sin conexión |
 | `remove` | Elimina el registro del proyecto actual y todos sus índices vinculados, y luego limpia los objetos sin usar |
@@ -97,7 +97,9 @@ Usa `ask` cuando solo sabes qué debería hacer el código y `search` cuando con
 
 ## Visor del navegador
 
-`codebot visualize` muestra una URL local y abre un mapa del árbol de trabajo indexado en un navegador con WebGL. El visor está incluido: no necesitas Node.js.
+Ejecuta `codebot visualize` desde cualquier directorio. Muestra una URL local y abre un navegador con WebGL. Pulsa el nombre del árbol para ver los árboles indexados por repositorio. El visor abre primero el árbol registrado actual si está disponible. Al abrir un mapa solo se actualiza ese árbol, salvo con `--no-refresh`. Reinicia el visor para detectar nuevos índices.
+
+**Ask** muestra hasta cinco definiciones por relevancia en el último índice del árbol seleccionado. Pulsa un resultado para ubicarlo en el mapa. Recarga la página tras editar archivos.
 
 - **Architecture** agrupa los archivos por directorio o paquete. Haz clic en un grupo para ver sus archivos.
 - **Dependencies** muestra las importaciones. Haz doble clic en un archivo para ver qué importa y qué archivos lo importan.
@@ -107,7 +109,7 @@ Los archivos más grandes en el mapa tienen más enlaces entrantes o definicione
 
 Los enlaces cubren las importaciones y reexportaciones estáticas de JavaScript, TypeScript y TSX entre archivos indexados. codebot admite rutas relativas y `baseUrl` o `paths` en un `tsconfig.json` situado en la raíz y escrito en JSON sin comentarios. Omite paquetes externos, importaciones dinámicas, llamadas de CommonJS, configuraciones heredadas y JSON con comentarios.
 
-Cualquiera con acceso al puerto local puede leer las rutas, definiciones y enlaces de la vista. Pulsa **Ctrl+C** para cerrar el visor. Después de editar archivos, ejecuta `codebot index` y vuelve a abrirlo.
+Cualquiera con acceso al puerto local puede ver las rutas y los mapas y consultar todos los índices del visor. Pulsa **Ctrl+C** para cerrarlo.
 
 ## Actualiza la CLI
 
