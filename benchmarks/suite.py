@@ -699,12 +699,6 @@ def parse_task_candidates(tool: str, stdout: str):
                     rf"\bfunc\s+{escaped}\b",
                     rf"\bfn\s+{escaped}\b",
                     rf"\bfunction\s+{escaped}\b",
-                    # TypeScript and JavaScript functions are often exported
-                    # as arrow functions or function expressions assigned to a
-                    # typed variable. The callable initializer is required so
-                    # unrelated constants are not treated as functions.
-                    rf"\b(?:const|let|var)\s+{escaped}\b[^=\n]*=\s*(?:async\s+)?(?:\(.+\)|[A-Za-z_$][A-Za-z0-9_$]*)\s*=>",
-                    rf"\b(?:const|let|var)\s+{escaped}\b[^=\n]*=\s*(?:async\s+)?function\b",
                 ]
                 type_patterns = [
                     rf"\bclass\s+{escaped}\b",
@@ -730,13 +724,102 @@ def parse_task_candidates(tool: str, stdout: str):
                     bare_method,
                 ]
 
+                def matching_close(text, start, opening, closing):
+                    depth = 0
+                    quote = None
+                    escaped_char = False
+                    for position in range(start, len(text)):
+                        char = text[position]
+                        if quote is not None:
+                            if escaped_char:
+                                escaped_char = False
+                            elif char == "\\":
+                                escaped_char = True
+                            elif char == quote:
+                                quote = None
+                            continue
+                        if char in {'"', "'", "`"}:
+                            quote = char
+                        elif char == opening:
+                            depth += 1
+                        elif char == closing:
+                            depth -= 1
+                            if depth == 0:
+                                return position
+                    return None
+
+                def callable_initializer(text):
+                    rest = text.lstrip()
+                    if re.match(r"^async\b", rest):
+                        rest = re.sub(r"^async\b", "", rest, count=1).lstrip()
+                    if re.match(r"^function\b", rest):
+                        return True
+                    if rest.startswith("<"):
+                        close = matching_close(rest, 0, "<", ">")
+                        if close is None:
+                            return False
+                        rest = rest[close + 1:].lstrip()
+                    if rest.startswith("("):
+                        close = matching_close(rest, 0, "(", ")")
+                        if close is None:
+                            return False
+                        rest = rest[close + 1:].lstrip()
+                        if rest.startswith("=>"):
+                            return True
+                        # TypeScript arrow functions can annotate their return
+                        # type between the parameter list and the arrow.
+                        return rest.startswith(":") and "=>" in rest
+                    return re.match(r"^[A-Za-z_$][A-Za-z0-9_$]*\s*=>", rest) is not None
+
+                variable_name = re.compile(rf"\b(?:const|let|var)\s+{escaped}\b")
+
+                def assignment_end(text):
+                    name = variable_name.search(text)
+                    if not name:
+                        return None
+                    for position in range(name.end(), len(text)):
+                        # Type annotations can themselves contain function
+                        # types. Do not mistake the equals sign in `=>` for
+                        # the variable's assignment operator.
+                        if text[position] == "=" and not text[position + 1:].startswith(">"):
+                            return position + 1
+                    return None
+
+                def callable_variable_matches():
+                    matches = []
+                    for index, (line_number, text) in enumerate(lines):
+                        end_of_assignment = assignment_end(text)
+                        if end_of_assignment is None:
+                            continue
+                        snippet = text[end_of_assignment:]
+                        if callable_initializer(snippet):
+                            matches.append(line_number)
+                            continue
+                        # Arrow parameters and return types can span several
+                        # source lines. Only join physically consecutive lines
+                        # so elided CodeGraph gaps cannot create false syntax.
+                        for end in range(index + 1, min(index + 8, len(lines))):
+                            if lines[end][0] != lines[end - 1][0] + 1:
+                                break
+                            snippet += " " + lines[end][1].strip()
+                            if callable_initializer(snippet):
+                                matches.append(line_number)
+                                break
+                    return matches
+
+                line_order = {line_number: index for index, (line_number, _) in enumerate(lines)}
+
+                def ordered(line_numbers):
+                    return sorted(set(line_numbers), key=line_order.__getitem__)
+
                 if kind == "method":
                     return matching(method_patterns)
                 if kind == "function":
-                    return matching(function_patterns) or matching([bare_method])
+                    explicit = ordered(matching(function_patterns) + callable_variable_matches())
+                    return explicit or matching([bare_method])
                 if kind in {"class", "interface", "struct", "enum", "type_alias", "constant", "variable", "property"}:
                     return matching(type_patterns)
-                return matching(function_patterns + type_patterns + method_patterns)
+                return ordered(matching(function_patterns + type_patterns + method_patterns) + callable_variable_matches())
 
             def receiver_matches(owner, name, lines):
                 escaped_owner = re.escape(owner)

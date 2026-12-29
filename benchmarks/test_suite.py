@@ -193,6 +193,33 @@ class ParseTaskCandidatesTest(unittest.TestCase):
             ["transformElement.ts:73"],
         )
 
+    def test_codegraph_explore_rejects_nested_callback_as_variable_definition(self):
+        output = """**`app.ts`** — build(function)
+
+```typescript
+1	const build = (items).map((item) => item.id)
+2	export const build: (item) => string = (item) => item.id
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.ts:2"])
+
+    def test_codegraph_explore_matches_multiline_generic_arrow_function(self):
+        output = """**`general.ts`** — hasOwn(function), toReactive(function)
+
+```typescript
+34	export const hasOwn = (
+35	  val: object,
+36	  key: string | symbol,
+37	): key is keyof typeof val => hasOwnProperty.call(val, key)
+421	export const toReactive = <T extends unknown>(value: T): T =>
+422	  isObject(value) ? reactive(value) : value
+```
+"""
+        self.assertEqual(
+            suite.parse_task_candidates("codegraph", output),
+            ["general.ts:34", "general.ts:421"],
+        )
+
     def test_codegraph_explore_uses_explicit_go_receiver(self):
         output = """**`builder.go`** — Builder.Build(method)
 
