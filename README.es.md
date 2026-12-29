@@ -201,7 +201,24 @@ herramientas. Mide la precisión de búsquedas exactas y en lenguaje natural,
 la indexación inicial e incremental, la latencia, la memoria, el tamaño del
 índice, el tamaño de la salida y el coste estimado de la evidencia. Una
 evaluación controlada con Devin CLI/SWE-2.1 Medium también mide el consumo de
-tokens del agente de extremo a extremo. Lee los [resultados y la metodología
+tokens del agente de extremo a extremo.
+
+En la evaluación controlada de 90 sesiones (5 tareas fijas × 6 modos de
+recuperación × 3 repeticiones), el modo de codebot con código fuente fue
+correcto en todas las sesiones. Su mediana de tokens totales fue 28.619; la
+mediana del caso base fue 4,1 veces esa cifra y la mediana más baja de un
+competidor fue 1,6 veces esa cifra. La tabla completa mantiene visibles la
+corrección, la contaminación y la telemetría faltante; estas mediciones
+controladas no son datos de facturación.
+
+En la ejecución fijada actual, con 120 intentos (40 preguntas × 3 repeticiones),
+codebot colocó una definición aceptada en primer lugar en el 70% de los intentos
+y entre las cinco primeras en el 100%; las mejores tasas compactas de un
+competidor fueron 20% y 45%. La búsqueda exacta de nombres logró 100% Hit@1
+con una mediana de 2,5 ms. Las respuestas con código mantuvieron 100% Hit@5,
+con un 77,5% de cobertura estricta y unos 758 tokens estimados de
+evidencia por respuesta correcta; el coste más bajo de un competidor fue de
+unas 3.520. Lee los [resultados y la metodología
 completos](https://codebot.alejo-ortega.xyz/benchmarks/) (en inglés) o
 [reproduce las comparaciones](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md).
 

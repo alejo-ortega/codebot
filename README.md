@@ -198,7 +198,22 @@ The pinned comparison covers five open-source repositories and six tools. It
 measures exact and natural-language retrieval accuracy, cold and incremental
 indexing, latency, memory, index size, output size and modeled evidence cost.
 A controlled Devin CLI/SWE-2.1 Medium evaluation also measures end-to-end agent
-token use. Read the [full benchmark results and methodology](https://codebot.alejo-ortega.xyz/benchmarks/)
+token use.
+
+In the 90-session controlled agent pilot (5 fixed tasks × 6 retrieval arms ×
+3 trials), the source-bearing codebot arm was correct in every session. Its
+median total token use was 28,619; the baseline median was 4.1× that figure
+and the lowest competitor median was 1.6×. The full table keeps correctness,
+contamination and missing telemetry visible; these controlled measurements are
+not billing data.
+
+In the current pinned run, across 120 task attempts (40 questions × 3 trials),
+codebot ranked an accepted definition first in 70% of attempts and in the top
+five in 100%; the best competitor compact-mode rates were 20% and 45%. Exact
+name lookup was 100% Hit@1 with a 2.5 ms median. Source-bearing answers kept
+100% Hit@5, with 77.5% strict source completeness and about 758 modeled
+evidence tokens per correct answer; the lowest competitor cost was about
+3,520. Read the [full benchmark results and methodology](https://codebot.alejo-ortega.xyz/benchmarks/)
 or [reproduce the comparisons](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md).
 
 ## Development
