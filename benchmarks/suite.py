@@ -324,7 +324,7 @@ def parse_candidates(tool: str, stdout: str):
                 add(r.get("path"), r.get("start_line"))
         except json.JSONDecodeError:
             for line in stdout.splitlines():
-                m = re.match(r"^(\S+):(\d+)-\d+\b", line)
+                m = re.match(r"^\s*(?:\d+\s+)?(\S+):(\d+)-\d+\b", line)
                 if m:
                     add(m.group(1), m.group(2))
     elif tool == "ctags":
