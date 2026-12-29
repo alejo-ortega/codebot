@@ -822,11 +822,11 @@ def parse_task_candidates(tool: str, stdout: str):
                 function_patterns = [
                     rf"^\s*(?:async\s+)?def\s+{escaped}\b",
                     rf"^\s*func\s+{escaped}\b",
-                    rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+{escaped}\b",
-                    rf"^\s*(?:export\s+)?(?:async\s+)?function\s+{escaped}\b",
+                    rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|unsafe|async)\s+)*fn\s+{escaped}\b",
+                    rf"^\s*(?:export\s+)?(?:declare\s+)?(?:default\s+)?(?:async\s+)?function\s+{escaped}\b",
                 ]
                 type_patterns = [
-                    rf"^\s*(?:export\s+)?class\s+{escaped}\b",
+                    rf"^\s*(?:export\s+)?(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?class\s+{escaped}\b",
                     rf"^\s*(?:export\s+)?type\s+{escaped}\b",
                     rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:struct|enum|trait|mod|const|static)\s+{escaped}\b",
                     rf"^\s*(?:export\s+)?(?:interface|const|let|var)\s+{escaped}\b",

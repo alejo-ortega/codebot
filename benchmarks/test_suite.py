@@ -333,6 +333,26 @@ class ParseTaskCandidatesTest(unittest.TestCase):
         self.assertEqual(suite.parse_task_candidates("codegraph", rust_output), ["main.rs:12"])
         self.assertEqual(suite.parse_task_candidates("codegraph", go_output), ["main.go:12"])
 
+    def test_codegraph_explore_matches_modified_declarations(self):
+        output = """**`app.ts`** — markdown(function), Service(class)
+
+```typescript
+1	export default function markdown() {}
+2	export default abstract class Service {}
+```
+"""
+        rust_output = """**`main.rs`** — build(function)
+
+```rust
+1	pub const fn build() {}
+```
+"""
+        self.assertEqual(
+            suite.parse_task_candidates("codegraph", output),
+            ["app.ts:1", "app.ts:2"],
+        )
+        self.assertEqual(suite.parse_task_candidates("codegraph", rust_output), ["main.rs:1"])
+
     def test_codegraph_explore_uses_explicit_go_receiver(self):
         output = """**`builder.go`** — Builder.Build(method)
 
