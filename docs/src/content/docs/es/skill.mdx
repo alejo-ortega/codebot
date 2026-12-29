@@ -8,17 +8,33 @@ codebot ofrece a un agente de programación dos formas de encontrar código: `as
 
 ## Instala la habilidad
 
-Primero <DocLink page="quickstart">instala codebot e indexa un repositorio</DocLink>. Después, instala la habilidad una vez por usuario:
+Sigue el <DocLink page="quickstart">inicio rápido</DocLink> para configurar codebot con tu agente o manualmente. Ambas opciones incluyen la habilidad. Si añades primero la habilidad, esta le indica a tu agente cómo instalar codebot.
 
-| Tu agente lee las habilidades de | Ejecuta |
-| --- | --- |
-| `~/.agents/skills` (predeterminado) | `codebot skill install` |
-| `~/.claude/skills` (Claude Code) | `codebot skill install --dir ~/.claude/skills` |
-| Otro directorio | `codebot skill install --dir RUTA` |
+Puedes instalar la habilidad para todos tus proyectos o solo para uno. Usa cualquiera de los dos métodos siguientes e inicia una sesión nueva del agente para que la cargue.
 
-Elige un directorio fuera de tus repositorios Git: codebot se niega a escribir una habilidad dentro de uno. Inicia una sesión nueva del agente para que la cargue.
+### Con codebot
 
-Para comprobar que funciona, pide a tu agente algo concreto de tu proyecto, por ejemplo:
+Para un solo proyecto, ejecuta el comando desde la raíz del repositorio. Haz un *commit* del archivo si quieres compartirlo con tu equipo.
+
+| Tu agente | Todos tus proyectos | Un proyecto |
+| --- | --- | --- |
+| La mayoría de los agentes | `codebot skill install` | `codebot skill install --dir .agents/skills` |
+| Claude Code | `codebot skill install --dir ~/.claude/skills` | `codebot skill install --dir .claude/skills` |
+| Otro directorio | `codebot skill install --dir RUTA` | `codebot skill install --dir RUTA` |
+
+### Con skills.sh
+
+[skills.sh](https://skills.sh/alejo-ortega/codebot) es opcional y necesita Node.js. Detecta tus agentes e instala la habilidad en el proyecto actual. Añade `-g` para instalarla en todos tus proyectos.
+
+```sh
+npx skills add alejo-ortega/codebot
+```
+
+El comando descarga la habilidad desde GitHub y envía datos anónimos de instalación a skills.sh. Define `DISABLE_TELEMETRY=1` para desactivar ese envío.
+
+### Comprueba que funciona
+
+Pide a tu agente algo concreto de tu proyecto, por ejemplo:
 
 ```text wrap
 Usa codebot para encontrar dónde se guardan las respuestas en caché. Muéstrame el archivo y la línea, y luego explica el código.
@@ -138,3 +154,5 @@ codebot skill uninstall
 ```
 
 `update` y `uninstall` no tocan un archivo que hayas editado. Haz una copia y muévelo antes. Para leer las instrucciones sin instalarlas, ejecuta `codebot skill show`.
+
+Si usaste skills.sh, gestiona la habilidad con `npx skills update codebot` y `npx skills remove codebot`. Los comandos `codebot skill` no modifican esa copia.

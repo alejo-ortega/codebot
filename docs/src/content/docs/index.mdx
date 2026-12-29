@@ -12,7 +12,7 @@ hero:
       link: /quickstart/
       variant: secondary
 ---
-import { TabItem } from '@astrojs/starlight/components';
+import AgentPrompt from '../../AgentPrompt.astro';
 import Install from '../../Install.astro';
 import DocLink from '../../DocLink.astro';
 import Band from '../../landing/Band.astro';
@@ -69,28 +69,39 @@ sed -n '351,377p' src/requests/models.py
 
 Give this to your coding agent in the repository you want to index. It installs codebot, builds the index, and adds the skill that teaches the agent when to use it.
 
-Prefer to do it yourself? Pick your platform’s tab, then follow the <DocLink page="quickstart">quickstart</DocLink>. The installers verify the download and support Linux (x86_64 and ARM64), macOS (Apple silicon), and Windows (x64).
+Have Node.js? You can add the skill first with [skills.sh](https://skills.sh/alejo-ortega/codebot): run `npx skills add alejo-ortega/codebot`, then ask your agent to set up codebot.
 
 <Fragment slot="aside">
-<Install>
-<TabItem slot="agent" label="Agent prompt" icon="star">
 
-```text wrap
-Set up codebot in this Git repository. Check that Git is installed, then use the command for my platform:
+<AgentPrompt />
 
-Linux or macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
-Windows PowerShell: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
+</Fragment>
+</Band>
 
-1. Check `codebot --version`. If needed, use the executable in ~/.local/bin and tell me how to add that directory to PATH.
-2. Run `codebot start`, `codebot add .` and `codebot index` in order.
-3. Run `codebot skill install`. For Claude Code, add `--dir ~/.claude/skills`.
-4. Run `codebot info` and summarize the file counts by language.
+<Band id="manual">
 
-If a step fails, stop and show me the error. Do not use sudo or build from source.
+## Or set it up yourself
+
+1. **Install codebot.** Pick your platform. The installers verify the download and support Linux (x86_64 and ARM64), macOS (Apple silicon), and Windows (x64).
+2. **Index your repository.** Run the commands from inside it.
+3. **Add the skill.** Install it for all your projects, or <DocLink page="skill">for just one</DocLink>. You can also use skills.sh for this step.
+
+The <DocLink page="quickstart">quickstart</DocLink> explains each step.
+
+<Fragment slot="aside">
+
+<Install />
+
+```sh frame="code" title="Index your repository"
+codebot start
+codebot add .
+codebot index
 ```
 
-</TabItem>
-</Install>
+```sh frame="code" title="Add the skill"
+codebot skill install
+```
+
 </Fragment>
 </Band>
 

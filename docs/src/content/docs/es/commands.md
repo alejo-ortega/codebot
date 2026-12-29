@@ -36,7 +36,7 @@ codebot search Widget.render --format locations --json
 | `stop` / `status` | Detiene el servidor / muestra el estado del proceso y los recuentos |
 | `doctor` | Informa sobre la disponibilidad de Git, las rutas y la conectividad |
 | `update [--check]` | Instala una versión más reciente de GitHub o solo comprueba si hay una disponible |
-| `skill show\|install\|status\|update\|uninstall` | Gestiona las instrucciones incluidas |
+| `skill show\|install\|status\|update\|uninstall` | Gestiona la habilidad para agentes. `--dir` define el directorio de habilidades, en un proyecto o en tu directorio personal |
 | `visualize [--port PORT] [--no-open]` | Abre una vista interactiva del índice en el navegador local. El puerto se elige automáticamente. Ctrl+C detiene el visor. |
 
 ## Salida JSON
@@ -91,6 +91,6 @@ Cualquiera con acceso al puerto local puede leer las rutas, definiciones y enlac
 
 Ejecuta `codebot update --check` desde cualquier directorio, incluso con el servidor detenido. Usa `curl` para consultar GitHub Releases. Con `--json`, `data.current` indica la versión inicial, `data.latest` la última publicada, `data.available` si había una versión más reciente y `data.updated` si se instaló.
 
-`codebot update` usa el instalador incluido de Bash o PowerShell para verificar la suma SHA-256 y reemplazar el ejecutable en su ubicación actual. Si el servidor estaba activo, ejecuta `codebot stop` y luego `codebot start`. Para actualizar las instrucciones del agente, usa `codebot skill update` por separado.
+`codebot update` usa el instalador incluido de Bash o PowerShell para verificar la suma SHA-256 y reemplazar el ejecutable en su ubicación actual. Si el servidor estaba activo, ejecuta `codebot stop` y luego `codebot start`. Para actualizar las instrucciones del agente, usa `codebot skill update` por separado, o `npx skills update codebot` si las instalaste con skills.sh.
 
 Si tu versión es anterior a la 0.5.1, vuelve a ejecutar el instalador una vez. Si instalaste con Cargo, actualiza tu copia del repositorio y ejecuta `cargo install --locked --path .`.

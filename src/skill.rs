@@ -7,7 +7,7 @@ const TEXT: &str = include_str!("../skills/codebot/SKILL.md");
 pub struct Options {
     #[command(subcommand)]
     action: Action,
-    /// Parent skills directory (defaults to ~/.agents/skills)
+    /// Parent skills directory, in a project or your home directory (defaults to ~/.agents/skills)
     #[arg(long, global = true)]
     dir: Option<PathBuf>,
 }
@@ -32,9 +32,13 @@ pub fn run(opts: Options) -> Result<Value> {
     if matches!(opts.action, Action::Show) {
         return Ok(json!(TEXT));
     }
-    let dir = env::current_dir()?
-        .join(opts.dir.unwrap_or(home()?.join(".agents/skills")))
-        .join("codebot");
+    let dir = opts.dir.unwrap_or_else(|| "~/.agents/skills".into());
+    // Not every shell expands `~`; PowerShell 5 passes it through.
+    let dir = match dir.strip_prefix("~") {
+        Ok(rest) => home()?.join(rest),
+        Err(_) => env::current_dir()?.join(dir),
+    }
+    .join("codebot");
     let file = dir.join("SKILL.md");
     let expected = marked(TEXT);
     ensure!(!file.is_symlink(), "Refusing symlink");
@@ -57,7 +61,6 @@ pub fn run(opts: Options) -> Result<Value> {
     if matches!(opts.action, Action::Status) {
         return Ok(json!({"path":file,"state":state}));
     }
-    outside_checkout(&dir)?;
     ensure!(
         state != "modified",
         "Refusing to change a modified or unmanaged skill"

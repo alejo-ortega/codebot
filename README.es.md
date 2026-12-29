@@ -37,7 +37,13 @@ En el repositorio Python `requests`, la respuesta es
 
 [Guía para agentes](https://codebot.alejo-ortega.xyz/es/skill/) · [Inicio rápido](https://codebot.alejo-ortega.xyz/es/quickstart/) · [Referencia de la CLI](https://codebot.alejo-ortega.xyz/es/commands/) · [Pruebas de rendimiento](https://codebot.alejo-ortega.xyz/es/benchmarks/) · [Versiones](https://github.com/alejo-ortega/codebot/releases)
 
-## Configúralo con tu agente
+## Configura codebot
+
+Puedes configurarlo con tu agente o hacerlo tú. Ambas opciones funcionan en Linux
+(x86_64 o ARM64), macOS (chips de Apple) y Windows (x64), y requieren
+[Git](https://git-scm.com/downloads).
+
+### Configúralo con tu agente
 
 Pega esto en tu agente de programación desde el repositorio que quieras indexar:
 
@@ -49,25 +55,29 @@ PowerShell en Windows: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. Ejecuta `codebot --version`. Si hace falta, usa el ejecutable de ~/.local/bin y explícame cómo añadir ese directorio al PATH.
 2. Ejecuta `codebot start`, `codebot add .` y `codebot index`, en ese orden.
-3. Ejecuta `codebot skill install`. Si usas Claude Code, añade `--dir ~/.claude/skills`.
+3. Si aún no tienes la habilidad de codebot, pregúntame si la quiero en todos mis proyectos o solo en este. Ejecuta `codebot skill install --dir DIR`, donde DIR es ~/.agents/skills para todos los proyectos o .agents/skills para este. Si usas Claude Code, usa ~/.claude/skills o .claude/skills.
 4. Ejecuta `codebot info` y resume cuántos archivos se indexaron por lenguaje.
 
 Si algún paso falla, detente y muéstrame el error. No uses sudo ni compiles desde el código fuente.
 ```
 
-Si prefieres hacerlo tú, sigue las dos secciones siguientes.
+La [habilidad de codebot](skills/codebot/SKILL.md) también incluye los pasos de
+instalación. Si tienes Node.js, puedes añadir primero la habilidad con
+[skills.sh](https://skills.sh/alejo-ortega/codebot) y pedirle a tu agente que configure codebot:
 
-## Instalación
+```sh
+npx skills add alejo-ortega/codebot
+```
 
-Instala [Git](https://git-scm.com/downloads) y ejecuta el comando para tu sistema.
+### Configúralo manualmente
 
-**Linux (x86_64 o ARM64) y macOS (chips de Apple)**
+**1. Instala codebot.** En Linux o macOS:
 
 ```sh
 curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 ```
 
-**Windows (x64), en PowerShell**
+En Windows, con PowerShell:
 
 ```powershell
 irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
@@ -88,21 +98,29 @@ para añadir ese directorio al `PATH` y abre otra terminal.
 
 </details>
 
-## Indexa un repositorio y conecta tu agente
-
-En una terminal dentro de tu repositorio Git, ejecuta:
+**2. Indexa tu repositorio.** En una terminal dentro de él, ejecuta:
 
 ```sh
 codebot start
 codebot add .
 codebot index
-codebot skill install
 ```
 
 `start` inicia el servidor local, `add .` registra el repositorio e `index` lee
-los archivos del disco, incluidos los cambios sin confirmar. `skill install`
-guarda las instrucciones para tu agente en `~/.agents/skills/codebot/SKILL.md`.
-Si usas Claude Code, ejecuta `codebot skill install --dir ~/.claude/skills`.
+los archivos del disco, incluidos los cambios sin confirmar.
+
+**3. Instala la habilidad para tu agente.** Añádela a todos tus proyectos o solo a
+uno. Para un solo proyecto, ejecuta el comando desde la raíz del repositorio.
+
+| Tu agente | Todos tus proyectos | Un proyecto |
+|---|---|---|
+| La mayoría de los agentes | `codebot skill install` | `codebot skill install --dir .agents/skills` |
+| Claude Code | `codebot skill install --dir ~/.claude/skills` | `codebot skill install --dir .claude/skills` |
+
+En este paso también puedes usar `npx skills add alejo-ortega/codebot`. Instala la
+habilidad en el proyecto actual, salvo que añadas `-g`.
+
+### Úsalo en tu proyecto
 
 Inicia una sesión nueva del agente y pídele que use codebot para encontrar algo
 en tu proyecto. Para que codebot sea la opción predeterminada en un repositorio,
@@ -157,8 +175,8 @@ o elimines uno. Crea el índice de cada árbol por separado. Si dos archivos
 tienen el mismo contenido, codebot puede reutilizar el análisis anterior.
 Para actualizar solo los archivos de Rust y Go, usa `codebot index --lang rust,go`.
 
-Guarda los [datos de codebot](https://codebot.alejo-ortega.xyz/es/storage/) y
-las instrucciones del agente fuera de tus repositorios. codebot no detecta
+Guarda los [datos de codebot](https://codebot.alejo-ortega.xyz/es/storage/)
+fuera de tus repositorios. codebot no detecta
 cambios ni limpia la caché de forma automática. Tampoco resuelve tipos ni
 genera un grafo de llamadas.
 
@@ -173,7 +191,8 @@ del repositorio y ejecuta `cargo install --locked --path .`.
 Si el servidor estaba activo, detenlo con `codebot stop` y vuelve a arrancar
 el servidor con `codebot start`. Ejecuta `codebot index` sin filtros en cada
 árbol de trabajo para actualizar las definiciones e importaciones. Si instalaste
-las instrucciones para el agente, actualízalas con `codebot skill update`.
+la habilidad, actualízala con `codebot skill update` y el mismo `--dir`, o con
+`npx skills update codebot` si usaste skills.sh.
 
 ## Desarrollo
 

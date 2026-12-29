@@ -19,4 +19,13 @@ On failure, read `error.code` and `error.message`:
 - `INDEX_MISSING`: run `codebot index --json`.
 - `GIT_ERROR`: verify the working directory and Git installation.
 
-Retry once. For other failures use `codebot doctor --json` and report the issue. If the binary is missing, fall back to text search. Never remove projects or change installed skills as a troubleshooting step.
+Retry once. For other failures use `codebot doctor --json` and report the issue. Never remove projects or change installed skills as a troubleshooting step.
+
+## If codebot is not installed
+
+If the shell cannot find `codebot`, try the executable in `~/.local/bin`. If it is not there either, ask the user before installing it, unless they already asked you to set codebot up. The installer needs Git and verifies its download. Do not use sudo.
+
+- Linux (x86_64, ARM64) or macOS (Apple silicon): `curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash`
+- Windows (x64), in PowerShell: `irm https://codebot.alejo-ortega.xyz/install.ps1 | iex`
+
+Check `codebot --version`, then run `codebot start`, `codebot add .` and `codebot index` in order from the target checkout. If `~/.local/bin` is not on `PATH`, use the full path to the executable and tell the user how to add it. If the user declines, the platform is unsupported or a step fails, say so and fall back to text search.

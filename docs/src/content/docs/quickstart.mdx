@@ -2,16 +2,31 @@
 title: Quickstart
 description: Install codebot, index a Git repository, connect your coding agent, and find your first piece of code.
 ---
+import AgentPrompt from '../../AgentPrompt.astro';
 import Install from '../../Install.astro';
 import DocLink from '../../DocLink.astro';
 
-You’ll install codebot, index a repository, and connect your coding agent. All you need is [Git](https://git-scm.com/downloads) and a repository on your computer.
+You’ll install codebot, index a repository, and connect your coding agent. All you need is [Git](https://git-scm.com/downloads) and a repository on your computer. Choose one of the two setups below. Both work on Linux (x86_64 or ARM64), macOS (Apple silicon), and Windows (x64).
 
-**Want your agent to do the setup?** Paste the <DocLink hash="install">setup prompt</DocLink> into it. It covers steps 1 to 3.
+## Set up with your agent
 
-## 1. Install codebot
+Paste this prompt into your coding agent from the repository you want to index. The agent installs codebot, builds the index, and adds the skill.
 
-Choose the command for your system: Linux (x86_64 or ARM64), macOS (Apple silicon), or Windows (x64). On Windows, use PowerShell. On Linux, you’ll need `curl`, `tar`, `xz`, and `sha256sum`.
+<AgentPrompt />
+
+**Prefer to start with the skill?** It contains the install steps too. If you have Node.js, add it with [skills.sh](https://skills.sh/alejo-ortega/codebot), then ask your agent to set up codebot:
+
+```sh
+npx skills add alejo-ortega/codebot
+```
+
+When the agent finishes, <DocLink page="quickstart" hash="try-it-with-your-agent">try it out</DocLink>.
+
+## Set up manually
+
+### 1. Install codebot
+
+Choose the command for your system. On Windows, use PowerShell. On Linux, you’ll need `curl`, `tar`, `xz`, and `sha256sum`.
 
 <Install />
 
@@ -23,14 +38,14 @@ The installer verifies the download and puts `codebot` in `~/.local/bin`. If you
 To choose a release or install directory, set `CODEBOT_VERSION` or `CODEBOT_INSTALL_DIR`. For example, in Bash:
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.3 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.4 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 On an Intel Mac, build from source. Install stable Rust, a C compiler, and Make, then run `cargo install --locked --path .` from the root of the [codebot repository](https://github.com/alejo-ortega/codebot).
 
 </details>
 
-## 2. Index your project
+### 2. Index your project
 
 Open a terminal anywhere inside the Git repository you want to search. Run these commands in order:
 
@@ -44,15 +59,25 @@ codebot index
 
 Check the `files` count in the output. If it’s zero, run `codebot info` to check the project path and `codebot languages` to see which files codebot recognizes.
 
-## 3. Connect your coding agent
+### 3. Install the agent skill
 
-Install the skill that teaches your agent when and how to use codebot:
+The skill teaches your agent when and how to use codebot. Install it for all your projects:
 
 ```sh
 codebot skill install
 ```
 
-For Claude Code, run `codebot skill install --dir ~/.claude/skills` instead. Start a new agent session and ask it about your project:
+Or for one project, from its root directory:
+
+```sh
+codebot skill install --dir .agents/skills
+```
+
+For Claude Code, use `--dir ~/.claude/skills` or `--dir .claude/skills`. You can also install the skill with <DocLink page="skill" hash="with-skillssh">skills.sh</DocLink>.
+
+## Try it with your agent
+
+Start a new agent session and ask it about your project:
 
 ```text wrap
 Use codebot to find where database connections are pooled. Show me the file and line, then explain the code.
@@ -60,7 +85,7 @@ Use codebot to find where database connections are pooled. Show me the file and 
 
 The agent should run `codebot ask` and open the lines it returns. The <DocLink page="skill">agent guide</DocLink> covers other clients, project instructions, and errors.
 
-## 4. Ask a question yourself
+## Ask a question yourself
 
 You can run the same commands your agent does.
 
@@ -95,7 +120,7 @@ Open `path` relative to the repository root and go to `start_line`. Line numbers
 - **No useful results?** Rephrase with domain words used in the project. Run with `--json` and inspect `terms` to see which words were actually searched. Unrelated synonyms will not match.
 - **Results too broad?** Add the object, file format or operation you care about, or use `--lang` and `--kind`. See the <DocLink page="commands">command reference</DocLink> for examples.
 
-## 5. Look up a known name
+## Look up a known name
 
 When you already know the name, use `search` instead. It is case-sensitive and lists exact matches first:
 

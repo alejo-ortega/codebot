@@ -36,7 +36,7 @@ codebot search Widget.render --format locations --json
 | `stop` / `status` | 停止服务器 / 查看进程状态和统计数量 |
 | `doctor` | 检查 Git 是否可用，并报告路径和连接状态 |
 | `update [--check]` | 从 GitHub 安装新版本，加上 `--check` 则仅检查更新 |
-| `skill show\|install\|status\|update\|uninstall` | 管理内置指令 |
+| `skill show\|install\|status\|update\|uninstall` | 管理智能体技能。`--dir` 指定技能目录，可以位于项目中或用户主目录中 |
 | `visualize [--port PORT] [--no-open]` | 在本地浏览器中查看工作树索引的交互式快照。默认自动选择端口。按 Ctrl+C 停止查看器。 |
 
 ## JSON 输出
@@ -91,6 +91,6 @@ codebot search Widget.render --format locations --json
 
 在任意目录运行 `codebot update --check`，即可通过 `curl` 查询 GitHub Releases，无需启动服务。加上 `--json` 后，`data.current` 表示执行命令时的版本，`data.latest` 表示最新发布的版本，`data.available` 表示是否有更新，`data.updated` 表示本次是否安装了更新。
 
-`codebot update` 使用内置的 Bash 或 PowerShell 安装脚本校验 SHA-256 校验和，并在原位置替换可执行文件。如果服务正在运行，请依次运行 `codebot stop` 和 `codebot start` 重启服务。如需更新已安装的智能体技能，请另行运行 `codebot skill update`。
+`codebot update` 使用内置的 Bash 或 PowerShell 安装脚本校验 SHA-256 校验和，并在原位置替换可执行文件。如果服务正在运行，请依次运行 `codebot stop` 和 `codebot start` 重启服务。如需更新已安装的智能体技能，请另行运行 `codebot skill update`；如果是通过 skills.sh 安装的，请运行 `npx skills update codebot`。
 
 如果当前版本低于 0.5.1，请先重新运行一次安装脚本。如果通过 Cargo 安装，请更新本地源码并运行 `cargo install --locked --path .`。

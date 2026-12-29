@@ -1,0 +1,42 @@
+---
+/** The setup prompt people paste into their coding agent. Keep it in step with the READMEs. */
+import { Code } from '@astrojs/starlight/components';
+
+const { lang } = Astro.locals.starlightRoute;
+const prompts = {
+  en: `Set up codebot in this Git repository. Check that Git is installed, then use the command for my platform:
+
+Linux or macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+Windows PowerShell: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
+
+1. Check \`codebot --version\`. If needed, use the executable in ~/.local/bin and tell me how to add that directory to PATH.
+2. Run \`codebot start\`, \`codebot add .\` and \`codebot index\` in order.
+3. If you don't have the codebot skill yet, ask whether I want it in all my projects or only this one. Run \`codebot skill install --dir DIR\`, where DIR is ~/.agents/skills for all projects or .agents/skills for this one. For Claude Code, use ~/.claude/skills or .claude/skills.
+4. Run \`codebot info\` and summarize the file counts by language.
+
+If a step fails, stop and show me the error. Do not use sudo or build from source.`,
+  es: `Configura codebot en este repositorio Git. Comprueba que Git esté instalado y ejecuta el comando que corresponda a mi sistema:
+
+Linux o macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+PowerShell en Windows: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
+
+1. Ejecuta \`codebot --version\`. Si hace falta, usa el ejecutable de ~/.local/bin y explícame cómo añadir ese directorio al PATH.
+2. Ejecuta \`codebot start\`, \`codebot add .\` y \`codebot index\`, en ese orden.
+3. Si aún no tienes la habilidad de codebot, pregúntame si la quiero en todos mis proyectos o solo en este. Ejecuta \`codebot skill install --dir DIR\`, donde DIR es ~/.agents/skills para todos los proyectos o .agents/skills para este. Si usas Claude Code, usa ~/.claude/skills o .claude/skills.
+4. Ejecuta \`codebot info\` y resume cuántos archivos se indexaron por lenguaje.
+
+Si algún paso falla, detente y muéstrame el error. No uses sudo ni compiles desde el código fuente.`,
+  'zh-CN': `请在当前 Git 仓库中配置 codebot。先确认系统已安装 Git，再根据我的操作系统选择相应的命令：
+
+Linux 或 macOS：curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
+Windows PowerShell：irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
+
+1. 运行 \`codebot --version\`。如果找不到命令，请使用 ~/.local/bin 下的可执行文件，并告诉我如何将该目录加入 PATH。
+2. 依次运行 \`codebot start\`、\`codebot add .\` 和 \`codebot index\`。
+3. 如果你还没有 codebot 技能，请先问我要在所有项目中使用，还是只在当前项目中使用。然后运行 \`codebot skill install --dir DIR\`：所有项目使用 ~/.agents/skills，仅当前项目使用 .agents/skills。如果你是 Claude Code，请改用 ~/.claude/skills 或 .claude/skills。
+4. 运行 \`codebot info\`，按语言汇总已建立索引的文件数量。
+
+如果某一步失败，请停止并显示错误信息。不要使用 sudo，也不要从源码编译。`,
+};
+---
+<Code locale={lang} lang="text" wrap code={prompts[lang as keyof typeof prompts] ?? prompts.en} />
