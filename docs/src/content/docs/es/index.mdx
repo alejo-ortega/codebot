@@ -1,10 +1,10 @@
 ---
 title: codebot
-description: Un índice de código local para agentes de programación. Pregunta en lenguaje natural dónde está un comportamiento y obtén archivos y líneas ordenados, con 53 lenguajes y formatos.
+description: Un índice de código local para agentes de programación. Pregunta en lenguaje natural dónde está un comportamiento y obtén archivos, líneas y evidencia de código acotada, con 53 lenguajes y formatos.
 template: splash
 hero:
   title: Lleva a tu agente a la línea de código correcta
-  tagline: codebot es un índice de código local para agentes de programación. Preguntan en lenguaje natural dónde está un comportamiento y reciben archivos y líneas ordenados por relevancia. Sin modelo ni clave de API, y tu código no sale de tu equipo.
+  tagline: codebot es un índice de código local para agentes de programación. Preguntan en lenguaje natural dónde está un comportamiento y reciben archivos, líneas y evidencia de código ordenados por relevancia. Sin modelo ni clave de API, y tu código no sale de tu equipo.
   actions:
     - text: Configura tu agente
       link: /es/skill/
@@ -33,27 +33,14 @@ Un agente que llega a un repositorio desconocido tiene una tarea, pero no el nom
 
 ```sh wrap frame="code" title="El agente pregunta, en psf/requests"
 codebot ask "how are outgoing HTTP requests prepared before sending" \
-  --limit 2 --json
+  --limit 2
 ```
 
-```json wrap title="codebot responde"
-{
-  "ok": true,
-  "data": {
-    "results": [
-      {
-        "name": "prepare", "kind": "method",
-        "path": "src/requests/models.py", "start_line": 351, "end_line": 377
-      },
-      {
-        "name": "prepare", "kind": "method",
-        "path": "src/requests/models.py", "start_line": 295, "end_line": 310
-      }
-    ],
-    "terms": ["outgo", "http", "request", "prepar", "send"],
-    "truncated": true
-  }
-}
+```text wrap title="codebot responde"
+terms: outgo http request prepar send
+1 src/requests/models.py:351-377 method prepare
+2 src/requests/models.py:295-310 method prepare
+… additional ranked results omitted
 ```
 
 ```sh frame="code" title="El agente lee solo lo necesario"
@@ -154,7 +141,7 @@ codebot worktree sync && codebot index
 Un solo ejecutable admite <DocLink page="languages">53 lenguajes y formatos</DocLink>, incluidos componentes, configuración y Markdown.
 
 ```sh frame="none"
-codebot search render --lang vue,tsx --json
+codebot search render --lang vue,tsx
 ```
 
 </div>
@@ -169,7 +156,7 @@ codebot search render --lang vue,tsx --json
 
 ## Comparado con otras cinco herramientas
 
-Probamos codebot, Ctags, ripgrep, Trail, CodeGraph y Graphify en cinco repositorios de código abierto. El conjunto es pequeño, con diez preguntas que escribimos y revisamos nosotros, así que lee el <DocLink page="benchmarks">método y sus límites</DocLink> antes de fiarte. Mide si se encuentra el código, no si un agente completa bien una tarea.
+Probamos codebot, Ctags, ripgrep, Trail, CodeGraph y Graphify en cinco repositorios de código abierto. El conjunto contiene 40 preguntas que escribimos y revisamos nosotros, así que lee el <DocLink page="benchmarks">método y sus límites</DocLink> antes de fiarte. Mide si se encuentra el código, no si un agente completa bien una tarea.
 
 </Proof>
 

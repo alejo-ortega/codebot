@@ -6,15 +6,15 @@ description: Todos los comandos de codebot, su salida JSON y sus códigos de sal
 
 | Comando | Efecto |
 | --- | --- |
-| `ask QUESTION [--lang IDS] [--kind KINDS] [--limit N]` | Ordena las definiciones relevantes para una pregunta en lenguaje natural con evidencia léxica determinista procedente de nombres, nombres cualificados, rutas, documentación, firmas y texto inicial del código. Alias `query`. Devuelve hasta 5 resultados por defecto y admite un máximo de 50. Sin modelo, sin red y sin clave |
+| `ask QUESTION [--lang IDS] [--kind KINDS] [--limit N] [--source] [--full] [--budget N]` | Ordena las definiciones relevantes para una pregunta en lenguaje natural con evidencia léxica y estructural determinista. Alias `query`. Devuelve hasta 5 resultados por defecto y admite un máximo de 50. `--source` añade evidencia numerada dentro del presupuesto de tokens; `--full` prefiere tramos completos. Sin modelo, red ni clave |
 | `search NAME [--lang IDS] [--kind KINDS] [--limit N] [--format detailed\|locations]` | Busca coincidencias parciales en nombres cualificados, distingue mayúsculas de minúsculas y muestra primero las coincidencias exactas. Devuelve hasta 20 resultados por defecto y admite un máximo de 200. `locations` conserva solo `path`, `start_line` y `end_line` |
 
 ```sh
 codebot index --lang python,go
-codebot ask "where are redirects resolved" --limit 5 --json
-codebot search Widget.render --kind method --json
+codebot ask "where are redirects resolved" --limit 5
+codebot search Widget.render --kind method
 codebot search Widget --lang typescript,tsx --kind class,interface
-codebot search Widget.render --format locations --json
+codebot search Widget.render --format locations
 ```
 
 ## Índice y proyectos
@@ -39,9 +39,9 @@ codebot search Widget.render --format locations --json
 | `skill show\|install\|status\|update\|uninstall` | Gestiona la habilidad para agentes. `--dir` define el directorio de habilidades, en un proyecto o en tu directorio personal |
 | `visualize [--port PORT] [--no-open]` | Abre una vista interactiva del índice en el navegador local. El puerto se elige automáticamente. Ctrl+C detiene el visor. |
 
-## Salida JSON
+## Formatos de salida
 
-Añade `--json` a cualquier comando. La salida es un objeto JSON con `ok` y, según el resultado, `data` o `error`:
+De forma predeterminada, `ask` y `search` imprimen texto compacto por líneas para personas y agentes. Añade `--json` a cualquier comando para automatización. La salida es un objeto JSON con `ok` y, según el resultado, `data` o `error`:
 
 ```json
 {"ok":true,"data":{}}
@@ -60,14 +60,15 @@ Añade `--json` a cualquier comando. La salida es un objeto JSON con `ok` y, seg
 | `data.truncated` | `ask`, `search` | `true` si hay más coincidencias de las que permite `--limit` |
 | `data.terms` | `ask` | Palabras buscadas, sin palabras vacías ni terminaciones |
 | `data.indexed_at` | `search`, `info` | Última indexación, en segundos Unix |
+| `data.source` | `ask --source` | Modo de evidencia, presupuesto, bytes y resumen de truncamiento |
 
-Los resultados de `ask` incluyen `name`, `kind`, `path`, `start_line` y `end_line`. `search` añade `language`, `qualified_name` y `parent`; `--format locations` conserva solo `path`, `start_line` y `end_line`. Las rutas son relativas a la raíz del árbol de trabajo y las líneas se cuentan desde 1.
+Los resultados de `ask` incluyen `name`, `kind`, `path`, `start_line` y `end_line`. Los contenedores también pueden incluir métodos de implementación `related`, y las funciones delegadas pequeñas pueden usar el mismo campo para apuntar a la implementación subyacente, con los mismos campos de ubicación. Con `--source`, los resultados o las entradas relacionadas pueden incluir un objeto `evidence` con `text`, `complete`, `truncated`, `bytes` y el rango de líneas de la evidencia. `search` añade `language`, `qualified_name` y `parent`; `--format locations` conserva solo `path`, `start_line` y `end_line`. Las rutas son relativas a la raíz del árbol de trabajo y las líneas se cuentan desde 1.
 
-Los códigos de error son `SERVER_UNAVAILABLE`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `GIT_ERROR`, `INVALID_ARGUMENT` y `COMMAND_FAILED`. La [guía para agentes](../skill/#recupérate-de-los-errores) indica cómo resolver cada uno.
+Los códigos de error son `SERVER_UNAVAILABLE`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `INDEX_STALE`, `GIT_ERROR`, `INVALID_ARGUMENT` y `COMMAND_FAILED`. La [guía para agentes](../skill/#recupérate-de-los-errores) indica cómo resolver cada uno.
 
 ## Cómo ordena `ask` los resultados
 
-Usa `ask` cuando solo sabes qué debería hacer el código y `search` cuando conoces el nombre exacto. `ask` ignora las palabras vacías habituales del inglés, compara el resto con identificadores y rutas además de documentación, firmas y texto inicial del código indexados, y aplica una reducción simple a raíces. Da más peso a la cláusula principal que al contexto posterior a palabras como `before` o `when`, otorga una pequeña bonificación a la evidencia concentrada en un mismo archivo y sitúa más abajo los archivos de pruebas, fixtures y ejemplos. Las preguntas rinden mejor en inglés, que es el idioma de la mayoría de los identificadores. No entiende el significado —los sinónimos sin coincidencia literal no aparecen— así que trata el resultado como una lista preliminar y lee las primeras coincidencias antes de fiarte de ellas. Cada resultado de `ask` incluye `name`, `kind`, `path`, `start_line` y `end_line`, y la respuesta indica los `terms` que realmente se usaron. El objetivo es una lista corta, barata y determinista de ubicaciones por donde empezar a leer, no una respuesta en prosa ni un grafo de llamadas.
+Usa `ask` cuando solo sabes qué debería hacer el código y `search` cuando conoces el nombre exacto. `ask` ignora las palabras vacías habituales del inglés, compara el resto con identificadores y rutas además de documentación, firmas y texto acotado de implementación indexados, y aplica una reducción simple a raíces. Cuando las relaciones son explícitas, también usa evidencia de importaciones y delegación para distinguir implementaciones de envoltorios con el mismo nombre. Da más peso a la cláusula principal que al contexto posterior a palabras como `before` o `when`, otorga una pequeña bonificación a la evidencia concentrada en un mismo archivo y sitúa más abajo los archivos de pruebas, fixtures y ejemplos. Las preguntas rinden mejor en inglés, que es el idioma de la mayoría de los identificadores. No entiende el significado —los sinónimos sin coincidencia literal no aparecen— así que trata el resultado como una lista preliminar y lee las primeras coincidencias antes de fiarte de ellas. Cada resultado de `ask` incluye `name`, `kind`, `path`, `start_line` y `end_line`, y la respuesta indica los `terms` que realmente se usaron. El objetivo es una lista corta, barata y determinista de ubicaciones por donde empezar a leer, no una respuesta en prosa ni un grafo de llamadas.
 
 ## Qué registra el índice
 

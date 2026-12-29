@@ -4,18 +4,24 @@ use std::{fs, path::Path, process::Command};
 struct Sandbox(tempfile::TempDir);
 
 impl Sandbox {
-    fn run(&self, dir: &Path, args: &[&str], success: bool) -> Value {
-        let out = Command::new(env!("CARGO_BIN_EXE_codebot"))
+    fn raw(&self, dir: &Path, args: &[&str], json: bool) -> std::process::Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_codebot"));
+        command
             .current_dir(dir)
             .env("HOME", self.0.path())
             .env("USERPROFILE", self.0.path())
             .env_remove("XDG_RUNTIME_DIR")
             .env_remove("XDG_DATA_HOME")
             .env_remove("XDG_STATE_HOME")
-            .args(args)
-            .arg("--json")
-            .output()
-            .unwrap();
+            .args(args);
+        if json {
+            command.arg("--json");
+        }
+        command.output().unwrap()
+    }
+
+    fn run(&self, dir: &Path, args: &[&str], success: bool) -> Value {
+        let out = self.raw(dir, args, true);
         let log = fs::read_to_string(self.0.path().join(".local/state/codebot/server.log"));
         assert_eq!(
             out.status.success(),
@@ -427,14 +433,17 @@ fn ask_ranks_relevant_definitions_without_overmatching() {
     let results = hits["results"].as_array().unwrap();
     assert_eq!(results[0]["name"], "QuerySet", "{results:?}");
 
-    // Compact output: exactly these keys, no scoring internals.
+    // Compact output: exactly these keys, no scoring internals. Container
+    // results may include structural implementation pointers as additive
+    // context.
     let mut keys: Vec<_> = results[0].as_object().unwrap().keys().collect();
     keys.sort();
     assert_eq!(
         keys,
-        ["end_line", "kind", "name", "path", "start_line"],
+        ["end_line", "kind", "name", "path", "related", "start_line"],
         "{keys:?}"
     );
+    assert_eq!(results[0]["related"][0]["name"], "filter", "{results:?}");
     // Results carry source lines an agent can open directly.
     assert!(results[0]["start_line"].as_u64().unwrap() > 0);
     assert!(results[0]["end_line"].as_u64().unwrap() >= results[0]["start_line"].as_u64().unwrap());
@@ -534,6 +543,191 @@ fn ask_prefers_broad_implementation_evidence_over_interface_collisions() {
 }
 
 #[test]
+fn ask_uses_python_imports_to_resolve_same_named_implementations() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("importresolution");
+    fs::create_dir_all(repo.join("pkg")).unwrap();
+    git(&repo, &["init"]);
+    let implementation = "def verify_credentials(username, secret):\n    \"\"\"Check a user credential pair.\"\"\"\n    return bool(username and secret)\n";
+    fs::write(repo.join("pkg/crypto.py"), implementation).unwrap();
+    fs::write(repo.join("pkg/decoy.py"), implementation).unwrap();
+    fs::write(
+        repo.join("pkg/user.py"),
+        "from pkg.crypto import verify_credentials\n\ndef login(user, secret):\n    return verify_credentials(user, secret)\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where are user credentials verified", "--limit", "5"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], "pkg/crypto.py", "{results:?}");
+    assert!(
+        results
+            .iter()
+            .position(|hit| hit["path"] == "pkg/crypto.py")
+            .unwrap()
+            < results
+                .iter()
+                .position(|hit| hit["path"] == "pkg/decoy.py")
+                .unwrap(),
+        "{results:?}"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_uses_typescript_imports_to_resolve_same_named_implementations() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("tsimportresolution");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    git(&repo, &["init"]);
+    let implementation = "// Verify user credentials for authentication.
+export function verifyCredentials() { return true }
+";
+    fs::write(repo.join("src/crypto.ts"), implementation).unwrap();
+    fs::write(repo.join("src/decoy.ts"), implementation).unwrap();
+    fs::write(
+        repo.join("src/user.ts"),
+        "import { verifyCredentials } from './crypto';
+
+export function login() { return verifyCredentials() }
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where are user credentials verified", "--limit", "5"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], "src/crypto.ts", "{results:?}");
+    assert!(
+        results
+            .iter()
+            .position(|hit| hit["path"] == "src/crypto.ts")
+            .unwrap()
+            < results
+                .iter()
+                .position(|hit| hit["path"] == "src/decoy.ts")
+                .unwrap(),
+        "{results:?}"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_uses_nested_rust_imports_to_resolve_same_named_implementations() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("rustimportresolution");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    git(&repo, &["init"]);
+    let implementation = "// Verify user credentials for authentication.
+pub fn verify_credentials() -> bool { true }
+";
+    fs::write(repo.join("src/lib.rs"), "").unwrap();
+    fs::write(repo.join("src/crypto.rs"), implementation).unwrap();
+    fs::write(repo.join("src/decoy.rs"), implementation).unwrap();
+    fs::write(
+        repo.join("src/user.rs"),
+        "use crate::crypto::{self, verify_credentials};
+
+pub fn login() { verify_credentials(); }
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where are user credentials verified", "--limit", "5"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], "src/crypto.rs", "{results:?}");
+    assert!(
+        results
+            .iter()
+            .position(|hit| hit["path"] == "src/crypto.rs")
+            .unwrap()
+            < results
+                .iter()
+                .position(|hit| hit["path"] == "src/decoy.rs")
+                .unwrap(),
+        "{results:?}"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_import_resolution_breaks_same_name_ordering_ties() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("importorderingties");
+    fs::create_dir_all(repo.join("src")).unwrap();
+    git(&repo, &["init"]);
+    let implementation = "// Verify user credentials for authentication.
+export function verifyCredentials() { return true }
+";
+    fs::write(repo.join("src/aaa.ts"), implementation).unwrap();
+    fs::write(repo.join("src/zzz.ts"), implementation).unwrap();
+    fs::write(
+        repo.join("src/user.ts"),
+        "import { verifyCredentials } from './zzz';
+
+export function login() { return verifyCredentials() }
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where are user credentials verified", "--limit", "5"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], "src/zzz.ts", "{results:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_prefers_imported_backing_implementation_over_same_named_wrapper() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("backingimplementation");
+    fs::create_dir_all(repo.join("pkg")).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("pkg/backing.py"),
+        "def check_password(password, encoded):
+    \"\"\"Verify whether a user credential password matches its encoded hash.\"\"\"
+    return password and encoded
+",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("pkg/api.py"),
+        "from pkg.backing import check_password
+
+class User:
+    def check_password(self, password, encoded):
+        \"\"\"Check whether this user's password hash matches.\"\"\"
+        return check_password(password, encoded)
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "where does authentication check user credentials and password hashes",
+        "--limit",
+        "5",
+    ]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], "pkg/backing.py", "{results:?}");
+    run(&["stop"]);
+}
+
+#[test]
 fn ask_breaks_equal_scores_toward_richer_implementations() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("implementationtie");
@@ -572,16 +766,85 @@ function createNode() {
 }
 
 #[test]
-fn ask_ignores_legacy_stub_markers_in_stored_evidence() {
+fn typescript_overloads_rank_the_implementation() {
     let s = Sandbox(tempfile::tempdir().unwrap());
-    let repo = s.0.path().join("legacystub");
+    let repo = s.0.path().join("overloadimplementation");
     fs::create_dir(&repo).unwrap();
     git(&repo, &["init"]);
     fs::write(
         repo.join("refresh.ts"),
         "function refresh(value: string): string;
+function refresh(value: string): string;
+function refresh(value: string): string;
 function refresh(value: string) {
   return value.trim();
+}
+",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("declarations.ts"),
+        "export declare function configureOnly(input: string): void;
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where is refresh", "--limit", "5"]);
+    assert_eq!(
+        hits["results"][0]["start_line"],
+        4,
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    assert!(
+        hits["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|hit| hit["start_line"].as_u64().is_some_and(|line| line > 3)),
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    let declarations = run(&["search", "configureOnly"]);
+    assert_eq!(
+        declarations["results"][0]["kind"],
+        "function",
+        "{}",
+        serde_json::to_string_pretty(&declarations).unwrap()
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_adds_implementation_leads_for_tiny_typescript_factories() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("implementationlead");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("ref.ts"),
+        "export function ref(value?: unknown) {
+  return createRef(value)
+}
+
+function createRef(value: unknown) {
+  return new RefImpl(value)
+}
+
+class RefImpl {
+  private current: unknown
+  constructor(value: unknown) {
+    this.current = value
+  }
+  get value() {
+    return this.current
+  }
+  set value(next: unknown) {
+    this.current = next
+  }
 }
 ",
     )
@@ -590,22 +853,132 @@ function refresh(value: string) {
     run(&["start"]);
     run(&["add"]);
     run(&["index"]);
-    run(&["stop"]);
-    let db =
-        rusqlite::Connection::open(s.0.path().join(".local/share/codebot/graph.sqlite")).unwrap();
-    let changed = db
-        .execute(
-            "UPDATE symbols SET terms=coalesce(terms,'')||' @stub:1' WHERE name='refresh' AND start=1",
-            [],
-        )
-        .unwrap();
-    assert_eq!(changed, 1);
-    drop(db);
-    run(&["start"]);
-    let hits = run(&["ask", "where is refresh", "--limit", "5"]);
+    let hits = run(&[
+        "ask",
+        "how do refs create reactive objects",
+        "--source",
+        "--budget",
+        "1500",
+    ]);
+    let ref_hit = hits["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|hit| hit["name"] == "ref")
+        .unwrap_or_else(|| panic!("{}", serde_json::to_string_pretty(&hits).unwrap()));
     assert_eq!(
-        hits["results"][0]["start_line"],
-        2,
+        ref_hit["related"][0]["name"],
+        "RefImpl",
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    let implementation_evidence = hits["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|hit| hit["related"].as_array().into_iter().flatten())
+        .filter(|hit| hit["name"] == "RefImpl" && hit["evidence"].is_object())
+        .count();
+    assert_eq!(
+        implementation_evidence,
+        1,
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_prioritizes_decisive_related_method_evidence() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("relatedmethods");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("gitignore.rs"),
+        "/// Ignore rules from gitignore files matched against paths.
+pub struct Gitignore {
+    rules: usize,
+}
+
+impl Gitignore {
+    pub fn size_limit(&mut self, size: usize) {
+        self.rules = size;
+    }
+
+    pub fn matched(&self, path: &str) -> bool {
+        self.matched_stripped(path)
+    }
+
+    pub fn matched_path_or_any_parents(&self, path: &str) -> bool {
+        if path.is_empty() {
+            return false;
+        }
+        self.matched(path)
+    }
+
+    fn matched_stripped(&self, path: &str) -> bool {
+        let trimmed = path.trim_start_matches('/');
+        if trimmed.is_empty() {
+            return false;
+        }
+        trimmed.len() > self.rules
+    }
+}
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "where are ignore rules from gitignore files matched against paths",
+        "--source",
+        "--budget",
+        "1500",
+    ]);
+    assert_eq!(
+        hits["results"][0]["name"],
+        "Gitignore",
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    let related = hits["results"][0]["related"].as_array().unwrap();
+    let matched = hits["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|hit| hit["name"] == "matched")
+        .unwrap_or_else(|| panic!("{}", serde_json::to_string_pretty(&hits).unwrap()));
+    assert!(
+        matched["evidence"].is_object(),
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    assert_eq!(
+        related[0]["name"],
+        "matched_path_or_any_parents",
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    assert!(
+        related[0]["evidence"].is_object(),
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    assert!(
+        related
+            .iter()
+            .any(|hit| hit["name"] == "matched_stripped" && hit["evidence"].is_object()),
+        "{}",
+        serde_json::to_string_pretty(&hits).unwrap()
+    );
+    assert!(
+        related
+            .iter()
+            .all(|hit| hit["name"] != "size_limit" || !hit["evidence"].is_object()),
         "{}",
         serde_json::to_string_pretty(&hits).unwrap()
     );
@@ -930,4 +1303,354 @@ fn visualize_imports_are_resolved_in_each_worktree() {
         serde_json::json!([[0, 1], [1, 0]])
     );
     s.run(&root, &["stop"], true);
+}
+
+#[test]
+fn search_text_output_is_compact_locations() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("compactsearch");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("pipeline.py"),
+        "def prepare_request(data):
+    return data
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let args = [
+        "search",
+        "prepare_request",
+        "--limit",
+        "5",
+        "--format",
+        "locations",
+    ];
+    let json_out = s.raw(&repo, &args, true);
+    let text_out = s.raw(&repo, &args, false);
+    assert!(json_out.status.success(), "{json_out:?}");
+    assert!(text_out.status.success(), "{text_out:?}");
+    let text = String::from_utf8(text_out.stdout).unwrap();
+    assert!(text.contains("pipeline.py:1-2"), "{text}");
+    assert!(!text.contains("\"results\""), "{text}");
+    assert!(
+        text.len() < String::from_utf8(json_out.stdout).unwrap().len() / 2,
+        "compact search output was not smaller: {text}"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_text_output_is_compact_and_marks_evidence() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("compactask");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("pipeline.py"),
+        "def prepare_request(data):
+    # Prepare an outgoing HTTP request.
+    return data
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let args = [
+        "ask",
+        "how are outgoing HTTP requests prepared",
+        "--source",
+        "--budget",
+        "800",
+    ];
+    let json_out = s.raw(&repo, &args, true);
+    let text_out = s.raw(&repo, &args, false);
+    assert!(json_out.status.success(), "{json_out:?}");
+    assert!(text_out.status.success(), "{text_out:?}");
+    let text = String::from_utf8(text_out.stdout).unwrap();
+    assert!(text.contains("terms:"), "{text}");
+    assert!(
+        text.contains("pipeline.py:1-3 function prepare_request"),
+        "{text}"
+    );
+    assert!(
+        text.contains("[complete]") || text.contains("[truncated]"),
+        "{text}"
+    );
+    assert!(text.contains("Prepare an outgoing HTTP request"), "{text}");
+    assert!(!text.contains("\"results\""), "{text}");
+    assert!(
+        text.len() < String::from_utf8(json_out.stdout).unwrap().len() * 3 / 4,
+        "compact output was not smaller: {text}"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_source_inlines_bounded_line_numbered_evidence() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("sourceevidence");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("pipeline.py"),
+        "def prepare_request():\n    \"\"\"Construct the outgoing HTTP request payload.\"\"\"\n    return {'ready': True}\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "how are outgoing HTTP requests prepared",
+        "--source",
+        "--budget",
+        "800",
+    ]);
+    let first = &hits["results"][0];
+    assert_eq!(first["name"], "prepare_request");
+    let evidence = &first["evidence"];
+    assert_eq!(evidence["complete"], true, "{hits:?}");
+    assert!(
+        evidence["text"]
+            .as_str()
+            .unwrap()
+            .contains("1\tdef prepare_request"),
+        "{evidence:?}"
+    );
+    assert!(
+        evidence["text"].as_str().unwrap().contains("2\t"),
+        "{evidence:?}"
+    );
+    assert_eq!(hits["source"]["mode"], "focused");
+    assert_eq!(hits["source"]["budget_tokens"], 800);
+    assert!(hits["source"]["evidence_bytes"].as_u64().unwrap() > 0);
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_source_focuses_matching_lines_in_large_definitions() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("focusedevidence");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    let mut body = String::from(
+        "def rotate_pipeline():\n    \"\"\"Rotate credentials in a long running pipeline.\"\"\"\n",
+    );
+    for index in 0..28 {
+        body.push_str(&format!("    value_{index} = {index}\n"));
+    }
+    body.push_str(
+        "    return rotate_credentials()\n\ndef rotate_credentials():\n    return 'rotated'\n",
+    );
+    fs::write(repo.join("pipeline.py"), body).unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "long running pipeline credential rotation",
+        "--source",
+        "--budget",
+        "256",
+    ]);
+    let evidence = &hits["results"][0]["evidence"];
+    let text = evidence["text"].as_str().unwrap();
+    assert!(text.contains("rotate_credentials()"), "{text}");
+    assert!(text.contains("omitted"), "{text}");
+    assert_eq!(evidence["complete"], false);
+    assert_eq!(evidence["truncated"], true);
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_source_rejects_stale_file_content() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("staleevidence");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("api.rs"),
+        "fn alpha_handler() {
+    handle_alpha();
+}
+fn handle_alpha() {}
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    fs::write(
+        repo.join("api.rs"),
+        "// inserted before the indexed definitions
+
+
+fn alpha_handler() {
+    handle_alpha();
+}
+fn handle_alpha() {}
+",
+    )
+    .unwrap();
+    let error = s.run(
+        &repo,
+        &[
+            "ask",
+            "how are alpha requests handled",
+            "--source",
+            "--budget",
+            "800",
+        ],
+        false,
+    );
+    assert_eq!(error["code"], "INDEX_STALE", "{error:?}");
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "how are alpha requests handled",
+        "--source",
+        "--budget",
+        "800",
+    ]);
+    assert!(hits["results"][0]["start_line"].as_i64().unwrap() > 2);
+    assert!(hits["results"][0]["evidence"].is_object());
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_source_rejects_renamed_file_content() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("renameevidence");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("api.rs"),
+        "fn alpha_handler() {
+    handle_alpha();
+}
+fn handle_alpha() {}
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    fs::rename(repo.join("api.rs"), repo.join("handlers.rs")).unwrap();
+    let error = s.run(
+        &repo,
+        &[
+            "ask",
+            "how are alpha requests handled",
+            "--source",
+            "--budget",
+            "800",
+        ],
+        false,
+    );
+    assert_eq!(error["code"], "INDEX_STALE", "{error:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_source_escapes_terminal_control_characters() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("controlevidence");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("output.py"),
+        "def prepare_output():
+    message = '\x1b[2J\x1b[Hcleared'
+    return message
+",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "how is output prepared",
+        "--source",
+        "--budget",
+        "800",
+    ]);
+    let evidence = hits["results"][0]["evidence"]["text"].as_str().unwrap();
+    assert!(!evidence.contains('\x1b'), "{evidence:?}");
+    assert!(evidence.contains("\\e[2J\\e[H"), "{evidence:?}");
+    assert_eq!(hits["results"][0]["evidence"]["complete"], false);
+    assert_eq!(hits["results"][0]["evidence"]["truncated"], true);
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_uses_qualified_compound_identifiers() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("compoundquery");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("client.py"),
+        "class Session:\n    def send(self):\n        return 'session'\n\nclass Other:\n    def send(self):\n        return 'other'\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "how does Session.send work"]);
+    assert_eq!(hits["results"][0]["path"], "client.py");
+    assert_eq!(hits["results"][0]["start_line"], 2, "{hits:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_test_intent_relaxes_test_path_demotion() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("testintent");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(repo.join("cache.py"), "def clear_cache():\n    pass\n").unwrap();
+    fs::write(
+        repo.join("test_cache.py"),
+        "def test_clear_cache():\n    assert True\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let implementation = run(&["ask", "where is cache clearing implemented"]);
+    assert_eq!(implementation["results"][0]["path"], "cache.py");
+    let tests = run(&["ask", "where are the cache clearing tests"]);
+    assert_eq!(tests["results"][0]["path"], "test_cache.py", "{tests:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_matches_cjk_bigrams() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("cjkquery");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(repo.join("auth.py"), "def 凭证轮换():\n    pass\n").unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where is 凭证 handled"]);
+    assert_eq!(hits["results"][0]["name"], "凭证轮换", "{hits:?}");
+    run(&["stop"]);
 }

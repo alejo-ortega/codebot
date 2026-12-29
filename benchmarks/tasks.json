@@ -1,0 +1,1236 @@
+{
+  "version": 2,
+  "description": "Natural-language implementation-location tasks for retrieval benchmarks. Targets are acceptable definition spans in the pinned benchmark revisions.",
+  "repos": {
+    "requests": [
+      {
+        "id": "prepare-request",
+        "question": "how are outgoing HTTP requests prepared before sending",
+        "targets": [
+          {
+            "path": "src/requests/sessions.py",
+            "start_line": 457,
+            "end_line": 498,
+            "name": "prepare_request",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/models.py",
+            "start_line": 295,
+            "end_line": 310,
+            "name": "prepare",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/models.py",
+            "start_line": 313,
+            "end_line": 637,
+            "name": "PreparedRequest",
+            "kind": "class"
+          },
+          {
+            "path": "src/requests/models.py",
+            "start_line": 351,
+            "end_line": 377,
+            "name": "prepare",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "connection-pooling",
+        "question": "how does the client reuse or pool TCP connections",
+        "targets": [
+          {
+            "path": "src/requests/adapters.py",
+            "start_line": 167,
+            "end_line": 719,
+            "name": "HTTPAdapter",
+            "kind": "class"
+          },
+          {
+            "path": "src/requests/adapters.py",
+            "start_line": 240,
+            "end_line": 264,
+            "name": "init_poolmanager",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/adapters.py",
+            "start_line": 396,
+            "end_line": 444,
+            "name": "build_connection_pool_key_attributes",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/adapters.py",
+            "start_line": 446,
+            "end_line": 493,
+            "name": "get_connection_with_tls_context",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/adapters.py",
+            "start_line": 495,
+            "end_line": 534,
+            "name": "get_connection",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "digest-auth",
+        "question": "where is digest authentication computed and retried after a 401 challenge",
+        "targets": [
+          {
+            "path": "src/requests/auth.py",
+            "start_line": 126,
+            "end_line": 234,
+            "name": "build_digest_header",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/auth.py",
+            "start_line": 241,
+            "end_line": 283,
+            "name": "handle_401",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/auth.py",
+            "start_line": 285,
+            "end_line": 303,
+            "name": "__call__",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "raise-for-status",
+        "question": "which logic raises an HTTPError for bad response status codes",
+        "targets": [
+          {
+            "path": "src/requests/models.py",
+            "start_line": 997,
+            "end_line": 1024,
+            "name": "raise_for_status",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/exceptions.py",
+            "start_line": 55,
+            "end_line": 56,
+            "name": "HTTPError",
+            "kind": "class"
+          },
+          {
+            "path": "src/requests/exceptions.py",
+            "start_line": 12,
+            "end_line": 24,
+            "name": "RequestException",
+            "kind": "class"
+          }
+        ]
+      },
+      {
+        "id": "response-decoding",
+        "question": "how does response decoding decide which text encoding to use",
+        "targets": [
+          {
+            "path": "src/requests/models.py",
+            "start_line": 910,
+            "end_line": 945,
+            "name": "text",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/models.py",
+            "start_line": 790,
+            "end_line": 797,
+            "name": "apparent_encoding",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/utils.py",
+            "start_line": 539,
+            "end_line": 561,
+            "name": "get_encoding_from_headers",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "proxy-selection",
+        "question": "how are proxies selected and bypassed using environment variables",
+        "targets": [
+          {
+            "path": "src/requests/utils.py",
+            "start_line": 765,
+            "end_line": 823,
+            "name": "should_bypass_proxies",
+            "kind": "function"
+          },
+          {
+            "path": "src/requests/utils.py",
+            "start_line": 826,
+            "end_line": 835,
+            "name": "get_environ_proxies",
+            "kind": "function"
+          },
+          {
+            "path": "src/requests/utils.py",
+            "start_line": 838,
+            "end_line": 861,
+            "name": "select_proxy",
+            "kind": "function"
+          },
+          {
+            "path": "src/requests/utils.py",
+            "start_line": 864,
+            "end_line": 888,
+            "name": "resolve_proxies",
+            "kind": "function"
+          },
+          {
+            "path": "src/requests/sessions.py",
+            "start_line": 750,
+            "end_line": 779,
+            "name": "merge_environment_settings",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "redirect-auth",
+        "question": "when redirects cross hosts, where is Authorization stripped or rebuilt",
+        "targets": [
+          {
+            "path": "src/requests/sessions.py",
+            "start_line": 127,
+            "end_line": 157,
+            "name": "should_strip_auth",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/sessions.py",
+            "start_line": 282,
+            "end_line": 300,
+            "name": "rebuild_auth",
+            "kind": "method"
+          },
+          {
+            "path": "src/requests/sessions.py",
+            "start_line": 159,
+            "end_line": 280,
+            "name": "resolve_redirects",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "cookie-extraction",
+        "question": "where are response cookies extracted and stored in the cookie jar",
+        "targets": [
+          {
+            "path": "src/requests/cookies.py",
+            "start_line": 124,
+            "end_line": 137,
+            "name": "extract_cookies_to_jar",
+            "kind": "function"
+          },
+          {
+            "path": "src/requests/cookies.py",
+            "start_line": 140,
+            "end_line": 148,
+            "name": "get_cookie_header",
+            "kind": "function"
+          },
+          {
+            "path": "src/requests/cookies.py",
+            "start_line": 542,
+            "end_line": 561,
+            "name": "merge_cookies",
+            "kind": "function"
+          },
+          {
+            "path": "src/requests/cookies.py",
+            "start_line": 176,
+            "end_line": 437,
+            "name": "RequestsCookieJar",
+            "kind": "class"
+          }
+        ]
+      }
+    ],
+    "gin": [
+      {
+        "id": "route-dispatch",
+        "question": "where is an incoming HTTP request routed to the correct Gin handler",
+        "targets": [
+          {
+            "path": "gin.go",
+            "start_line": 605,
+            "end_line": 671,
+            "name": "handleHTTPRequest",
+            "kind": "method"
+          },
+          {
+            "path": "gin.go",
+            "start_line": 583,
+            "end_line": 592,
+            "name": "ServeHTTP",
+            "kind": "method"
+          },
+          {
+            "path": "tree.go",
+            "start_line": 423,
+            "end_line": 670,
+            "name": "getValue",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "panic-recovery",
+        "question": "how are handler panics recovered and turned into HTTP responses",
+        "targets": [
+          {
+            "path": "recovery.go",
+            "start_line": 33,
+            "end_line": 35,
+            "name": "Recovery",
+            "kind": "function"
+          },
+          {
+            "path": "recovery.go",
+            "start_line": 43,
+            "end_line": 48,
+            "name": "RecoveryWithWriter",
+            "kind": "function"
+          },
+          {
+            "path": "recovery.go",
+            "start_line": 51,
+            "end_line": 104,
+            "name": "CustomRecoveryWithWriter",
+            "kind": "function"
+          },
+          {
+            "path": "recovery.go",
+            "start_line": 106,
+            "end_line": 108,
+            "name": "defaultHandleRecovery",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "middleware-chain",
+        "question": "how does Gin chain middleware handlers before the final route handler",
+        "targets": [
+          {
+            "path": "context.go",
+            "start_line": 182,
+            "end_line": 188,
+            "name": "Next",
+            "kind": "method"
+          },
+          {
+            "path": "context.go",
+            "start_line": 199,
+            "end_line": 201,
+            "name": "Abort",
+            "kind": "method"
+          },
+          {
+            "path": "routergroup.go",
+            "start_line": 241,
+            "end_line": 248,
+            "name": "combineHandlers",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "params-query",
+        "question": "where are route parameters and query string values exposed on the context",
+        "targets": [
+          {
+            "path": "context.go",
+            "start_line": 404,
+            "end_line": 406,
+            "name": "Param",
+            "kind": "method"
+          },
+          {
+            "path": "context.go",
+            "start_line": 426,
+            "end_line": 429,
+            "name": "Query",
+            "kind": "method"
+          },
+          {
+            "path": "context.go",
+            "start_line": 455,
+            "end_line": 460,
+            "name": "GetQuery",
+            "kind": "method"
+          },
+          {
+            "path": "context.go",
+            "start_line": 272,
+            "end_line": 277,
+            "name": "Get",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "json-rendering",
+        "question": "which code serializes a struct into a JSON response",
+        "targets": [
+          {
+            "path": "context.go",
+            "start_line": 1004,
+            "end_line": 1006,
+            "name": "JSON",
+            "kind": "method"
+          },
+          {
+            "path": "context.go",
+            "start_line": 951,
+            "end_line": 965,
+            "name": "Render",
+            "kind": "method"
+          },
+          {
+            "path": "render/json.go",
+            "start_line": 56,
+            "end_line": 58,
+            "name": "Render",
+            "kind": "method"
+          },
+          {
+            "path": "render/json.go",
+            "start_line": 66,
+            "end_line": 74,
+            "name": "WriteJSON",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "router-groups",
+        "question": "how are route groups and nested path prefixes composed",
+        "targets": [
+          {
+            "path": "routergroup.go",
+            "start_line": 72,
+            "end_line": 78,
+            "name": "Group",
+            "kind": "method"
+          },
+          {
+            "path": "routergroup.go",
+            "start_line": 86,
+            "end_line": 91,
+            "name": "handle",
+            "kind": "method"
+          },
+          {
+            "path": "routergroup.go",
+            "start_line": 65,
+            "end_line": 68,
+            "name": "Use",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "binding-validation",
+        "question": "where does request binding choose JSON, form, or other input decoders",
+        "targets": [
+          {
+            "path": "context.go",
+            "start_line": 640,
+            "end_line": 643,
+            "name": "Bind",
+            "kind": "method"
+          },
+          {
+            "path": "context.go",
+            "start_line": 688,
+            "end_line": 694,
+            "name": "MustBindWith",
+            "kind": "method"
+          },
+          {
+            "path": "context.go",
+            "start_line": 705,
+            "end_line": 708,
+            "name": "ShouldBind",
+            "kind": "method"
+          },
+          {
+            "path": "binding/binding.go",
+            "start_line": 92,
+            "end_line": 115,
+            "name": "Default",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "engine-initialization",
+        "question": "what initializes a Gin engine and installs its default middleware",
+        "targets": [
+          {
+            "path": "gin.go",
+            "start_line": 188,
+            "end_line": 218,
+            "name": "New",
+            "kind": "function"
+          },
+          {
+            "path": "gin.go",
+            "start_line": 221,
+            "end_line": 226,
+            "name": "Default",
+            "kind": "function"
+          }
+        ]
+      }
+    ],
+    "ripgrep": [
+      {
+        "id": "parallel-walk",
+        "question": "how does ripgrep traverse directories in parallel",
+        "targets": [
+          {
+            "path": "crates/ignore/src/walk.rs",
+            "start_line": 483,
+            "end_line": 494,
+            "name": "WalkBuilder",
+            "kind": "struct"
+          },
+          {
+            "path": "crates/ignore/src/walk.rs",
+            "start_line": 595,
+            "end_line": 607,
+            "name": "build_parallel",
+            "kind": "method"
+          },
+          {
+            "path": "crates/ignore/src/walk.rs",
+            "start_line": 1189,
+            "end_line": 1199,
+            "name": "WalkParallel",
+            "kind": "struct"
+          }
+        ]
+      },
+      {
+        "id": "gitignore-matching",
+        "question": "where are ignore rules from gitignore files matched against paths",
+        "targets": [
+          {
+            "path": "crates/ignore/src/gitignore.rs",
+            "start_line": 81,
+            "end_line": 88,
+            "name": "Gitignore",
+            "kind": "struct"
+          },
+          {
+            "path": "crates/ignore/src/gitignore.rs",
+            "start_line": 188,
+            "end_line": 197,
+            "name": "matched",
+            "kind": "method"
+          },
+          {
+            "path": "crates/ignore/src/gitignore.rs",
+            "start_line": 220,
+            "end_line": 242,
+            "name": "matched_path_or_any_parents",
+            "kind": "method"
+          },
+          {
+            "path": "crates/ignore/src/gitignore.rs",
+            "start_line": 245,
+            "end_line": 268,
+            "name": "matched_stripped",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "regex-engine",
+        "question": "where is the regular expression matcher compiled and executed",
+        "targets": [
+          {
+            "path": "crates/regex/src/matcher.rs",
+            "start_line": 24,
+            "end_line": 26,
+            "name": "RegexMatcherBuilder",
+            "kind": "struct"
+          },
+          {
+            "path": "crates/regex/src/matcher.rs",
+            "start_line": 45,
+            "end_line": 47,
+            "name": "build",
+            "kind": "method"
+          },
+          {
+            "path": "crates/regex/src/matcher.rs",
+            "start_line": 53,
+            "end_line": 85,
+            "name": "build_many",
+            "kind": "method"
+          },
+          {
+            "path": "crates/regex/src/matcher.rs",
+            "start_line": 367,
+            "end_line": 380,
+            "name": "RegexMatcher",
+            "kind": "struct"
+          },
+          {
+            "path": "crates/regex/src/matcher.rs",
+            "start_line": 414,
+            "end_line": 421,
+            "name": "find_at",
+            "kind": "method"
+          },
+          {
+            "path": "crates/core/flags/hiargs.rs",
+            "start_line": 366,
+            "end_line": 400,
+            "name": "matcher",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "json-printer",
+        "question": "how are JSON search result messages constructed and printed",
+        "targets": [
+          {
+            "path": "crates/printer/src/json.rs",
+            "start_line": 687,
+            "end_line": 727,
+            "name": "matched",
+            "kind": "method"
+          },
+          {
+            "path": "crates/printer/src/json.rs",
+            "start_line": 729,
+            "end_line": 756,
+            "name": "context",
+            "kind": "method"
+          },
+          {
+            "path": "crates/printer/src/json.rs",
+            "start_line": 513,
+            "end_line": 524,
+            "name": "write_message",
+            "kind": "method"
+          },
+          {
+            "path": "crates/printer/src/jsont.rs",
+            "start_line": 11,
+            "end_line": 16,
+            "name": "Message",
+            "kind": "enum"
+          },
+          {
+            "path": "crates/printer/src/jsont.rs",
+            "start_line": 86,
+            "end_line": 92,
+            "name": "Match",
+            "kind": "struct"
+          }
+        ]
+      },
+      {
+        "id": "glob-overrides",
+        "question": "how are -g glob overrides parsed and matched",
+        "targets": [
+          {
+            "path": "crates/core/flags/hiargs.rs",
+            "start_line": 1201,
+            "end_line": 1222,
+            "name": "globs",
+            "kind": "function"
+          },
+          {
+            "path": "crates/ignore/src/overrides.rs",
+            "start_line": 114,
+            "end_line": 116,
+            "name": "OverrideBuilder",
+            "kind": "struct"
+          },
+          {
+            "path": "crates/ignore/src/overrides.rs",
+            "start_line": 139,
+            "end_line": 142,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "crates/globset/src/glob.rs",
+            "start_line": 564,
+            "end_line": 593,
+            "name": "build",
+            "kind": "method"
+          },
+          {
+            "path": "crates/globset/src/glob.rs",
+            "start_line": 772,
+            "end_line": 786,
+            "name": "parse",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "config-path",
+        "question": "how does RIPGREP_CONFIG_PATH configuration get parsed and merged with CLI flags",
+        "targets": [
+          {
+            "path": "crates/core/flags/config.rs",
+            "start_line": 16,
+            "end_line": 47,
+            "name": "args",
+            "kind": "function"
+          },
+          {
+            "path": "crates/core/flags/config.rs",
+            "start_line": 78,
+            "end_line": 102,
+            "name": "parse_reader",
+            "kind": "function"
+          },
+          {
+            "path": "crates/core/flags/parse.rs",
+            "start_line": 64,
+            "end_line": 113,
+            "name": "parse_low",
+            "kind": "function"
+          },
+          {
+            "path": "crates/core/flags/parse.rs",
+            "start_line": 49,
+            "end_line": 54,
+            "name": "parse",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "encoding-bom",
+        "question": "how does encoding detection and BOM handling affect searched text",
+        "targets": [
+          {
+            "path": "crates/core/flags/lowargs.rs",
+            "start_line": 533,
+            "end_line": 542,
+            "name": "EncodingMode",
+            "kind": "enum"
+          },
+          {
+            "path": "crates/core/flags/hiargs.rs",
+            "start_line": 702,
+            "end_line": 738,
+            "name": "searcher",
+            "kind": "method"
+          },
+          {
+            "path": "crates/searcher/src/searcher/mod.rs",
+            "start_line": 127,
+            "end_line": 127,
+            "name": "Encoding",
+            "kind": "struct"
+          },
+          {
+            "path": "crates/searcher/src/searcher/mod.rs",
+            "start_line": 530,
+            "end_line": 536,
+            "name": "encoding",
+            "kind": "method"
+          },
+          {
+            "path": "crates/searcher/src/searcher/mod.rs",
+            "start_line": 550,
+            "end_line": 553,
+            "name": "bom_sniffing",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "binary-detection",
+        "question": "where does ripgrep detect binary data and decide whether to quit or convert it",
+        "targets": [
+          {
+            "path": "crates/searcher/src/line_buffer.rs",
+            "start_line": 51,
+            "end_line": 64,
+            "name": "BinaryDetection",
+            "kind": "enum"
+          },
+          {
+            "path": "crates/searcher/src/line_buffer.rs",
+            "start_line": 406,
+            "end_line": 472,
+            "name": "fill",
+            "kind": "method"
+          },
+          {
+            "path": "crates/searcher/src/searcher/mod.rs",
+            "start_line": 55,
+            "end_line": 55,
+            "name": "BinaryDetection",
+            "kind": "struct"
+          },
+          {
+            "path": "crates/core/flags/hiargs.rs",
+            "start_line": 1150,
+            "end_line": 1166,
+            "name": "from_low_args",
+            "kind": "method"
+          }
+        ]
+      }
+    ],
+    "vue": [
+      {
+        "id": "dependency-invalidation",
+        "question": "how are reactive dependencies tracked and effects invalidated",
+        "targets": [
+          {
+            "path": "packages/reactivity/src/dep.ts",
+            "start_line": 102,
+            "end_line": 159,
+            "name": "track",
+            "kind": "method"
+          },
+          {
+            "path": "packages/reactivity/src/dep.ts",
+            "start_line": 256,
+            "end_line": 278,
+            "name": "track",
+            "kind": "function"
+          },
+          {
+            "path": "packages/reactivity/src/effect.ts",
+            "start_line": 86,
+            "end_line": 216,
+            "name": "ReactiveEffect",
+            "kind": "class"
+          }
+        ]
+      },
+      {
+        "id": "vnode-creation",
+        "question": "where are virtual DOM nodes created from type props and children",
+        "targets": [
+          {
+            "path": "packages/runtime-core/src/vnode.ts",
+            "start_line": 454,
+            "end_line": 538,
+            "name": "createBaseVNode",
+            "kind": "function"
+          },
+          {
+            "path": "packages/runtime-core/src/vnode.ts",
+            "start_line": 542,
+            "end_line": 544,
+            "name": "createVNode",
+            "kind": "constant"
+          },
+          {
+            "path": "packages/runtime-core/src/vnode.ts",
+            "start_line": 546,
+            "end_line": 643,
+            "name": "_createVNode",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "refs-computed",
+        "question": "how do refs and computed values expose lazy cached reactive values",
+        "targets": [
+          {
+            "path": "packages/reactivity/src/ref.ts",
+            "start_line": 108,
+            "end_line": 159,
+            "name": "RefImpl",
+            "kind": "class"
+          },
+          {
+            "path": "packages/reactivity/src/ref.ts",
+            "start_line": 59,
+            "end_line": 61,
+            "name": "ref",
+            "kind": "function"
+          },
+          {
+            "path": "packages/reactivity/src/computed.ts",
+            "start_line": 47,
+            "end_line": 154,
+            "name": "ComputedRefImpl",
+            "kind": "class"
+          }
+        ]
+      },
+      {
+        "id": "watcher-flush",
+        "question": "when are watchers scheduled and how do they detect value changes",
+        "targets": [
+          {
+            "path": "packages/reactivity/src/watch.ts",
+            "start_line": 120,
+            "end_line": 329,
+            "name": "watch",
+            "kind": "function"
+          },
+          {
+            "path": "packages/runtime-core/src/apiWatch.ts",
+            "start_line": 141,
+            "end_line": 237,
+            "name": "doWatch",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "lifecycle-hooks",
+        "question": "where are component lifecycle hooks registered and invoked",
+        "targets": [
+          {
+            "path": "packages/runtime-core/src/apiLifecycle.ts",
+            "start_line": 20,
+            "end_line": 64,
+            "name": "injectHook",
+            "kind": "function"
+          },
+          {
+            "path": "packages/runtime-core/src/apiLifecycle.ts",
+            "start_line": 66,
+            "end_line": 79,
+            "name": "createHook",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "template-transform",
+        "question": "how does the compiler transform template elements before code generation",
+        "targets": [
+          {
+            "path": "packages/compiler-core/src/transforms/transformElement.ts",
+            "start_line": 73,
+            "end_line": 225,
+            "name": "transformElement",
+            "kind": "function"
+          },
+          {
+            "path": "packages/compiler-core/src/transform.ts",
+            "start_line": 331,
+            "end_line": 353,
+            "name": "transform",
+            "kind": "function"
+          },
+          {
+            "path": "packages/compiler-core/src/transform.ts",
+            "start_line": 422,
+            "end_line": 483,
+            "name": "traverseNode",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "hydration-mismatch",
+        "question": "how does hydration detect DOM or prop mismatches",
+        "targets": [
+          {
+            "path": "packages/runtime-core/src/hydration.ts",
+            "start_line": 91,
+            "end_line": 783,
+            "name": "createHydrationFunctions",
+            "kind": "function"
+          },
+          {
+            "path": "packages/runtime-core/src/hydration.ts",
+            "start_line": 788,
+            "end_line": 883,
+            "name": "propHasMismatch",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "warning-trace",
+        "question": "where are runtime warnings routed with component trace information",
+        "targets": [
+          {
+            "path": "packages/runtime-core/src/warning.ts",
+            "start_line": 35,
+            "end_line": 79,
+            "name": "warn",
+            "kind": "function"
+          },
+          {
+            "path": "packages/runtime-core/src/warning.ts",
+            "start_line": 81,
+            "end_line": 108,
+            "name": "getComponentTrace",
+            "kind": "function"
+          }
+        ]
+      }
+    ],
+    "django": [
+      {
+        "id": "queryset-lazy",
+        "question": "when is a database query actually executed for a lazily evaluated QuerySet",
+        "targets": [
+          {
+            "path": "django/db/models/query.py",
+            "start_line": 293,
+            "end_line": 2023,
+            "name": "QuerySet",
+            "kind": "class"
+          },
+          {
+            "path": "django/db/models/query.py",
+            "start_line": 385,
+            "end_line": 401,
+            "name": "__iter__",
+            "kind": "method"
+          },
+          {
+            "path": "django/db/models/query.py",
+            "start_line": 526,
+            "end_line": 543,
+            "name": "iterator",
+            "kind": "method"
+          },
+          {
+            "path": "django/db/models/query.py",
+            "start_line": 1470,
+            "end_line": 1476,
+            "name": "filter",
+            "kind": "method"
+          },
+          {
+            "path": "django/db/models/query.py",
+            "start_line": 1486,
+            "end_line": 1495,
+            "name": "_filter_or_exclude",
+            "kind": "method"
+          },
+          {
+            "path": "django/db/models/query.py",
+            "start_line": 1926,
+            "end_line": 1930,
+            "name": "_fetch_all",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "url-resolution",
+        "question": "where is a request URL resolved into a view function or class",
+        "targets": [
+          {
+            "path": "django/core/handlers/base.py",
+            "start_line": 300,
+            "end_line": 315,
+            "name": "resolve_request",
+            "kind": "method"
+          },
+          {
+            "path": "django/urls/resolvers.py",
+            "start_line": 412,
+            "end_line": 490,
+            "name": "URLPattern",
+            "kind": "class"
+          },
+          {
+            "path": "django/urls/resolvers.py",
+            "start_line": 461,
+            "end_line": 475,
+            "name": "resolve",
+            "kind": "method"
+          },
+          {
+            "path": "django/urls/resolvers.py",
+            "start_line": 493,
+            "end_line": 831,
+            "name": "URLResolver",
+            "kind": "class"
+          },
+          {
+            "path": "django/urls/resolvers.py",
+            "start_line": 660,
+            "end_line": 706,
+            "name": "resolve",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "migration-apply",
+        "question": "how are database migrations selected and applied to a database",
+        "targets": [
+          {
+            "path": "django/db/migrations/executor.py",
+            "start_line": 94,
+            "end_line": 145,
+            "name": "migrate",
+            "kind": "method"
+          },
+          {
+            "path": "django/db/migrations/executor.py",
+            "start_line": 239,
+            "end_line": 264,
+            "name": "apply_migration",
+            "kind": "method"
+          },
+          {
+            "path": "django/db/migrations/migration.py",
+            "start_line": 94,
+            "end_line": 137,
+            "name": "apply",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "template-render",
+        "question": "where is template rendering performed with a context",
+        "targets": [
+          {
+            "path": "django/template/base.py",
+            "start_line": 165,
+            "end_line": 173,
+            "name": "render",
+            "kind": "method"
+          },
+          {
+            "path": "django/template/base.py",
+            "start_line": 162,
+            "end_line": 163,
+            "name": "_render",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "field-validation",
+        "question": "how are model field values validated before saving",
+        "targets": [
+          {
+            "path": "django/db/models/fields/__init__.py",
+            "start_line": 824,
+            "end_line": 833,
+            "name": "clean",
+            "kind": "method"
+          },
+          {
+            "path": "django/db/models/fields/__init__.py",
+            "start_line": 793,
+            "end_line": 822,
+            "name": "validate",
+            "kind": "method"
+          },
+          {
+            "path": "django/db/models/fields/__init__.py",
+            "start_line": 777,
+            "end_line": 791,
+            "name": "run_validators",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "sql-compiler",
+        "question": "which code compiles ORM queries into SQL",
+        "targets": [
+          {
+            "path": "django/db/models/sql/compiler.py",
+            "start_line": 736,
+            "end_line": 961,
+            "name": "as_sql",
+            "kind": "method"
+          },
+          {
+            "path": "django/db/models/sql/compiler.py",
+            "start_line": 552,
+            "end_line": 558,
+            "name": "compile",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "exception-response",
+        "question": "how are uncaught view exceptions converted into HTTP responses",
+        "targets": [
+          {
+            "path": "django/core/handlers/exception.py",
+            "start_line": 24,
+            "end_line": 60,
+            "name": "convert_exception_to_response",
+            "kind": "function"
+          },
+          {
+            "path": "django/core/handlers/exception.py",
+            "start_line": 63,
+            "end_line": 158,
+            "name": "response_for_exception",
+            "kind": "function"
+          },
+          {
+            "path": "django/core/handlers/base.py",
+            "start_line": 174,
+            "end_line": 226,
+            "name": "_get_response",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "auth-password",
+        "question": "where does authentication check user credentials and password hashes",
+        "targets": [
+          {
+            "path": "django/contrib/auth/__init__.py",
+            "start_line": 66,
+            "end_line": 93,
+            "name": "authenticate",
+            "kind": "function"
+          },
+          {
+            "path": "django/contrib/auth/backends.py",
+            "start_line": 36,
+            "end_line": 49,
+            "name": "authenticate",
+            "kind": "method"
+          },
+          {
+            "path": "django/contrib/auth/hashers.py",
+            "start_line": 72,
+            "end_line": 83,
+            "name": "check_password",
+            "kind": "function"
+          }
+        ]
+      }
+    ]
+  }
+}

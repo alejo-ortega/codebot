@@ -38,7 +38,7 @@ The installer verifies the download and puts `codebot` in `~/.local/bin`. If you
 To choose a release or install directory, set `CODEBOT_VERSION` or `CODEBOT_INSTALL_DIR`. For example, in Bash:
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.4 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.0 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 On an Intel Mac, build from source. Install stable Rust, a C compiler, and Make, then run `cargo install --locked --path .` from the root of the [codebot repository](https://github.com/alejo-ortega/codebot).
@@ -101,23 +101,55 @@ For example, in the Python `requests` repository, this verified query ranks [`sr
 codebot ask "how are outgoing HTTP requests prepared" --limit 5
 ```
 
-The matching entry under `results` includes the definition’s name and location:
+The default output is compact text. Each numbered result starts with its path, line range, kind and name:
 
-```json
-{
-  "end_line": 377,
-  "kind": "method",
-  "name": "prepare",
-  "path": "src/requests/models.py",
-  "start_line": 351
-}
+```text
+terms: outgo http request prepar
+1 src/requests/models.py:351-377 method prepare
+… additional ranked results omitted
 ```
 
-Open `path` relative to the repository root and go to `start_line`. Line numbers start at 1. In this example, that is where `PreparedRequest.prepare` starts.
+Open the path relative to the repository root and go to the first line. Line numbers start at 1. In this example, line 351 is where `PreparedRequest.prepare` starts.
 
-`ask` (alias `query`) ranks definitions using deterministic lexical evidence: the words of your question against names, qualified names, file paths, documentation, signatures and leading source text. It runs locally — no model, no key — and works best in English, the language of most identifiers. It does not understand meaning, so treat the ranking as a shortlist and read the top hits before relying on them.
+To inspect the implementation without a separate file read, add `--source` and a token budget:
 
-- **No useful results?** Rephrase with domain words used in the project. Run with `--json` and inspect `terms` to see which words were actually searched. Unrelated synonyms will not match.
+```sh
+codebot ask "how are outgoing HTTP requests prepared" --limit 1 --source --budget 256
+```
+
+The answer marks whether the returned span is complete and includes focused line-numbered evidence:
+
+```text
+terms: outgo http request prepar
+1 src/requests/models.py:351-377 method prepare [truncated]
+351	    def prepare(
+352	        self,
+353	        method=None,
+354	        url=None,
+… lines 355-362 omitted
+363	    ):
+364	        """Prepares the entire request with the given parameters."""
+365
+366	        self.prepare_method(method)
+367	        self.prepare_url(url, params)
+368	        self.prepare_headers(headers)
+369	        self.prepare_cookies(cookies)
+370	        self.prepare_body(data, files, json)
+371	        self.prepare_auth(auth, url)
+372
+373	        # Note that prepare_auth must be last to enable authentication schemes
+374	        # such as OAuth to work on a fully prepared request.
+375
+376	        # This MUST go after prepare_auth. Authenticators could add a hook
+377	        self.prepare_hooks(hooks)
+… additional ranked results omitted
+```
+
+`[complete]` means the definition span fit in the budget. `[truncated]` means codebot selected the most relevant lines it could fit; inspect the location before relying on incomplete evidence. Container results can also include `related` lines that point to implementation methods, especially for Rust and Go types whose methods live outside the struct. Thin factory or wrapper functions can use the same lines to point at backing implementations.
+
+`ask` (alias `query`) ranks definitions using deterministic lexical and structural evidence: the words of your question against names, qualified names, file paths, documentation, signatures, bounded implementation text and import/delegation relationships. It runs locally — no model, no key — and works best in English, the language of most identifiers. It does not understand meaning, so treat the ranking as a shortlist and verify the source before relying on it.
+
+- **No useful results?** Rephrase with domain words used in the project. The `terms` line shows which words were actually searched. Unrelated synonyms will not match.
 - **Results too broad?** Add the object, file format or operation you care about, or use `--lang` and `--kind`. See the <DocLink page="commands">command reference</DocLink> for examples.
 
 ## Look up a known name
@@ -132,7 +164,7 @@ If several classes define `render`, qualify the name or narrow the search by lan
 
 ```sh
 codebot search Widget.render
-codebot search render --lang python,typescript --kind method --json
+codebot search render --lang python,typescript --kind method
 ```
 
 Search finds definitions, not every use. A call to a function defined in an external library won’t appear.

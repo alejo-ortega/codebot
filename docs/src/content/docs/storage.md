@@ -21,13 +21,13 @@ Git's common directory identifies a repository. Each checkout root has its own f
 
 A transaction applies the selected languages' file additions, changes and deletions together. Failed refreshes preserve the previous maps. The server processes one request at a time. `indexed_at` records the last refresh, including a partial refresh. After changing branches or moving files between languages, run `codebot index` without language filters.
 
-For natural-language retrieval, each definition also stores a bounded weighted vocabulary projection derived from nearby documentation, the signature and leading source text. These are lexical tokens and weights, not complete file contents. They stay in the local SQLite database and are reused only while the extractor revision is current.
+For natural-language retrieval, each definition also stores a bounded weighted vocabulary projection derived from nearby documentation, the signature and sampled implementation and comment text. Import rows can include normalized leaf symbols in supported languages for structural retrieval evidence. These are lexical tokens, weights and import facts, not complete file contents or a resolved call graph. They stay in the local SQLite database and are reused only while the extractor revision is current.
 
 The visualizer adds an import cache to the existing schema. Static imports are cached
 by content hash and resolved separately for each worktree. Restart the server
 and run a full index after upgrading.
 
-Version 0.6 uses schema 5. Startup migrates schema versions 1 through 4 where possible, preserving project registrations and compatible parse results. File rows without current metadata or extractor revisions are read once and then reused. Stop the old server before upgrading and run a full `codebot index` in each checkout. Schema migrations are one-way.
+Versions 0.6 and 0.7 use schema 5. Startup migrates schema versions 1 through 4 where possible, preserving project registrations and compatible parse results. File rows without current metadata or extractor revisions are read once and then reused. Stop the old server before upgrading and run a full `codebot index` in each checkout. Schema migrations are one-way.
 
 | Location | Contents |
 | --- | --- |

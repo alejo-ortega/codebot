@@ -6,15 +6,15 @@ description: Every codebot command, its JSON output, exit codes, and error codes
 
 | Command | Effect |
 | --- | --- |
-| `ask QUESTION [--lang IDS] [--kind KINDS] [--limit N]` | Rank definitions for a plain-language question using deterministic lexical evidence from names, qualified names, paths, documentation, signatures and leading source text. Alias `query`. Default 5, maximum 50. No model, no network, no key |
+| `ask QUESTION [--lang IDS] [--kind KINDS] [--limit N] [--source] [--full] [--budget N]` | Rank definitions for a plain-language question using deterministic lexical and structural evidence. Alias `query`. Default 5, maximum 50. `--source` adds focused line-numbered evidence within the token budget; `--full` prefers whole spans. No model, no network, no key |
 | `search NAME [--lang IDS] [--kind KINDS] [--limit N] [--format detailed\|locations]` | Case-sensitive qualified name substring search, exact names first. Default 20, maximum 200. `locations` keeps only `path`, `start_line` and `end_line` |
 
 ```sh
 codebot index --lang python,go
-codebot ask "where are redirects resolved" --limit 5 --json
-codebot search Widget.render --kind method --json
+codebot ask "where are redirects resolved" --limit 5
+codebot search Widget.render --kind method
 codebot search Widget --lang typescript,tsx --kind class,interface
-codebot search Widget.render --format locations --json
+codebot search Widget.render --format locations
 ```
 
 ## Index and projects
@@ -39,9 +39,9 @@ codebot search Widget.render --format locations --json
 | `skill show\|install\|status\|update\|uninstall` | Manage the agent skill. `--dir` sets the skills directory, in a project or your home directory |
 | `visualize [--port PORT] [--no-open]` | Serve an interactive snapshot of the indexed worktree on loopback until Ctrl+C. The default port is automatic. |
 
-## JSON output
+## Output formats
 
-Add `--json` to any command. The output is one JSON object with `ok` and either `data` or `error`:
+By default, `ask` and `search` print compact line-oriented output for people and agents. Add `--json` to any command for automation. The output is one JSON object with `ok` and either `data` or `error`:
 
 ```json
 {"ok":true,"data":{}}
@@ -60,14 +60,15 @@ Add `--json` to any command. The output is one JSON object with `ok` and either 
 | `data.truncated` | `ask`, `search` | `true` if there are more matches than `--limit` allowed |
 | `data.terms` | `ask` | The words searched, after filler words and endings are removed |
 | `data.indexed_at` | `search`, `info` | Last index time, in Unix seconds |
+| `data.source` | `ask --source` | Evidence mode, budget, byte count and truncation summary |
 
-`ask` results include `name`, `kind`, `path`, `start_line` and `end_line`. `search` adds `language`, `qualified_name` and `parent`; `--format locations` keeps only `path`, `start_line` and `end_line`. Paths are relative to the checkout root and line numbers start at 1.
+`ask` results include `name`, `kind`, `path`, `start_line` and `end_line`. Container results may also include `related` implementation methods, and thin wrappers may use the same field to point at backing implementations, with the same location fields. With `--source`, results or related entries can include an `evidence` object with `text`, `complete`, `truncated`, `bytes` and the evidence line range. `search` adds `language`, `qualified_name` and `parent`; `--format locations` keeps only `path`, `start_line` and `end_line`. Paths are relative to the checkout root and line numbers start at 1.
 
-The error codes are `SERVER_UNAVAILABLE`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `GIT_ERROR`, `INVALID_ARGUMENT` and `COMMAND_FAILED`. The [agent guide](../skill/#recover-from-errors) lists the fix for each one.
+The error codes are `SERVER_UNAVAILABLE`, `PROJECT_NOT_REGISTERED`, `WORKTREE_UNKNOWN`, `INDEX_MISSING`, `INDEX_STALE`, `GIT_ERROR`, `INVALID_ARGUMENT` and `COMMAND_FAILED`. The [agent guide](../skill/#recover-from-errors) lists the fix for each one.
 
 ## How `ask` ranks results
 
-Use `ask` when you only know what the code should do and `search` when you know the exact name. `ask` ignores common English filler words, matches the remaining words against identifier and path words plus indexed documentation, signatures and leading source text, and uses simple stemming. It weights the main clause above trailing context after words such as `before` or `when`, gives clustered evidence in one file a small corroboration bonus, and ranks test, fixture and example files lower. Questions work best in English, the language of most identifiers. It does not understand meaning — unrelated synonyms do not match — so treat the ranking as a shortlist and read the top hits before relying on them. Each `ask` hit includes `name`, `kind`, `path`, `start_line` and `end_line`, and the response lists the `terms` actually used. The goal is a cheap, deterministic shortlist of locations to open first, not a prose answer or a call graph.
+Use `ask` when you only know what the code should do and `search` when you know the exact name. `ask` ignores common English filler words, matches the remaining words against identifier and path words plus indexed documentation, signatures and bounded implementation text, and uses simple stemming. It also uses language-neutral import and delegation evidence to distinguish implementations from same-named wrappers when those relationships are explicit. It weights the main clause above trailing context after words such as `before` or `when`, gives clustered evidence in one file a small corroboration bonus, and ranks test, fixture and example files lower. Questions work best in English, the language of most identifiers. It does not understand meaning — unrelated synonyms do not match — so treat the ranking as a shortlist and verify the source. Each `ask` hit includes `name`, `kind`, `path`, `start_line` and `end_line`, and the response lists the `terms` actually used. The goal is cheap, deterministic evidence about which locations to open first, not a prose answer or a complete call graph.
 
 ## What the index records
 

@@ -11,6 +11,7 @@ the work, copy the [agent brief](#agent-brief) into a fresh session.
 | Can I reproduce the pilot with Ctags and ripgrep? | `python3 benchmarks/run.py` ([requirements and results](https://codebot.alejo-ortega.xyz/benchmarks/)) |
 | What raw output does each graph tool return for one name? | `python3 benchmarks/compare.py --repo requests --tools codebot rg trail graphify codegraph` (setup below) |
 | How are task-style questions benchmarked? | See [Task-style questions](#task-style-questions) — published with the reviewed suite snapshot |
+| What did the controlled Devin-agent pilot measure? | Inspect `benchmarks/agent-results.json`; see [If the agent itself is being evaluated](#if-the-agent-itself-is-being-evaluated) |
 
 `compare.py` runs native CLIs without an agent or paid model. It measures
 setup and lookup separately and saves the responses for inspection. It uses
@@ -106,7 +107,7 @@ The runner measures wall time through process exit, including output capture.
 
 | Tool | Build | Lookup |
 |---|---|---|
-| codebot | `index --json` after `start` and `add .` | `search NAME --limit 10 --format locations --json` |
+| codebot | `index --json` after `start` and `add .` | `search NAME --limit 10 --format locations` |
 | rg | none | literal whole-word search, sorted by path, including mentions |
 | trail | `build` | `grep NAME --fixed --json` (grouped matches) |
 | graphify | `extract . --code-only` | `query NAME --budget 1500` (related nodes) |
@@ -157,18 +158,22 @@ to `COMMANDS` and update version detection. Test with one trial first.
 
 Exact-name lookup is only part of the job agents do. Real tasks start with
 questions like "where does the client retry failed requests?", not with a
-symbol. `suite.py` therefore includes two manually reviewed task questions
-per repository. Each question has several acceptable `path:line` answers
-because preparation, routing or evaluation can legitimately begin at more
-than one definition in a pipeline. Review those targets in `TASK_QUERIES`
-before changing ranking behavior; do not widen them to fit a tool.
+symbol. `suite.py` therefore includes eight manually reviewed task questions
+per repository (40 total), stored in `benchmarks/tasks.json`. Each question
+has several acceptable definition spans because preparation, routing or
+evaluation can legitimately begin at more than one definition in a pipeline.
+Review those targets before changing ranking behavior; do not widen them to
+fit a tool.
 
-| Tool | Native task command tested |
-|---|---|
-| codebot | `ask QUESTION --limit 10 --json` |
-| Trail | `ask QUESTION --json --no-refresh` |
-| CodeGraph | `context QUESTION --format json` |
-| Graphify | `query QUESTION --budget 1500` |
+The suite measures both compact location-oriented retrieval and the best
+native source-bearing interface exposed by each tool:
+
+| Tool | Compact task command tested | Source-bearing task command tested |
+|---|---|---|
+| codebot | `ask QUESTION --limit 10` | `ask QUESTION --limit 10 --source --budget 1500` |
+| Trail | `ask QUESTION --json --no-refresh` | `ask QUESTION --json --no-refresh --source` |
+| CodeGraph | `context QUESTION --format json` | `explore QUESTION` |
+| Graphify | `query QUESTION --budget 1500` | `query QUESTION --budget 1500` (no separate source mode) |
 
 A hit requires an accepted definition path and starting line. Hit@1 and
 Hit@5 measure exact accepted-line ranks; File@5 accepts any line in an
@@ -178,13 +183,40 @@ registration, cold indexing and the first task query. Ctags and ripgrep have
 no native natural-language query interface, so they are marked unsupported
 rather than approximated with literal text search.
 
+CodeGraph's markdown `explore` output is a context packet rather than a ranked
+location list. The parser preserves its explicit blast-radius symbol pointers,
+then infers at most one definition line for each symbol named in a source-file
+heading. Heading kinds distinguish methods from same-named functions, and
+function-valued variables require callable initializer syntax. Before matching
+TypeScript and JavaScript callables, comments, strings and regex literals are
+masked without moving line numbers; that lexical state resets wherever the
+packet omits source lines. Qualified
+duplicate methods require evidence inside their owner scope, and repeated
+unqualified names remain unresolved when the packet lacks enough context to
+distinguish them. Focused headings without kinds require visible declaration
+syntax. Rows labeled as calls, imports or other uses may contribute a location
+only when declaration syntax is visible; they do not fall back to arbitrary
+identifier mentions. Individual evidence rows are used
+for coverage and cost but are never counted as separate ranked definitions.
+This is a conservative approximation of how an agent can use that interface,
+not a claim that `explore` exposes the same ranking contract as JSON location
+output.
+
 `ask` (alias `query`) is deterministic and offline: it ranks definitions by
 matching the question's words against names, qualified names, paths,
-documentation, signatures and leading source text. It returns locations
-only — no prose answer and no call graph. stdout bytes are therefore not a
-complete agent-context measurement for any tool; they measure what the CLI
-emitted. To measure end-to-end cost, use the agent-evaluation protocol
-below.
+documentation, signatures, bounded implementation evidence and structural
+import/delegation evidence. Without `--json`, it emits compact line-oriented
+locations; `--source` adds focused line-numbered excerpts and may add
+`related` implementation methods for container types or backing implementations
+for thin wrappers. It does not produce a prose answer or a complete call graph.
+
+Response tokens are estimated at four bytes per token. Because a compact
+location list can shift cost into a follow-up file read, the suite also
+models evidence tokens: if the returned source does not cover at least 98%
+of the source bytes in the first 80 lines of the correct target span, the
+model conservatively adds that target window as a required read. This is a
+comparable cost model, not a billing measurement. For real end-to-end
+model-input and turn costs, use the agent-evaluation protocol below.
 
 ## Agent brief
 
@@ -215,11 +247,47 @@ model, reasoning settings, budget and prompt for every configuration,
 including a baseline without an extra tool. Start fresh sessions in shuffled
 order, at least three per configuration. Example task for Requests:
 
-> Find the definition of HTTPAdapter and explain how its constructor sets up
-> connection pooling. Cite the relevant source paths and lines. Do not edit files.
+> Find where outgoing HTTP requests are prepared before sending. Choose the
+> single best implementation definition, cite its path and line, and do not edit files.
 
 Verify citations and behavior against the pinned source. Record correctness,
 actual tool adoption, elapsed time, tool calls, cached and uncached input,
 output tokens and cost when available. Compare tools within each agent/model
-pair. Obtain a spending limit before paid runs. The CLI runner does not launch
-agents or measure model usage.
+pair. Obtain a spending limit before paid runs.
+
+`agent_eval.py` automates that protocol with Devin CLI sessions using the
+free SWE-2.1 Medium model. It prepares isolated repository copies, enforces
+tool-specific retrieval discipline, exports ATIF telemetry, checks answers
+against the accepted spans, applies a 300-second agent cap by default, and
+flags competing-tool or broad-search contamination. Case order is deterministically
+shuffled with a seed to reduce manual ordering bias, but wall-time and cache
+behavior remain noisy in a small parallel matrix. Example:
+
+```sh
+python3 benchmarks/agent_eval.py --repos requests --tasks prepare-request \
+  --trials 3 --jobs 3 --out target/agent-eval.jsonl \
+  --transcripts target/agent-transcripts
+```
+
+The published cross-repository pilot uses one reviewed task per repository.
+Run each repository into the same output file so completed cases are not
+repeated, then validate and format the complete matrix for publication with
+`--publish`:
+
+```sh
+python3 benchmarks/agent_eval.py --repos requests --tasks prepare-request --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
+python3 benchmarks/agent_eval.py --repos gin --tasks middleware-chain --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
+python3 benchmarks/agent_eval.py --repos ripgrep --tasks gitignore-matching --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
+python3 benchmarks/agent_eval.py --repos vue --tasks refs-computed --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
+python3 benchmarks/agent_eval.py --repos django --tasks auth-password --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
+python3 benchmarks/agent_eval.py --report target/agent-eval.jsonl --publish benchmarks/agent-results.json
+```
+
+ATIF prompt tokens are cumulative model-input tokens across turns. The report
+also subtracts cached prompt tokens as a marginal-context estimate; that estimate
+is timing-sensitive and neither token column is a billing measurement. Keep the
+Devin system prompt, model, tasks and tool instructions constant across
+compared arms. Correctness includes timed-out sessions. If ATIF telemetry
+cannot be exported, token, tool-call and contamination aggregates omit that
+session and publish it as unknown rather than treating the missing measurement
+as zero.

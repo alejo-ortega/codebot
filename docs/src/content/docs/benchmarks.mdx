@@ -6,11 +6,18 @@ tableOfContents: false
 
 import Overview from '../../benchmarks/Overview.astro';
 import Comparison from '../../benchmarks/Comparison.astro';
+import AgentEval from '../../benchmarks/AgentEval.astro';
 import { eventCount } from '../../benchmarks/results';
 
 <Overview />
 
 <Comparison />
+
+## Controlled agent pilot
+
+<AgentEval />
+
+The pilot used one manually selected implementation-location question from each pinned repository and fresh isolated sessions for every arm/trial, with a 300-second agent cap. These are fixed illustrative questions rather than a random sample; use the 40-question CLI suite for retrieval accuracy. Contaminated sessions remain in the denominator and table. ATIF prompt tokens are cumulative model-input tokens across turns; uncached tokens subtract cached prompt tokens but are timing-sensitive and still not billing measurements. The Devin system prompt is constant across arms and dominates small single-turn sessions, so treat this as a controlled pilot rather than a statistically definitive measure of production cost.
 
 [Choosing a tool](#choosing-a-tool) · [Measuring the right job](#measuring-the-right-job) · [Retrieval limits](#retrieval-limits-shown-by-the-questions) · [Reproduce the results](#reproduce-the-results)
 
@@ -23,9 +30,10 @@ import { eventCount } from '../../benchmarks/results';
   natural-language interface.
 - **When you only have a task description:** use `codebot ask`. The Task
   questions view compares native question interfaces. codebot is lexical and
-  deterministic: it returns a compact shortlist of locations to read, not a
-  prose answer. Trail, CodeGraph and Graphify return richer context when you
-  need that context immediately.
+  deterministic: it returns a compact shortlist by default and can inline
+  focused source evidence with `--source`; it does not write a prose answer.
+  Trail, CodeGraph and Graphify return richer graph context when you need that
+  context immediately.
 - **One search in a fresh checkout:** ripgrep needs no index, but it scans
   text rather than definitions. Ctags builds a small exact-tag index quickly.
   Repeated work is where codebot's slightly heavier parser index pays off.
@@ -45,45 +53,75 @@ accurately does a tool return the definition's file and line? Natural-language
 retrieval is the job agents more often perform: given a task-shaped question,
 which definition should they open first?
 
-Each repository has two manually reviewed questions. Because a pipeline can
-legitimately have more than one useful entry point, each question has several
-accepted `path:line` targets. Hit@1 and Hit@5 require an accepted line; File@5
-is the looser file-only measure. The report separates the first question from
-the warm median so a persistent retrieval cache cannot hide its construction
-cost. NL TTFA includes startup, registration, cold indexing and the first
-question.
+Each repository has eight manually reviewed questions — 40 in total. Because a
+pipeline can legitimately have more than one useful entry point, each question
+has several accepted definition spans. Hit@1 and Hit@5 require an accepted
+line; File@5 is the looser file-only measure. The report separates the first
+question from the warm median so a persistent retrieval cache cannot hide its
+construction cost. NL TTFA includes startup, registration, cold indexing and
+the first question.
+
+Natural-language retrieval is measured twice. The compact view uses each
+tool's locator-oriented output. The source-evidence view uses its
+source-bearing interface: `codebot ask --source`, Trail `--source`, CodeGraph
+`explore`, and Graphify's budgeted query output. This separation prevents a
+large source dump from being compared directly with a compact locator.
+
+CodeGraph `explore` is a markdown context packet rather than a ranked location
+list. Its explicit blast-radius symbol pointers are preserved, then at most
+one definition line is inferred for each symbol named in a file heading, using
+owner scopes for qualified methods; duplicate qualified methods without such
+evidence and repeated unqualified names remain unresolved. Individual
+line-numbered source rows count toward coverage and cost, never as separate
+ranked definitions.
 
 Elapsed milliseconds and stdout bytes are cost proxies, not complete agent
-bills. codebot emits locations and the agent normally performs a follow-up
-read; graph tools often include source or relationships directly. Therefore a
-smaller response is not automatically a smaller end-to-end context. Compare
-like with like, and use the agent-evaluation protocol below when measuring
-model tokens or fees.
+bills. The benchmark therefore also models evidence cost at four bytes per
+token. Response tokens are the CLI output. If that output does not contain
+at least 98% of the source bytes in the first 80 lines of the accepted target
+definition, the model adds that target window as the follow-up file read the
+agent still needs.
+
+`Tok / correct` divides the evidence cost of all attempts, including misses,
+by correct top-five answers. This benchmark coverage test is stricter than
+codebot's `[complete]` marker: a large pipeline function can have useful but
+incomplete evidence when a 1,500-token budget cannot hold the whole span. The
+model is deliberately conservative and comparable across tools, but it is not
+token billing. The controlled agent pilot above is the end-to-end check.
 
 ## Retrieval limits shown by the questions
+
+End-to-end agent cost also depends on evidence sufficiency, not only rank.
+A correct compact location often still causes a targeted file read, and a
+compound pipeline question can legitimately require one even when the first
+source-bearing result is correct. The per-repository agent medians therefore
+matter more than the aggregate headline alone.
 
 The hardest cases are lexical, not indexing failures. For example, `vnode`
 is Vue's conventional abbreviation for a virtual DOM node. A local lexical
 engine cannot know that abbreviation unless the code or comments say it, so
-question words such as "virtual" provide no direct evidence. In this run the
-implementation-rich `createBaseVNode` still ranked first through `create` and
-`node`, but that is a deterministic tie-breaking heuristic, not understanding
-of the abbreviation. Synonym expansion or optional local embeddings would be
-justified for cases like this; this benchmark does not use either.
+question words such as "virtual" provide no direct evidence. Deterministic
+morphology, path evidence, imports and implementation text can often recover
+the right location, but they are not semantic understanding. Synonym expansion
+or optional local embeddings would be justified for cases like this; this
+benchmark uses neither.
 
 Interface and stub methods create a different failure mode: their documents
 often describe the desired behavior, but they are not implementations. The
 ranker cannot reliably prove placeholder semantics across 53 grammars, so it
-does not guess. It relies on broader query coverage, definition kind, path and
-same-file corroboration instead. These are retrieval heuristics, not semantic
-proof. Always open and verify the returned source.
+does not guess. When a TypeScript overload has an implementation, the
+implementation is preferred over the prior signatures; standalone declarations
+remain visible because they can be the only public contract. Broader query
+coverage, definition kind, path, import and same-file corroboration guide the
+rest. These are retrieval heuristics, not semantic proof. Always verify the
+returned source.
 
 ## Reproduce the results
 
 Each tool ran against five [pinned repositories](https://github.com/alejo-ortega/codebot/tree/main/benchmarks#2-choose-a-snapshot)
 in shuffled order with fresh checkouts and isolated homes. Each trial used
 eight bare names, two qualified names and two missing names per repository.
-Three trials produced **120 bare lookups per tool** from 40 distinct targets.
+Three trials produced **120 bare lookups per tool** from 40 distinct targets. Each trial also ran 40 task questions per tool in each retrieval mode.
 All <strong>{eventCount} recorded events</strong> completed without unexpected errors or timeouts.
 
 <details>
@@ -91,11 +129,11 @@ All <strong>{eventCount} recorded events</strong> completed without unexpected e
 
 | Tool | Exact lookup tested | Task query tested |
 |---|---|---|
-| codebot 0.6.0 | `search NAME --limit 10 --format locations --json` with the server running | `ask QUESTION --limit 10 --json` |
+| codebot 0.7.0 | `search NAME --limit 10 --format locations` with the server running | compact: `ask QUESTION --limit 10`; source: `ask QUESTION --limit 10 --source --budget 1500` |
 | Universal Ctags 6.1.0 | `readtags` exact match on sorted tags | unsupported |
 | ripgrep 16.0.0 | `rg -nHFw --sort path NAME .` including mentions | unsupported |
-| Trail 0.32.0 | `grep NAME --fixed --json` | `ask QUESTION --json --no-refresh` |
-| CodeGraph 1.6.7 | `query NAME --limit 10 --json` | `context QUESTION --format json` |
+| Trail 0.32.0 | `grep NAME --fixed --json` | compact: `ask QUESTION --json --no-refresh`; source: add `--source` |
+| CodeGraph 1.6.7 | `query NAME --limit 10 --json` | compact: `context QUESTION --format json`; source: `explore QUESTION` |
 | Graphify 0.9.136 | `def NAME` | `query QUESTION --budget 1500` |
 
 The [runner](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/suite.py)

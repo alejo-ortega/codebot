@@ -1,10 +1,10 @@
 ---
 title: codebot
-description: A local code index for coding agents. Ask where a behavior lives in plain language and get ranked files and line numbers across 53 languages and formats.
+description: A local code index for coding agents. Ask where a behavior lives in plain language and get ranked files, line numbers and focused source evidence across 53 languages and formats.
 template: splash
 hero:
   title: Point your agent at the right line of code
-  tagline: codebot is a local code index for coding agents. They ask where a behavior lives, in plain language, and get back ranked files and line numbers. No model, no API key, and your code stays on your machine.
+  tagline: codebot is a local code index for coding agents. They ask where a behavior lives, in plain language, and get back ranked files, line numbers and focused source evidence. No model, no API key, and your code stays on your machine.
   actions:
     - text: Set up your agent
       link: /skill/
@@ -33,27 +33,14 @@ An agent dropped into an unfamiliar repository has a task but no symbol name. co
 
 ```sh wrap frame="code" title="The agent asks, in psf/requests"
 codebot ask "how are outgoing HTTP requests prepared before sending" \
-  --limit 2 --json
+  --limit 2
 ```
 
-```json wrap title="codebot answers"
-{
-  "ok": true,
-  "data": {
-    "results": [
-      {
-        "name": "prepare", "kind": "method",
-        "path": "src/requests/models.py", "start_line": 351, "end_line": 377
-      },
-      {
-        "name": "prepare", "kind": "method",
-        "path": "src/requests/models.py", "start_line": 295, "end_line": 310
-      }
-    ],
-    "terms": ["outgo", "http", "request", "prepar", "send"],
-    "truncated": true
-  }
-}
+```text wrap title="codebot answers"
+terms: outgo http request prepar send
+1 src/requests/models.py:351-377 method prepare
+2 src/requests/models.py:295-310 method prepare
+… additional ranked results omitted
 ```
 
 ```sh frame="code" title="The agent reads only what it needs"
@@ -154,7 +141,7 @@ codebot worktree sync && codebot index
 A single executable covers <DocLink page="languages">53 languages and formats</DocLink>, including components, configuration, and Markdown.
 
 ```sh frame="none"
-codebot search render --lang vue,tsx --json
+codebot search render --lang vue,tsx
 ```
 
 </div>
@@ -169,7 +156,7 @@ codebot search render --lang vue,tsx --json
 
 ## Measured against five other tools
 
-We ran codebot, Ctags, ripgrep, Trail, CodeGraph and Graphify on five open-source repositories. The task set is small, ten questions that we wrote and reviewed ourselves, so read the <DocLink page="benchmarks">method and limits</DocLink> before relying on it. It measures finding code, not how well an agent completes a task.
+We ran codebot, Ctags, ripgrep, Trail, CodeGraph and Graphify on five open-source repositories. The task set contains 40 questions that we wrote and reviewed ourselves, so read the <DocLink page="benchmarks">method and limits</DocLink> before relying on it. It measures finding code, not how well an agent completes a task.
 
 </Proof>
 

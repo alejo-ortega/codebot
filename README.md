@@ -3,8 +3,9 @@
 **English** · [Español](README.es.md) · [简体中文](README.zh.md)
 
 **A local code index for coding agents.** Your agent asks where a behavior
-lives, in plain language. codebot returns ranked files and line numbers, so
-the agent can open the right code instead of searching for it.
+lives, in plain language. codebot returns ranked files and line numbers,
+with optional focused source evidence, so the agent can open the right code
+instead of searching for it.
 
 ```sh
 codebot ask "how are outgoing HTTP requests prepared" --limit 1
@@ -13,28 +14,23 @@ codebot ask "how are outgoing HTTP requests prepared" --limit 1
 In the Python `requests` repository, the answer is
 [`PreparedRequest.prepare`](https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351):
 
-```json
-{
-  "results": [
-    {
-      "end_line": 377,
-      "kind": "method",
-      "name": "prepare",
-      "path": "src/requests/models.py",
-      "start_line": 351
-    }
-  ],
-  "terms": ["outgo", "http", "request", "prepar"],
-  "truncated": true
-}
+```text
+terms: outgo http request prepar
+1 src/requests/models.py:351-377 method prepare
+… additional ranked results omitted
 ```
 
 - **Local.** No model, API key, or network access when you search. Your code stays on your machine.
 - **Predictable.** The same index and question give the same ranking, and `terms` shows the words searched.
-- **Easy to call.** `--json` output, stable error codes, and a built-in agent skill.
+- **Easy to call.** Compact text for agents, `--json` for automation, stable error codes, and a built-in agent skill.
 - **Broad.** One executable for [53 languages and file formats](https://codebot.alejo-ortega.xyz/languages/), with a separate index for each Git worktree.
 
 [Agent guide](https://codebot.alejo-ortega.xyz/skill/) · [Quickstart](https://codebot.alejo-ortega.xyz/quickstart/) · [CLI reference](https://codebot.alejo-ortega.xyz/commands/) · [Benchmarks](https://codebot.alejo-ortega.xyz/benchmarks/) · [Releases](https://github.com/alejo-ortega/codebot/releases)
+
+codebot was inspired by [Graphify](https://github.com/Graphify-Labs/graphify)
+and [Trail](https://github.com/trailhq/Trail-Code). It applies their focus on
+token-efficient agent context to deterministic, local natural-language
+definition retrieval.
 
 ## Set up codebot
 
@@ -128,11 +124,12 @@ project. To make codebot the default in a repository, add this to its
 ```md
 ## Finding code
 
-- Use `codebot ask "QUESTION" --json` to find where a behavior is implemented.
-- Use `codebot search NAME --format locations --json` when you know the name.
+- Use `codebot ask "QUESTION" --source --budget 1500` to find where a behavior is implemented. Add `--json` only for automation.
+- Use `codebot search NAME --format locations` when you know the name.
 - Run `codebot index --json` after changing files or switching branches.
-- Read the returned lines before relying on them. Use `rg` for strings, callers,
-  and anything codebot misses.
+- Treat inlined evidence as a targeted read; when it is incomplete, inspect the
+  narrowest useful returned or related span. Use `rg` for strings, callers, and
+  anything codebot misses.
 ```
 
 **Run `codebot index` again after editing files or switching branches.**
@@ -143,14 +140,18 @@ and keeps the index on disk.
 
 | You know | Use |
 |---|---|
-| What the code does | `codebot ask "where are responses cached" --json` |
-| A full or partial name | `codebot search Widget.render --json` |
+| What the code does | `codebot ask "where are responses cached" --source` |
+| A full or partial name | `codebot search Widget.render` |
 | A string, or a function whose callers you need | Text search or a language server |
 
 - `ask` matches the words in your question against names, paths, documentation,
-  signatures, and leading source text. It doesn’t understand meaning, so
-  “authentication” won’t find `login` unless the code connects them. Questions
-  work best in English with words the project uses.
+  signatures, bounded implementation evidence, and import/delegation structure.
+  It doesn’t understand meaning, so “authentication” won’t find `login` unless
+  the code connects them. Questions work best in English with words the project uses.
+- Add `--source --budget 1500` to include focused line-numbered evidence in the
+  same response. Container results can include `related` implementation methods, and
+  thin factory or wrapper functions can point to backing implementations;
+  treat incomplete evidence as a lead and inspect the narrowest needed span.
 - `search` is case-sensitive and lists exact matches first.
 - Narrow either one with `--lang python,typescript` or `--kind method`. Run
   `codebot languages` for the language IDs.
@@ -190,6 +191,30 @@ If the server was running, restart it with `codebot stop` followed by
 definitions and imports. If you installed the agent skill, run
 `codebot skill update` with the same `--dir`, or `npx skills update codebot` if you
 used skills.sh.
+
+## Benchmarks
+
+The pinned comparison covers five open-source repositories and six tools. It
+measures exact and natural-language retrieval accuracy, cold and incremental
+indexing, latency, memory, index size, output size and modeled evidence cost.
+A controlled Devin CLI/SWE-2.1 Medium evaluation also measures end-to-end agent
+token use.
+
+In the 90-session controlled agent pilot (5 fixed tasks × 6 retrieval arms ×
+3 trials), the source-bearing codebot arm was correct in every session. Its
+median total token use was 28,619; the baseline median was 4.1× that figure
+and the lowest competitor median was 1.6×. The full table keeps correctness,
+contamination and missing telemetry visible; these controlled measurements are
+not billing data.
+
+In the current pinned run, across 120 task attempts (40 questions × 3 trials),
+codebot ranked an accepted definition first in 70% of attempts and in the top
+five in 100%; the best competitor compact-mode rates were 20% and 45%. Exact
+name lookup was 100% Hit@1 with a 1.8 ms median. Source-bearing answers kept
+100% Hit@5, with 77.5% strict source completeness and about 758 modeled
+evidence tokens per correct answer; the lowest competitor cost was about
+3,520. Read the [full benchmark results and methodology](https://codebot.alejo-ortega.xyz/benchmarks/)
+or [reproduce the comparisons](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md).
 
 ## Development
 

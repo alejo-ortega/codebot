@@ -6,15 +6,15 @@ description: codebot 的全部命令、JSON 输出、退出状态和错误码。
 
 | 命令 | 用途 |
 | --- | --- |
-| `ask QUESTION [--lang IDS] [--kind KINDS] [--limit N]` | 针对自然语言问题，使用来自名称、限定名、路径、文档、签名和源码开头证据的确定性词法信息为相关定义排序。别名 `query`。默认最多返回 5 条结果，上限为 50 条。不使用模型、不联网、不需要密钥 |
+| `ask QUESTION [--lang IDS] [--kind KINDS] [--limit N] [--source] [--full] [--budget N]` | 针对自然语言问题，使用确定性的词法和结构证据为相关定义排序。别名 `query`。默认最多返回 5 条结果，上限为 50 条。`--source` 在 token 预算内加入带行号的精简证据；`--full` 优先返回完整代码范围。不使用模型、不联网、不需要密钥 |
 | `search NAME [--lang IDS] [--kind KINDS] [--limit N] [--format detailed\|locations]` | 在限定名中查找子字符串，区分大小写，完全匹配的名称优先显示。默认最多返回 20 条结果，上限为 200 条。`locations` 只保留 `path`、`start_line` 和 `end_line` |
 
 ```sh
 codebot index --lang python,go
-codebot ask "where are redirects resolved" --limit 5 --json
-codebot search Widget.render --kind method --json
+codebot ask "where are redirects resolved" --limit 5
+codebot search Widget.render --kind method
 codebot search Widget --lang typescript,tsx --kind class,interface
-codebot search Widget.render --format locations --json
+codebot search Widget.render --format locations
 ```
 
 ## 索引和项目
@@ -39,9 +39,9 @@ codebot search Widget.render --format locations --json
 | `skill show\|install\|status\|update\|uninstall` | 管理智能体技能。`--dir` 指定技能目录，可以位于项目中或用户主目录中 |
 | `visualize [--port PORT] [--no-open]` | 在本地浏览器中查看工作树索引的交互式快照。默认自动选择端口。按 Ctrl+C 停止查看器。 |
 
-## JSON 输出
+## 输出格式
 
-任何命令都可以加上 `--json`。输出是一个 JSON 对象，包含 `ok`，以及 `data` 或 `error`：
+默认情况下，`ask` 和 `search` 会输出适合人和智能体阅读的紧凑行格式。自动化场景下，任何命令都可以加上 `--json`。输出是一个 JSON 对象，包含 `ok`，以及 `data` 或 `error`：
 
 ```json
 {"ok":true,"data":{}}
@@ -60,14 +60,15 @@ codebot search Widget.render --format locations --json
 | `data.truncated` | `ask`、`search` | 匹配项多于 `--limit` 允许的数量时为 `true` |
 | `data.terms` | `ask` | 去掉虚词和词尾后实际检索的单词 |
 | `data.indexed_at` | `search`、`info` | 最近一次索引时间（Unix 时间戳，单位为秒） |
+| `data.source` | `ask --source` | 证据模式、预算、字节数和截断摘要 |
 
-`ask` 的结果包含 `name`、`kind`、`path`、`start_line` 和 `end_line`。`search` 还包含 `language`、`qualified_name` 和 `parent`；`--format locations` 只保留 `path`、`start_line` 和 `end_line`。路径相对于工作树根目录，行号从 1 开始。
+`ask` 的结果包含 `name`、`kind`、`path`、`start_line` 和 `end_line`。容器结果还可能包含带有相同位置字段的 `related` 实现方法，小型包装函数也可以用该字段指向背后的实现。使用 `--source` 时，结果或相关条目可以包含 `evidence` 对象，其中有 `text`、`complete`、`truncated`、`bytes` 和证据行范围。`search` 还包含 `language`、`qualified_name` 和 `parent`；`--format locations` 只保留 `path`、`start_line` 和 `end_line`。路径相对于工作树根目录，行号从 1 开始。
 
-错误码包括 `SERVER_UNAVAILABLE`、`PROJECT_NOT_REGISTERED`、`WORKTREE_UNKNOWN`、`INDEX_MISSING`、`GIT_ERROR`、`INVALID_ARGUMENT` 和 `COMMAND_FAILED`。每个错误的处理方法见[智能体指南](../skill/#从错误中恢复)。
+错误码包括 `SERVER_UNAVAILABLE`、`PROJECT_NOT_REGISTERED`、`WORKTREE_UNKNOWN`、`INDEX_MISSING`、`INDEX_STALE`、`GIT_ERROR`、`INVALID_ARGUMENT` 和 `COMMAND_FAILED`。每个错误的处理方法见[智能体指南](../skill/#从错误中恢复)。
 
 ## `ask` 如何排序
 
-只知道代码应该做什么时用 `ask`；知道确切名称时用 `search`。`ask` 会忽略常见的英语虚词，对其余单词做简单的词干处理，再与标识符、路径，以及已索引的文档、签名和源码开头证据相匹配。它会提高主句相对于 `before` 或 `when` 等词之后上下文的重要性，给同一文件中聚集的证据少量加分，并降低测试、fixture 和示例文件中结果的排名。它并不理解语义——没有字面重合的近义词不会被匹配——因此请把结果当作候选清单，先读一读排名靠前的命中再作判断。每条 `ask` 结果包含 `name`、`kind`、`path`、`start_line` 和 `end_line`，响应中还会列出实际使用的 `terms`。它的目标是以低廉的成本确定性地给出一份优先阅读的位置清单，而不是一段文字回答或一张调用图。用英语提问效果更好，因为大多数标识符都是英文的。
+只知道代码应该做什么时用 `ask`；知道确切名称时用 `search`。`ask` 会忽略常见的英语虚词，对其余单词做简单的词干处理，再与标识符、路径，以及已索引的文档、签名和有限的实现片段证据相匹配。关系明确时，它还会利用导入和委托证据，把真正的实现与同名包装器区分开。它会提高主句相对于 `before` 或 `when` 等词之后上下文的重要性，给同一文件中聚集的证据少量加分，并降低测试、fixture 和示例文件中结果的排名。它并不理解语义——没有字面重合的近义词不会被匹配——因此请把结果当作候选清单，先读一读排名靠前的命中再作判断。每条 `ask` 结果包含 `name`、`kind`、`path`、`start_line` 和 `end_line`，响应中还会列出实际使用的 `terms`。它的目标是以低廉的成本确定性地给出一份优先阅读的位置清单，而不是一段文字回答或一张调用图。用英语提问效果更好，因为大多数标识符都是英文的。
 
 ## 索引记录的内容
 

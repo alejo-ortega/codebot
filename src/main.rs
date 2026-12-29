@@ -1,3 +1,4 @@
+mod evidence;
 mod extract;
 mod graph;
 mod indexer;
@@ -12,10 +13,10 @@ use anyhow::{Result, ensure};
 use clap::{Parser, Subcommand, ValueEnum};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{env, path::PathBuf, process::ExitCode};
+use std::{env, fmt::Write as _, path::PathBuf, process::ExitCode};
 
 // Bump when extracted evidence changes; object keys must not reuse incompatible parses.
-const INDEX_EXTRACTION_VERSION: u32 = 9;
+const INDEX_EXTRACTION_VERSION: u32 = 17;
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -75,6 +76,15 @@ enum Command {
         kind: Vec<String>,
         #[arg(long,default_value_t=5,value_parser=clap::value_parser!(u32).range(1..=50))]
         limit: u32,
+        /// Inline line-numbered source evidence, bounded by the token budget
+        #[arg(long)]
+        source: bool,
+        /// Prefer whole definition spans instead of focused excerpts
+        #[arg(long, requires = "source")]
+        full: bool,
+        /// Approximate token budget for source-bearing output
+        #[arg(long,default_value_t=1500,value_parser=clap::value_parser!(u32).range(256..=50000))]
+        budget: u32,
     },
     /// Find definitions by name substring
     Search {
@@ -138,6 +148,116 @@ fn home() -> Result<PathBuf> {
     Ok(path)
 }
 
+fn compact_ask(data: &Value) -> Option<String> {
+    let results = data.get("results")?.as_array()?;
+    let terms = data.get("terms")?.as_array()?;
+    let mut out = String::new();
+    let terms: Vec<&str> = terms.iter().filter_map(Value::as_str).collect();
+    if !terms.is_empty() {
+        let _ = writeln!(out, "terms: {}", terms.join(" "));
+    }
+    if results.is_empty() {
+        out.push_str(
+            "no ranked definitions
+",
+        );
+    }
+    for (index, hit) in results.iter().enumerate() {
+        let path = hit.get("path")?.as_str()?;
+        let start = hit.get("start_line")?.as_i64()?;
+        let end = hit.get("end_line")?.as_i64()?;
+        let kind = hit.get("kind")?.as_str()?;
+        let name = hit.get("name")?.as_str()?;
+        let _ = write!(out, "{} {path}:{start}-{end} {kind} {name}", index + 1);
+        if let Some(evidence) = hit.get("evidence") {
+            if evidence.get("complete").and_then(Value::as_bool) == Some(true) {
+                out.push_str(" [complete]");
+            } else if evidence.get("truncated").and_then(Value::as_bool) == Some(true) {
+                out.push_str(" [truncated]");
+            }
+        }
+        out.push('\n');
+        if let Some(related) = hit.get("related").and_then(Value::as_array) {
+            for child in related {
+                if let (Some(path), Some(start), Some(end), Some(kind), Some(name)) = (
+                    child.get("path").and_then(Value::as_str),
+                    child.get("start_line").and_then(Value::as_i64),
+                    child.get("end_line").and_then(Value::as_i64),
+                    child.get("kind").and_then(Value::as_str),
+                    child.get("name").and_then(Value::as_str),
+                ) {
+                    let _ = write!(out, "  related {path}:{start}-{end} {kind} {name}");
+                    if let Some(evidence) = child.get("evidence") {
+                        if evidence.get("complete").and_then(Value::as_bool) == Some(true) {
+                            out.push_str(" [complete]");
+                        } else if evidence.get("truncated").and_then(Value::as_bool) == Some(true) {
+                            out.push_str(" [truncated]");
+                        }
+                    }
+                    out.push('\n');
+                    if let Some(text) = child
+                        .get("evidence")
+                        .and_then(|evidence| evidence.get("text"))
+                        .and_then(Value::as_str)
+                    {
+                        for line in text.lines() {
+                            let _ = writeln!(out, "    {line}");
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(text) = hit
+            .get("evidence")
+            .and_then(|evidence| evidence.get("text"))
+            .and_then(Value::as_str)
+        {
+            out.push_str(text);
+            if !text.ends_with('\n') {
+                out.push('\n');
+            }
+        }
+    }
+    if data.get("truncated").and_then(Value::as_bool) == Some(true) {
+        out.push_str(
+            "… additional ranked results omitted
+",
+        );
+    }
+    Some(out)
+}
+
+fn compact_search(data: &Value) -> Option<String> {
+    let results = data.get("results")?.as_array()?;
+    data.get("indexed_at")?;
+    let mut out = String::new();
+    if results.is_empty() {
+        out.push_str("no matching definitions\n");
+    }
+    for hit in results {
+        let path = hit.get("path")?.as_str()?;
+        let start = hit.get("start_line")?.as_i64()?;
+        let end = hit.get("end_line")?.as_i64()?;
+        let _ = write!(out, "{path}:{start}-{end}");
+        if let Some(name) = hit
+            .get("qualified_name")
+            .or_else(|| hit.get("name"))
+            .and_then(Value::as_str)
+        {
+            let kind = hit
+                .get("kind")
+                .and_then(Value::as_str)
+                .unwrap_or("definition");
+            let _ = write!(out, " {kind} {name}");
+        }
+        out.push('\n');
+    }
+    if data.get("truncated").and_then(Value::as_bool) == Some(true) {
+        out.push_str("… additional matches omitted\n");
+    }
+    Some(out)
+}
+
 fn response(result: Result<Value>) -> Value {
     match result {
         Ok(data) => json!({"ok":true,"data":data}),
@@ -148,6 +268,7 @@ fn response(result: Result<Value>) -> Value {
                 | "PROJECT_NOT_REGISTERED"
                 | "WORKTREE_UNKNOWN"
                 | "INDEX_MISSING"
+                | "INDEX_STALE"
                 | "GIT_ERROR") => c,
                 _ => "COMMAND_FAILED",
             };
@@ -193,6 +314,10 @@ fn main() -> ExitCode {
         )
     } else if let Some(s) = reply["data"].as_str() {
         println!("{s}")
+    } else if let Some(s) = compact_ask(&reply["data"]) {
+        print!("{s}")
+    } else if let Some(s) = compact_search(&reply["data"]) {
+        print!("{s}")
     } else {
         println!("{:#}", reply["data"])
     }

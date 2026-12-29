@@ -46,15 +46,29 @@ function summarize(tool: string, repo: string) {
   const indexed = (name: string) => tool === 'rg' ? null : median(phase(name).map(e => e.ms));
   const task = events.filter(e => e.phase === 'lookup_task');
   const taskSupported = task.length > 0;
-  if (taskSupported && task.length !== trials * 2) {
+  const questionsPerRepo = run.task_count ? run.task_count / run.repos.length : 2;
+  if (taskSupported && task.length !== trials * questionsPerRepo) {
     throw new Error(`Incomplete ${tool} ${repo} lookup_task`);
+  }
+  const taskSource = events.filter(e => e.phase === 'lookup_task_src');
+  const taskSourceSupported = taskSource.length > 0;
+  if (taskSourceSupported && taskSource.length !== trials * questionsPerRepo) {
+    throw new Error(`Incomplete ${tool} ${repo} lookup_task_src`);
   }
   const taskFirstEvents = task.filter(e => e.task_index === 1);
   const taskWarmEvents = task.filter(e => (e.task_index ?? 2) > 1);
+  const taskSourceFirstEvents = taskSource.filter(e => e.task_index === 1);
+  const taskSourceWarmEvents = taskSource.filter(e => (e.task_index ?? 2) > 1);
   const taskTtfaEvents = events.filter(e => e.phase === 'ttfa_task');
   if (taskSupported && taskTtfaEvents.length !== trials) {
     throw new Error(`Incomplete ${tool} ${repo} ttfa_task`);
   }
+  const responseTokens = (event: any) => event.response_tokens ?? Math.ceil(event.bytes / 4);
+  const evidenceTokens = (event: any) => event.evidence_tokens ?? responseTokens(event);
+  const correctCost = (rows: any[]) => {
+    const correct = rows.filter(e => e.exact_rank !== null && e.exact_rank !== undefined && e.exact_rank <= 5);
+    return correct.length ? rows.reduce((sum, e) => sum + evidenceTokens(e), 0) / correct.length : null;
+  };
   const memoryPeak = (build: any) => {
     const queried = events.find(e => e.phase === 'memory_after_tasks' && e.repo === build.repo && e.trial === build.trial);
     return Math.max(build.rss_kb, queried?.rss_kb ?? 0);
@@ -85,8 +99,21 @@ function summarize(tool: string, repo: string) {
     taskCold: taskSupported ? median(taskFirstEvents.map(e => e.ms)) : null,
     taskWarm: taskSupported ? median((taskWarmEvents.length ? taskWarmEvents : task).map(e => e.ms)) : null,
     taskOutput: taskSupported ? median(task.map(e => e.bytes)) : null,
+    taskEvidence: taskSupported ? median(task.map(evidenceTokens)) : null,
+    taskComplete: taskSupported ? task.filter(e => e.source_complete).length / task.length : null,
+    taskCostPerCorrect: taskSupported ? correctCost(task) : null,
     taskTtfa: taskSupported ? median(taskTtfaEvents.map(e => e.ms)) : null,
     taskAttempts: task.length,
+    taskSrcHit1: taskSourceSupported ? taskSource.filter(e => e.exact_rank === 1).length / taskSource.length : null,
+    taskSrcHit5: taskSourceSupported ? taskSource.filter(e => e.exact_rank && e.exact_rank <= 5).length / taskSource.length : null,
+    taskSrcFile5: taskSourceSupported ? taskSource.filter(e => e.file_rank && e.file_rank <= 5).length / taskSource.length : null,
+    taskSrcCold: taskSourceSupported ? median(taskSourceFirstEvents.map(e => e.ms)) : null,
+    taskSrcWarm: taskSourceSupported ? median((taskSourceWarmEvents.length ? taskSourceWarmEvents : taskSource).map(e => e.ms)) : null,
+    taskSrcOutput: taskSourceSupported ? median(taskSource.map(e => e.bytes)) : null,
+    taskSrcEvidence: taskSourceSupported ? median(taskSource.map(evidenceTokens)) : null,
+    taskSrcComplete: taskSourceSupported ? taskSource.filter(e => e.source_complete).length / taskSource.length : null,
+    taskSrcCostPerCorrect: taskSourceSupported ? correctCost(taskSource) : null,
+    taskSrcAttempts: taskSource.length,
     // Include the work done on misses. No hits means the ratio is undefined.
     timePerHit: hits ? bare.reduce((sum, e) => sum + e.ms, 0) / hits : null,
     bytesPerHit: hits ? bare.reduce((sum, e) => sum + e.bytes, 0) / hits : null,

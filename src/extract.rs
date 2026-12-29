@@ -1,7 +1,7 @@
 use crate::languages::{self, Language};
 use crate::lexical::evidence_lexical_tokens;
 use anyhow::{Context, Result};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tree_sitter::{Node, Parser};
 
 #[derive(Debug)]
@@ -34,7 +34,181 @@ fn comment_line(line: &str) -> bool {
         || line.starts_with("<!--")
 }
 
-fn evidence_terms(node: Node, src: &str) -> String {
+fn rust_join(prefix: &str, segment: &str) -> String {
+    if prefix.is_empty() {
+        segment.to_owned()
+    } else if segment.is_empty() {
+        prefix.to_owned()
+    } else {
+        format!("{prefix}::{segment}")
+    }
+}
+
+fn rust_compact_path(node: Node<'_>, src: &str) -> String {
+    text(node, src).split_whitespace().collect()
+}
+
+fn rust_import_path(prefix: &str, path: String, leaf_allowed: bool, out: &mut Vec<String>) {
+    let full = rust_join(prefix, &path);
+    if full.is_empty() || full == "self" {
+        return;
+    }
+    if leaf_allowed
+        && let Some((module, leaf)) = full.rsplit_once("::")
+        && !matches!(leaf, "self" | "super" | "crate")
+    {
+        if !module.is_empty() {
+            out.push(module.to_owned());
+        }
+        out.push(format!("{module}#{leaf}"));
+        return;
+    }
+    out.push(full);
+}
+
+// Expand Rust's nested use syntax into deterministic module rows plus explicit
+// `module#leaf` rows. The leaf encoding is deliberately language-neutral in
+// the stored import column: TypeScript named imports use the same form, and the
+// ask resolver can therefore distinguish `use crate::a::Type` from a mere
+// module dependency without a compiler or a schema migration.
+fn collect_rust_use(node: Node<'_>, src: &str, prefix: &str, in_list: bool, out: &mut Vec<String>) {
+    match node.kind() {
+        "use_as_clause" => {
+            if let Some(path) = node.child_by_field_name("path") {
+                collect_rust_use(path, src, prefix, in_list, out);
+            }
+        }
+        "scoped_use_list" => {
+            let base = node
+                .child_by_field_name("path")
+                .map(|path| rust_compact_path(path, src))
+                .unwrap_or_default();
+            let base = rust_join(prefix, &base);
+            if !base.is_empty() && base != "self" {
+                out.push(base.clone());
+            }
+            if let Some(list) = node.child_by_field_name("list") {
+                let mut cursor = list.walk();
+                for child in list.named_children(&mut cursor) {
+                    collect_rust_use(child, src, &base, true, out);
+                }
+            }
+        }
+        "use_list" => {
+            let mut cursor = node.walk();
+            for child in node.named_children(&mut cursor) {
+                collect_rust_use(child, src, prefix, true, out);
+            }
+        }
+        "use_wildcard" => {
+            let raw = rust_compact_path(node, src);
+            let raw = raw
+                .strip_suffix("::*")
+                .or_else(|| raw.strip_suffix('*'))
+                .unwrap_or(&raw);
+            let full = rust_join(prefix, raw);
+            if !full.is_empty() {
+                out.push(full);
+            }
+        }
+        "scoped_identifier" | "identifier" | "crate" | "self" | "super" => {
+            let raw = rust_compact_path(node, src);
+            if node.kind() == "self" && !prefix.is_empty() {
+                out.push(prefix.to_owned());
+            } else {
+                rust_import_path(
+                    prefix,
+                    raw,
+                    in_list || node.kind() == "scoped_identifier",
+                    out,
+                );
+            }
+        }
+        _ => (),
+    }
+}
+
+fn typescript_import_leaves(node: Node<'_>, src: &str, module: &str, out: &mut Vec<String>) {
+    let mut cursor = node.walk();
+    for child in node.named_children(&mut cursor) {
+        match child.kind() {
+            "import_clause" | "named_imports" | "export_clause" => {
+                typescript_import_leaves(child, src, module, out);
+            }
+            "import_specifier" | "export_specifier" => {
+                if let Some(name) = child.child_by_field_name("name") {
+                    let name = text(name, src).trim_matches(['\'', '"']);
+                    if !name.is_empty() && name != "*" {
+                        out.push(format!("{module}#{name}"));
+                    }
+                }
+            }
+            _ => (),
+        }
+    }
+}
+
+fn ordered_evidence_tokens(text: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    evidence_lexical_tokens(text)
+        .into_iter()
+        .filter(|token| seen.insert(token.clone()))
+        .collect()
+}
+
+fn add_ordered_tokens(
+    weighted: &mut HashMap<String, f64>,
+    tokens: &[String],
+    weight: f64,
+    limit: usize,
+) {
+    let mut added = 0;
+    for token in tokens {
+        if let Some(old) = weighted.get_mut(token) {
+            *old = (*old).max(weight);
+            continue;
+        }
+        if added == limit {
+            break;
+        }
+        weighted.insert(token.clone(), weight);
+        added += 1;
+    }
+}
+
+fn add_round_robin_tokens(
+    weighted: &mut HashMap<String, f64>,
+    chunks: &[Vec<String>],
+    weight: f64,
+    limit: usize,
+) {
+    let mut positions = vec![0; chunks.len()];
+    let mut added = 0;
+    while added < limit {
+        let mut progressed = false;
+        for (index, chunk) in chunks.iter().enumerate() {
+            while positions[index] < chunk.len() && weighted.contains_key(&chunk[positions[index]])
+            {
+                positions[index] += 1;
+            }
+            if positions[index] == chunk.len() {
+                continue;
+            }
+            weighted.insert(chunk[positions[index]].clone(), weight);
+            positions[index] += 1;
+            added += 1;
+            progressed = true;
+            if added == limit {
+                break;
+            }
+        }
+        if !progressed {
+            break;
+        }
+    }
+}
+
+fn evidence_terms(node: Node, src: &str, kind: &str) -> String {
     let mut comment_lines = Vec::new();
     // A tree-sitter node starts at its first non-whitespace byte. Scan from
     // the beginning of that line so indentation is not mistaken for a blank
@@ -51,7 +225,20 @@ fn evidence_terms(node: Node, src: &str) -> String {
     let comments = comment_lines.join("\n");
 
     let start = node.start_byte();
-    let mut end = (start + 900).min(node.end_byte());
+    // The first few hundred bytes usually contain the signature and the most
+    // important setup. Callable behavior can be split across a much larger
+    // body, though, so sample bounded windows deeper into the implementation
+    // instead of pretending the first 900 bytes describe the whole definition.
+    // The fixed quotas below keep the index memory bounded at the same maximum
+    // of 48 postings per definition while reserving space for those later
+    // behavioral terms.
+    let scan_limit = match kind {
+        "function" | "method" | "macro" | "mixin" => 4096,
+        "class" | "struct" | "trait" | "interface" | "enum" | "impl" | "module" | "component"
+        | "contract" => 2048,
+        _ => 1200,
+    };
+    let mut end = (start + scan_limit).min(node.end_byte());
     while end > start && !src.is_char_boundary(end) {
         end -= 1;
     }
@@ -59,18 +246,74 @@ fn evidence_terms(node: Node, src: &str) -> String {
     while lead_end > start && !src.is_char_boundary(lead_end) {
         lead_end -= 1;
     }
+    let mut shallow_end = (start + 1200).min(end);
+    while shallow_end > lead_end && !src.is_char_boundary(shallow_end) {
+        shallow_end -= 1;
+    }
     let leading = &src[start..lead_end];
-    let rest = &src[lead_end..end];
+    let shallow = &src[lead_end..shallow_end];
+    let deep = &src[shallow_end..end];
 
-    let mut weighted: HashMap<String, f64> = HashMap::new();
-    for (text, weight) in [(comments.as_str(), 2.0), (leading, 1.2), (rest, 0.5)] {
-        for token in evidence_lexical_tokens(text) {
-            weighted
-                .entry(token)
-                .and_modify(|old: &mut f64| *old = (*old).max(weight))
-                .or_insert(weight);
+    let scanned = &src[start..end];
+    let inline_comment_chunks: Vec<Vec<String>> = scanned
+        .lines()
+        .filter(|line| comment_line(line))
+        .map(ordered_evidence_tokens)
+        .filter(|tokens| !tokens.is_empty())
+        .collect();
+    let comment_tokens = ordered_evidence_tokens(&comments);
+    let leading_tokens = ordered_evidence_tokens(leading);
+    let shallow_tokens = ordered_evidence_tokens(shallow);
+    let mut deep_chunks = Vec::new();
+    if !deep.is_empty() {
+        let chunk_count = (deep.len() / 1024 + 1).clamp(1, 4);
+        let mut chunk_start = 0;
+        for index in 1..=chunk_count {
+            let mut chunk_end = if index == chunk_count {
+                deep.len()
+            } else {
+                deep.len() * index / chunk_count
+            };
+            while chunk_end > chunk_start && !deep.is_char_boundary(chunk_end) {
+                chunk_end -= 1;
+            }
+            if chunk_end > chunk_start {
+                deep_chunks.push(ordered_evidence_tokens(&deep[chunk_start..chunk_end]));
+            }
+            chunk_start = chunk_end;
         }
     }
+
+    let mut weighted: HashMap<String, f64> = HashMap::new();
+    // Reserve representation for each evidence layer first. Unused capacity is
+    // then filled in priority order so small definitions still retain the same
+    // maximum lexical detail they had before.
+    add_ordered_tokens(&mut weighted, &comment_tokens, 2.0, 10);
+    add_ordered_tokens(&mut weighted, &leading_tokens, 1.2, 14);
+    add_round_robin_tokens(&mut weighted, &inline_comment_chunks, 1.4, 14);
+    add_ordered_tokens(&mut weighted, &shallow_tokens, 0.6, 4);
+    let deep_quota = 6usize;
+    add_round_robin_tokens(&mut weighted, &deep_chunks, 0.45, deep_quota);
+    if weighted.len() < 48 {
+        let remaining = 48 - weighted.len();
+        add_round_robin_tokens(&mut weighted, &deep_chunks, 0.45, remaining);
+    }
+    if weighted.len() < 48 {
+        let remaining = 48 - weighted.len();
+        add_round_robin_tokens(&mut weighted, &inline_comment_chunks, 1.4, remaining);
+    }
+    for (tokens, weight) in [
+        (&comment_tokens, 2.0),
+        (&leading_tokens, 1.2),
+        (&shallow_tokens, 0.6),
+    ] {
+        if weighted.len() >= 48 {
+            break;
+        }
+        let remaining = 48 - weighted.len();
+        add_ordered_tokens(&mut weighted, tokens, weight, remaining);
+    }
+
     let mut terms: Vec<(String, f64)> = weighted.into_iter().collect();
     terms.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     terms.truncate(48);
@@ -194,6 +437,14 @@ fn definition<'a>(
             }
             (kind, node)
         }
+        ("javascript" | "typescript" | "tsx", "function_signature") => (
+            if method == "method" {
+                "method_signature"
+            } else {
+                "function_signature"
+            },
+            name()?,
+        ),
         ("javascript" | "typescript" | "tsx", "public_field_definition" | "field_definition")
             if matches!(
                 field("value")?.kind(),
@@ -488,6 +739,26 @@ impl Parsers {
             }
         }
         self.walk(lang, body, offset, &mut out)?;
+        let implementations: Vec<(Option<String>, String, usize)> = out
+            .iter()
+            .filter(|symbol| matches!(symbol.kind, "function" | "method"))
+            .map(|symbol| (symbol.parent.clone(), symbol.name.clone(), symbol.start))
+            .collect();
+        out.retain(|symbol| {
+            if !matches!(symbol.kind, "function_signature" | "method_signature") {
+                return true;
+            }
+            !implementations.iter().any(|(parent, name, start)| {
+                *parent == symbol.parent && *name == symbol.name && *start >= symbol.end
+            })
+        });
+        for symbol in &mut out {
+            symbol.kind = match symbol.kind {
+                "function_signature" => "function",
+                "method_signature" => "method",
+                kind => kind,
+            };
+        }
         Ok(out)
     }
 
@@ -513,8 +784,63 @@ impl Parsers {
                 && matches!(n.kind(), "import_statement" | "export_statement")
                 && let Some(source) = n.child_by_field_name("source")
             {
-                self.imports
-                    .push(text(source, src).trim_matches(['\'', '"']).to_owned());
+                let module = text(source, src).trim_matches(['\'', '"']).to_owned();
+                if !module.is_empty() {
+                    typescript_import_leaves(n, src, &module, &mut self.imports);
+                    self.imports.push(module);
+                }
+            }
+            if lang.id == "rust"
+                && n.kind() == "use_declaration"
+                && let Some(argument) = n.child_by_field_name("argument")
+            {
+                collect_rust_use(argument, src, "", false, &mut self.imports);
+            }
+            if lang.id == "python" {
+                match n.kind() {
+                    "import_statement" => {
+                        let mut import_cursor = n.walk();
+                        for imported in n.children_by_field_name("name", &mut import_cursor) {
+                            let module = if imported.kind() == "aliased_import" {
+                                imported.child_by_field_name("name")
+                            } else {
+                                Some(imported)
+                            };
+                            if let Some(module) = module {
+                                let module = text(module, src);
+                                if !module.is_empty() {
+                                    self.imports.push(module.to_owned());
+                                }
+                            }
+                        }
+                    }
+                    "import_from_statement" => {
+                        if let Some(module_node) = n.child_by_field_name("module_name") {
+                            let module = text(module_node, src);
+                            if !module.is_empty() {
+                                self.imports.push(module.to_owned());
+                                let mut import_cursor = n.walk();
+                                for imported in n.children_by_field_name("name", &mut import_cursor)
+                                {
+                                    let imported = if imported.kind() == "aliased_import" {
+                                        imported.child_by_field_name("name")
+                                    } else {
+                                        Some(imported)
+                                    };
+                                    if let Some(imported) = imported {
+                                        let name = text(imported, src);
+                                        if !name.is_empty() && name != "*" {
+                                            let separator =
+                                                if module.ends_with('.') { "" } else { "." };
+                                            self.imports.push(format!("{module}{separator}{name}"));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
             }
             let depth = cursor.depth() as usize;
             while scopes.last().is_some_and(|(d, _, _)| *d >= depth) {
@@ -567,7 +893,7 @@ impl Parsers {
                         parent,
                         start: offset + n.start_position().row + 1,
                         end: offset + n.end_position().row + 1,
-                        terms: evidence_terms(n, src),
+                        terms: evidence_terms(n, src, kind),
                     });
                 }
                 if qualified.len() < 1024 && kind != "type_alias" {

@@ -248,6 +248,32 @@ mod tests {
         }
     }
     #[test]
+    fn python_imports_capture_modules_and_imported_symbols() {
+        let mut parser = crate::extract::Parsers::default();
+        parser
+            .extract(
+                get("python").unwrap(),
+                "import os\nimport pkg.utils as utils\nfrom pkg.crypto import verify_credentials, make_token as make\nfrom .local import helper\n",
+            )
+            .unwrap();
+        for expected in [
+            "os",
+            "pkg.utils",
+            "pkg.crypto",
+            "pkg.crypto.verify_credentials",
+            "pkg.crypto.make_token",
+            ".local",
+            ".local.helper",
+        ] {
+            assert!(
+                parser.imports.iter().any(|specifier| specifier == expected),
+                "{expected}: {:?}",
+                parser.imports
+            );
+        }
+    }
+
+    #[test]
     fn fixtures() {
         let mut parsers = crate::extract::Parsers::default();
         let mut seen = std::collections::HashSet::new();

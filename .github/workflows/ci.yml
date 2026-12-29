@@ -31,6 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: shellcheck public/install.sh ../tests/install.sh ../scripts/package.sh
+      - run: cd .. && python3 -m unittest benchmarks.test_suite
       - uses: actions/setup-node@v4
         with:
           node-version: 24

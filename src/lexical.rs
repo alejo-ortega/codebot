@@ -1,6 +1,27 @@
+pub(crate) fn token_match(query: &str, candidate: &str) -> f64 {
+    if query == candidate {
+        return 1.0;
+    }
+    let minimum = query.len().min(candidate.len());
+    let difference = query.len().abs_diff(candidate.len());
+    let prefixed = query.starts_with(candidate) || candidate.starts_with(query);
+    if !prefixed {
+        0.0
+    } else if minimum >= 4 && difference <= 2 {
+        0.85
+    } else if minimum >= 6 && difference <= 4 {
+        // Inflection often crosses parts of speech: migration/migrate,
+        // watcher/watch, selection/select, authentication/authenticate.
+        // Require a substantial shared stem so this does not become substring search.
+        0.7
+    } else {
+        0.0
+    }
+}
+
 pub(crate) fn stem(token: &str) -> String {
     let mut token = token.to_string();
-    if token.len() > 5 && token.ends_with("ies") {
+    if (token.len() > 4 && token.ends_with("ied")) || (token.len() > 5 && token.ends_with("ies")) {
         token.truncate(token.len() - 3);
         token.push('y');
     } else if token.len() >= 5 && token.ends_with("ing") {
@@ -21,8 +42,88 @@ pub(crate) fn stem(token: &str) -> String {
         "sent" => "send".into(),
         "built" => "build".into(),
         "made" => "make".into(),
+        "configuration" | "configur" => "config".into(),
+        "authentication" | "authenticat" | "authenticator" => "auth".into(),
+        "initialization" | "initializ" => "init".into(),
+        "registration" => "register".into(),
+        "invocation" => "invok".into(),
+        "application" => "apply".into(),
+        "migration" => "migrat".into(),
+        "compilation" => "compil".into(),
+        "validation" => "validat".into(),
+        "detection" => "detect".into(),
+        "execution" => "execut".into(),
+        "creation" => "creat".into(),
+        "generation" => "generat".into(),
+        "evaluation" => "evaluat".into(),
+        "resolution" => "resolv".into(),
+        "injection" => "inject".into(),
+        "serialization" => "serializ".into(),
+        "mutation" => "mutat".into(),
+        "rotation" => "rotat".into(),
+        "allocation" => "allocat".into(),
+        "assignment" => "assign".into(),
+        "parameter" => "param".into(),
+        "argument" => "arg".into(),
         _ => token,
     }
+}
+
+fn cjk(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{3040}'..='\u{30ff}'
+            | '\u{3400}'..='\u{4dbf}'
+            | '\u{4e00}'..='\u{9fff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{20000}'..='\u{2a6df}'
+    )
+}
+
+fn add_cjk_bigrams(tokens: &mut Vec<String>) {
+    let mut additions = Vec::new();
+    for token in tokens.iter() {
+        let mut run = String::new();
+        for ch in token.chars().chain(std::iter::once('\0')) {
+            if cjk(ch) {
+                run.push(ch);
+            } else {
+                let chars: Vec<char> = run.chars().collect();
+                for pair in chars.windows(2) {
+                    additions.push(pair.iter().collect());
+                }
+                run.clear();
+            }
+        }
+    }
+    tokens.extend(additions);
+}
+
+pub(crate) fn identifier_compounds(text: &str) -> Vec<String> {
+    let mut compounds = Vec::new();
+    for word in text.split_whitespace() {
+        let word = word
+            .trim_matches(|ch: char| !ch.is_alphanumeric() && ch != '_' && ch != '.' && ch != ':');
+        if !word.chars().any(|ch| matches!(ch, '_' | '.' | ':'))
+            || !word.chars().any(|ch| ch.is_alphabetic())
+            || !word
+                .chars()
+                .all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '.' | ':'))
+        {
+            continue;
+        }
+        let pieces: Vec<String> = word
+            .split(['_', '.', ':'])
+            .filter(|piece| !piece.is_empty())
+            .map(|piece| piece.to_lowercase())
+            .collect();
+        if pieces.len() > 1 {
+            compounds.push(pieces.concat());
+        }
+    }
+    compounds.sort();
+    compounds.dedup();
+    compounds
 }
 
 pub(crate) fn split_lexical(text: &str) -> Vec<String> {
@@ -59,16 +160,16 @@ pub(crate) fn split_lexical(text: &str) -> Vec<String> {
     if !whole.is_empty() {
         tokens.push(whole);
     }
+    add_cjk_bigrams(&mut tokens);
     tokens.dedup();
     tokens
 }
 
 pub(crate) fn lexical_tokens(text: &str) -> Vec<String> {
-    let mut tokens: Vec<String> = split_lexical(text)
-        .iter()
-        .map(|token| stem(token))
-        .collect();
-    tokens.retain(|token| token.chars().any(|c| c.is_alphabetic()) && token.len() > 1);
+    let mut raw = split_lexical(text);
+    raw.extend(identifier_compounds(text));
+    let mut tokens: Vec<String> = raw.iter().map(|token| stem(token)).collect();
+    tokens.retain(|token| token.len() > 1);
     tokens.dedup();
     tokens
 }
@@ -76,9 +177,13 @@ pub(crate) fn lexical_tokens(text: &str) -> Vec<String> {
 pub(crate) const NATURAL_STOPWORDS: &[&str] = &[
     "a",
     "across",
+    "against",
     "an",
     "and",
+    "anything",
     "are",
+    "assume",
+    "assumes",
     "as",
     "at",
     "base",
@@ -87,6 +192,7 @@ pub(crate) const NATURAL_STOPWORDS: &[&str] = &[
     "by",
     "can",
     "class",
+    "currently",
     "code",
     "codebase",
     "correct",
@@ -106,16 +212,32 @@ pub(crate) const NATURAL_STOPWORDS: &[&str] = &[
     "in",
     "into",
     "is",
+    "just",
     "it",
+    "its",
+    "maybe",
     "method",
+    "much",
+    "not",
+    "nothing",
     "of",
+    "often",
+    "only",
     "on",
     "or",
+    "perhaps",
+    "potentially",
     "re",
+    "really",
     "right",
     "show",
+    "since",
+    "simply",
+    "something",
     "the",
     "their",
+    "them",
+    "they",
     "there",
     "to",
     "what",
@@ -125,6 +247,8 @@ pub(crate) const NATURAL_STOPWORDS: &[&str] = &[
     "who",
     "why",
     "with",
+    "usually",
+    "very",
     "without",
     "during",
 ];
@@ -211,7 +335,7 @@ pub(crate) fn evidence_lexical_tokens(text: &str) -> Vec<String> {
         .filter(|token| !natural_stopword(token) && !PROGRAM_STOPWORDS.contains(&token.as_str()))
         .map(|token| stem(token))
         .collect();
-    tokens.retain(|token| token.len() > 2 && token.chars().any(|c| c.is_alphabetic()));
+    tokens.retain(|token| token.len() > 2);
     tokens.dedup();
     tokens
 }

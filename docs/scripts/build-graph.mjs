@@ -16,11 +16,12 @@ if (!snapshot || !checkout) {
   process.exit(1);
 }
 
+// Reviewed natural-language tasks from the published Vue benchmark set.
 const questions = [
-  'how is the virtual dom patched',
-  'how are templates parsed into an ast',
-  'where are component props validated',
-  'where does reactivity track dependencies',
+  'where are virtual DOM nodes created from type props and children',
+  'how does hydration detect DOM or prop mismatches',
+  'how does the compiler transform template elements before code generation',
+  'how are reactive dependencies tracked and effects invalidated',
 ];
 
 const { files, edges } = JSON.parse(readFileSync(snapshot, 'utf8'));
