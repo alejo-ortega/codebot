@@ -147,6 +147,41 @@ class ParseTaskCandidatesTest(unittest.TestCase):
 """
         self.assertEqual(suite.parse_task_candidates("codegraph", output), ["app.ts:4"])
 
+    def test_codegraph_explore_distinguishes_method_from_same_named_function(self):
+        output = """**`dep.ts`** — track(method), track(function)
+
+```typescript
+1	export function track() {
+2	  return null
+3	}
+4	class Dep {
+5	  track() {
+6	    return true
+7	  }
+8	}
+```
+"""
+        self.assertEqual(
+            suite.parse_task_candidates("codegraph", output),
+            ["dep.ts:5", "dep.ts:1"],
+        )
+
+    def test_codegraph_explore_parses_focused_heading_symbols(self):
+        output = """**`dir.rs`** — matched, Ignore · focused (the methods you named in full, the rest as signatures — codegraph_explore a signature by name for its body; do NOT Read)
+
+```rust
+1	impl Ignore {
+2	    fn matched(&self) -> bool {
+3	        true
+4	    }
+5	}
+```
+"""
+        self.assertEqual(
+            suite.parse_task_candidates("codegraph", output),
+            ["dir.rs:2", "dir.rs:1"],
+        )
+
     def test_codegraph_explore_uses_explicit_go_receiver(self):
         output = """**`builder.go`** — Builder.Build(method)
 

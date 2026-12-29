@@ -630,8 +630,27 @@ def parse_task_candidates(tool: str, stdout: str):
             # The source-bearing explore interface is markdown, not a ranked
             # location list. Blast-radius entries are explicit symbol pointers.
             # File headings name symbols and are followed by line-numbered
-            # evidence; infer at most one definition location per named symbol.
-            # In particular, individual evidence lines are not ranked results.
+            # evidence; infer at most one definition location per named symbol,
+            # using the heading's kind to distinguish methods from same-named
+            # functions. Relationship rows such as calls or imports do not fall
+            # back to arbitrary identifier mentions, and individual evidence
+            # lines are not ranked results.
+            def heading_symbols(description):
+                # Focused headings omit kinds and put rendering instructions
+                # after the middle dot; those instructions are not symbols.
+                description = re.split(r"\s+·\s+focused\b", description, maxsplit=1)[0]
+                symbols = []
+                for part in description.split(","):
+                    part = part.strip()
+                    if not part or part.startswith("+"):
+                        continue
+                    kinded = re.match(r"^(.+?)\s*\(([^()]*)\)$", part)
+                    if kinded:
+                        symbols.append((kinded.group(1).strip(), kinded.group(2).strip()))
+                    else:
+                        symbols.append((part, None))
+                return symbols
+
             blocks = []
             current_block = None
             for line in stdout.splitlines():
@@ -641,11 +660,11 @@ def parse_task_candidates(tool: str, stdout: str):
                     continue
                 heading = re.match(r"^\*\*`([^`]+)`\*\*\s*—\s*(.+)$", line)
                 if heading:
-                    symbols = []
-                    for symbol, kind in re.findall(r"([^,()]+)\(([^()]*)\)", heading.group(2)):
-                        symbol = symbol.strip()
-                        if symbol and kind.strip() != "file":
-                            symbols.append(symbol)
+                    symbols = [
+                        (symbol, kind)
+                        for symbol, kind in heading_symbols(heading.group(2))
+                        if symbol and kind != "file"
+                    ]
                     current_block = [heading.group(1), symbols, []]
                     blocks.append(current_block)
                     continue
@@ -664,33 +683,53 @@ def parse_task_candidates(tool: str, stdout: str):
                 owner = symbol[:pos].rsplit(".", 1)[-1].rsplit("::", 1)[-1]
                 return owner or None
 
-            def declaration_matches(name, lines):
+            def declaration_matches(name, lines, kind=None):
                 escaped = re.escape(name)
-                declarations = [
+
+                def matching(patterns):
+                    return [
+                        line_number
+                        for line_number, text in lines
+                        if any(re.search(pattern, text) for pattern in patterns)
+                    ]
+
+                function_patterns = [
                     rf"\b(?:async\s+)?def\s+{escaped}\b",
+                    rf"\bfunc\s+{escaped}\b",
+                    rf"\bfn\s+{escaped}\b",
+                    rf"\bfunction\s+{escaped}\b",
+                ]
+                type_patterns = [
                     rf"\bclass\s+{escaped}\b",
-                    rf"\bfunc\s+(?:\([^)]*\)\s*)?{escaped}\b",
                     rf"\btype\s+{escaped}\b",
-                    rf"\b(?:fn|struct|enum|trait|mod|const|static)\s+{escaped}\b",
-                    rf"\b(?:function|class|interface|type|const|let|var)\s+{escaped}\b",
+                    rf"\b(?:struct|enum|trait|mod|const|static)\s+{escaped}\b",
+                    rf"\b(?:interface|const|let|var)\s+{escaped}\b",
                 ]
                 # Class/object methods often omit a declaration keyword in
                 # TypeScript and JavaScript. Require method-definition syntax
                 # so an ordinary call such as `helper()` is not mistaken for
-                # the implementation, and prefer explicit declarations even
-                # when they appear later in the excerpt.
+                # the implementation.
+                modifiers = r"(?:(?:public|private|protected|static|abstract|async|get|set)\s+)*"
                 bare_method = (
-                    rf"^\s*(?:export\s+)?(?:async\s+)?{escaped}\s*"
+                    rf"^\s*(?:export\s+)?{modifiers}{escaped}\s*"
                     rf"\([^;]*\)\s*(?::\s*[^;{{]+)?\{{"
                 )
-                explicit = []
-                bare = []
-                for line_number, text in lines:
-                    if any(re.search(pattern, text) for pattern in declarations):
-                        explicit.append(line_number)
-                    elif re.search(bare_method, text):
-                        bare.append(line_number)
-                return explicit or bare
+                method_patterns = [
+                    # Go methods name their receiver before the method name.
+                    rf"\bfunc\s+\([^)]*\)\s*{escaped}\b",
+                    # Python and Rust methods are indented inside their owner.
+                    rf"^\s+(?:async\s+)?def\s+{escaped}\b",
+                    rf"^\s+(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+{escaped}\b",
+                    bare_method,
+                ]
+
+                if kind == "method":
+                    return matching(method_patterns)
+                if kind == "function":
+                    return matching(function_patterns) or matching([bare_method])
+                if kind in {"class", "interface", "struct", "enum", "type_alias", "constant", "variable", "property"}:
+                    return matching(type_patterns)
+                return matching(function_patterns + type_patterns) or matching([bare_method])
 
             def receiver_matches(owner, name, lines):
                 escaped_owner = re.escape(owner)
@@ -738,12 +777,12 @@ def parse_task_candidates(tool: str, stdout: str):
                         break
                 return lines[start_index:end_index]
 
-            def symbol_line(symbol, lines, used_lines, ambiguous):
+            def symbol_line(symbol, kind, lines, used_lines, ambiguous):
                 owner = owner_name(symbol)
                 leaf = leaf_name(symbol)
                 scoped = owner_scope(owner, lines) if owner else []
                 if owner:
-                    declarations = declaration_matches(leaf, scoped) if scoped else []
+                    declarations = declaration_matches(leaf, scoped, kind) if scoped else []
                     if not declarations:
                         # Receiver syntax ties out-of-line methods to their
                         # owner when class/impl evidence is absent or incomplete.
@@ -754,11 +793,16 @@ def parse_task_candidates(tool: str, stdout: str):
                     return None
                 matches = [
                     line_number
-                    for line_number in declaration_matches(leaf, lines)
+                    for line_number in declaration_matches(leaf, lines, kind)
                     if line_number not in used_lines
                 ]
                 if matches:
                     return matches[0]
+                # Relationship labels describe use rather than definition.
+                # Calls, imports and type references should not fall back to
+                # whichever identifier mention happens to appear first.
+                if kind not in {None, "constant", "variable", "property"}:
+                    return None
                 # Unique object properties and local values can use one bounded
                 # identifier mention when no declaration keyword is present.
                 escaped = re.escape(leaf)
@@ -771,14 +815,15 @@ def parse_task_candidates(tool: str, stdout: str):
 
 
             for path, symbols, lines in blocks:
-                leaf_counts = {}
-                for symbol in symbols:
-                    leaf = leaf_name(symbol)
-                    leaf_counts[leaf] = leaf_counts.get(leaf, 0) + 1
+                ambiguity_counts = {}
+                for symbol, kind in symbols:
+                    key = (leaf_name(symbol), kind)
+                    ambiguity_counts[key] = ambiguity_counts.get(key, 0) + 1
                 used_lines = set()
-                for symbol in symbols:
+                for symbol, kind in symbols:
                     leaf = leaf_name(symbol)
-                    line_number = symbol_line(symbol, lines, used_lines, leaf_counts[leaf] > 1)
+                    ambiguous = ambiguity_counts[(leaf, kind)] > 1
+                    line_number = symbol_line(symbol, kind, lines, used_lines, ambiguous)
                     if line_number is not None:
                         used_lines.add(line_number)
                         add(path, line_number)
