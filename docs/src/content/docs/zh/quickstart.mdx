@@ -2,16 +2,31 @@
 title: 快速入门
 description: 安装 codebot，给 Git 仓库建立索引，连接编程智能体，并找到第一段代码。
 ---
+import AgentPrompt from '../../../AgentPrompt.astro';
 import Install from '../../../Install.astro';
 import DocLink from '../../../DocLink.astro';
 
-接下来，你将安装 codebot、为仓库建立索引，并连接编程智能体。开始前，请确认电脑上已安装 [Git](https://git-scm.com/downloads)，并准备好一个本地仓库。
+接下来，你将安装 codebot、为仓库建立索引，并连接编程智能体。开始前，请确认电脑上已安装 [Git](https://git-scm.com/downloads)，并准备好一个本地仓库。请从下面两种设置方式中选择一种，它们都支持 Linux（x86_64 或 ARM64）、macOS（Apple 芯片）和 Windows（x64）。
 
-**想让智能体来完成设置？** 把<DocLink hash="install">设置提示词</DocLink>粘贴给它即可，其中包含第 1 至 3 步。
+## 让智能体完成设置
 
-## 1. 安装 codebot
+在要索引的仓库中，把这段提示词粘贴给编程智能体。它会安装 codebot、建立索引并添加技能。
 
-选择适合你系统的安装命令。安装脚本支持 Linux（x86_64 或 ARM64）、macOS（Apple 芯片）和 Windows（x64）。在 Windows 上请使用 PowerShell。在 Linux 上需要 `curl`、`tar`、`xz` 和 `sha256sum`。
+<AgentPrompt />
+
+**想先安装技能？** 技能中也包含安装步骤。如果已安装 Node.js，可以通过 [skills.sh](https://skills.sh/alejo-ortega/codebot) 添加技能，再让智能体设置 codebot：
+
+```sh
+npx skills add alejo-ortega/codebot
+```
+
+智能体完成设置后，就可以<DocLink page="quickstart" hash="用智能体试一试">试一试</DocLink>了。
+
+## 手动设置
+
+### 1. 安装 codebot
+
+选择适合你系统的安装命令。在 Windows 上请使用 PowerShell。在 Linux 上需要 `curl`、`tar`、`xz` 和 `sha256sum`。
 
 <Install />
 
@@ -30,7 +45,7 @@ curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.0 C
 
 </details>
 
-## 2. 为项目建立索引
+### 2. 为项目建立索引
 
 在要搜索的 Git 仓库内打开终端，任意子目录都可以。依次运行：
 
@@ -44,15 +59,25 @@ codebot index
 
 查看输出中的 `files` 字段。如果文件数为零，运行 `codebot info` 确认项目路径，再用 `codebot languages` 查看 codebot 能识别哪些文件。
 
-## 3. 连接编程智能体
+### 3. 安装智能体技能
 
-安装技能，让智能体知道何时以及如何使用 codebot：
+技能让智能体知道何时以及如何使用 codebot。为所有项目安装：
 
 ```sh
 codebot skill install
 ```
 
-如果使用 Claude Code，请改为运行 `codebot skill install --dir ~/.claude/skills`。新开一个智能体会话，然后问一个与项目有关的问题：
+或者只为一个项目安装，在项目根目录下运行：
+
+```sh
+codebot skill install --dir .agents/skills
+```
+
+如果使用 Claude Code，请加上 `--dir ~/.claude/skills` 或 `--dir .claude/skills`。你也可以通过 <DocLink page="skill" hash="使用-skillssh">skills.sh</DocLink> 安装技能。
+
+## 用智能体试一试
+
+新开一个智能体会话，然后问一个与项目有关的问题：
 
 ```text wrap
 使用 codebot 查找数据库连接池在哪里实现。告诉我文件和行号，然后解释这段代码。
@@ -60,7 +85,7 @@ codebot skill install
 
 智能体应当运行 `codebot ask` 并打开返回的代码行。关于其他客户端、项目说明和错误处理，请参阅<DocLink page="skill">智能体指南</DocLink>。
 
-## 4. 自己提一个问题
+## 自己提一个问题
 
 你也可以运行智能体所用的命令。
 
@@ -127,7 +152,7 @@ terms: outgo http request prepar
 - **没有有用的结果？** 用项目中常见的领域词汇重新提问。`terms` 行会显示实际参与搜索的是哪些单词。没有字面重合的近义词不会被匹配。
 - **结果太宽泛？** 加上你关心的对象、文件格式或操作，或使用 `--lang` 和 `--kind`。更多示例见<DocLink page="commands">命令参考</DocLink>。
 
-## 5. 查找已知名称
+## 查找已知名称
 
 知道确切名称时，改用 `search`。搜索区分大小写，完全匹配的结果排在前面：
 

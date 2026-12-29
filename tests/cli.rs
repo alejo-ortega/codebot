@@ -1183,12 +1183,18 @@ fn skill_preserves_edits() {
     let repo = s.0.path().join("repo");
     fs::create_dir(&repo).unwrap();
     git(&repo, &["init"]);
+    let local = |action: &str| s.run(&repo, &["skill", action, "--dir", ".agents/skills"], true);
+    local("install");
+    assert!(repo.join(".agents/skills/codebot/SKILL.md").exists());
+    assert_eq!(local("status")["state"], "current");
+    assert_eq!(local("uninstall")["installed"], false);
     s.run(
         &repo,
-        &["skill", "install", "--dir", ".agents/skills"],
-        false,
+        &["skill", "install", "--dir", "~/.claude/skills"],
+        true,
     );
-    assert!(!repo.join(".agents").exists());
+    assert!(!repo.join("~").exists());
+    assert!(s.0.path().join(".claude/skills/codebot/SKILL.md").exists());
     let run = |action: &str, ok| s.run(s.0.path(), &["skill", action], ok);
     let installed = run("install", true);
     assert_eq!(run("status", true)["state"], "current");

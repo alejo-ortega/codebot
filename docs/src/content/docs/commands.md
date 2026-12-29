@@ -36,7 +36,7 @@ codebot search Widget.render --format locations
 | `stop` / `status` | Stop the server / inspect process and counts |
 | `doctor` | Report Git availability, paths and connectivity |
 | `update [--check]` | Install a newer GitHub release in place, or just check for one |
-| `skill show\|install\|status\|update\|uninstall` | Manage the embedded instructions |
+| `skill show\|install\|status\|update\|uninstall` | Manage the agent skill. `--dir` sets the skills directory, in a project or your home directory |
 | `visualize [--port PORT] [--no-open]` | Serve an interactive snapshot of the indexed worktree on loopback until Ctrl+C. The default port is automatic. |
 
 ## Output formats
@@ -98,7 +98,8 @@ indicates whether it was newer, and `data.updated` reports whether it was instal
 `codebot update` uses the bundled Bash or PowerShell installer to verify the
 SHA-256 checksum and replace the running CLI in its original directory. If the
 server was running, run `codebot stop` then `codebot start`. Use `codebot skill
-update` separately to refresh an installed agent skill.
+update` separately to refresh an installed agent skill, or `npx skills update codebot`
+if you installed it with skills.sh.
 
 Before 0.5.1, rerun the installer once to get the command. For Cargo installations,
 update your source checkout and run `cargo install --locked --path .`.

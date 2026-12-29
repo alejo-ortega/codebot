@@ -2,16 +2,31 @@
 title: Inicio rápido
 description: Instala codebot, crea el índice de un repositorio Git, conecta tu agente de programación y encuentra tu primer fragmento de código.
 ---
+import AgentPrompt from '../../../AgentPrompt.astro';
 import Install from '../../../Install.astro';
 import DocLink from '../../../DocLink.astro';
 
-Vas a instalar codebot, crear el índice de un repositorio y conectar tu agente de programación. Solo necesitas [Git](https://git-scm.com/downloads) y un repositorio en tu equipo.
+Vas a instalar codebot, crear el índice de un repositorio y conectar tu agente de programación. Solo necesitas [Git](https://git-scm.com/downloads) y un repositorio en tu equipo. Elige una de las dos formas de configurarlo. Ambas funcionan en Linux (x86_64 o ARM64), macOS (chips de Apple) y Windows (x64).
 
-**¿Quieres que lo configure tu agente?** Pega en él las <DocLink hash="install">instrucciones de configuración</DocLink>. Cubren los pasos 1 a 3.
+## Configúralo con tu agente
 
-## 1. Instala codebot
+Pega este mensaje en tu agente de programación desde el repositorio que quieras indexar. El agente instala codebot, crea el índice y añade la habilidad.
 
-Elige el comando para tu sistema: Linux (x86_64 o ARM64), macOS (chips de Apple) o Windows (x64). En Windows, usa PowerShell. En Linux necesitas `curl`, `tar`, `xz` y `sha256sum`.
+<AgentPrompt />
+
+**¿Prefieres empezar por la habilidad?** También incluye los pasos de instalación. Si tienes Node.js, añádela con [skills.sh](https://skills.sh/alejo-ortega/codebot) y pide a tu agente que configure codebot:
+
+```sh
+npx skills add alejo-ortega/codebot
+```
+
+Cuando el agente termine, <DocLink page="quickstart" hash="pruébalo-con-tu-agente">pruébalo</DocLink>.
+
+## Configúralo manualmente
+
+### 1. Instala codebot
+
+Elige el comando para tu sistema. En Windows, usa PowerShell. En Linux necesitas `curl`, `tar`, `xz` y `sha256sum`.
 
 <Install />
 
@@ -30,7 +45,7 @@ En un Mac con Intel, compila codebot desde el código fuente. Instala la versió
 
 </details>
 
-## 2. Crea el índice de tu proyecto
+### 2. Crea el índice de tu proyecto
 
 Abre una terminal en cualquier carpeta del repositorio Git donde quieras buscar. Ejecuta estos comandos en orden:
 
@@ -44,15 +59,25 @@ codebot index
 
 Fíjate en el número de archivos que aparece en `files`. Si es cero, comprueba la ruta del proyecto con `codebot info` y consulta qué archivos reconoce codebot con `codebot languages`.
 
-## 3. Conecta tu agente de programación
+### 3. Instala la habilidad para tu agente
 
-Instala la habilidad que enseña a tu agente cuándo y cómo usar codebot:
+La habilidad enseña a tu agente cuándo y cómo usar codebot. Instálala para todos tus proyectos:
 
 ```sh
 codebot skill install
 ```
 
-Si usas Claude Code, ejecuta `codebot skill install --dir ~/.claude/skills`. Inicia una sesión nueva del agente y pregúntale por tu proyecto:
+O para un solo proyecto, desde su directorio raíz:
+
+```sh
+codebot skill install --dir .agents/skills
+```
+
+Si usas Claude Code, añade `--dir ~/.claude/skills` o `--dir .claude/skills`. También puedes instalar la habilidad con <DocLink page="skill" hash="con-skillssh">skills.sh</DocLink>.
+
+## Pruébalo con tu agente
+
+Inicia una sesión nueva del agente y pregúntale por tu proyecto:
 
 ```text wrap
 Usa codebot para encontrar dónde se gestiona el pool de conexiones a la base de datos. Muéstrame el archivo y la línea, y luego explica el código.
@@ -60,7 +85,7 @@ Usa codebot para encontrar dónde se gestiona el pool de conexiones a la base de
 
 El agente debería ejecutar `codebot ask` y abrir las líneas que devuelve. La <DocLink page="skill">guía para agentes</DocLink> trata otros clientes, las instrucciones del proyecto y los errores.
 
-## 4. Haz una pregunta tú mismo
+## Haz una pregunta tú mismo
 
 Puedes ejecutar los mismos comandos que tu agente.
 
@@ -127,7 +152,7 @@ terms: outgo http request prepar
 - **¿No hay resultados útiles?** Reformula la pregunta con palabras del dominio del proyecto. La línea `terms` muestra qué palabras se buscaron realmente. Los sinónimos sin coincidencia literal no aparecerán.
 - **¿Los resultados son demasiado amplios?** Añade el objeto, formato u operación que te interesa, o usa `--lang` y `--kind`. Consulta ejemplos en la <DocLink page="commands">referencia de comandos</DocLink>.
 
-## 5. Busca un nombre conocido
+## Busca un nombre conocido
 
 Cuando ya sepas el nombre, usa `search`. La búsqueda distingue entre mayúsculas y minúsculas y muestra primero las coincidencias exactas:
 

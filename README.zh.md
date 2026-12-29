@@ -27,7 +27,11 @@ codebot 的设计受到 [Graphify](https://github.com/Graphify-Labs/graphify)
 和 [Trail](https://github.com/trailhq/Trail-Code) 的启发。它把二者对高效
 智能体上下文的关注，应用到本地、确定性的自然语言定义检索中。
 
-## 让智能体完成设置
+## 设置 codebot
+
+你可以让智能体完成设置，也可以手动设置。两种方式都支持 Linux（x86_64 或 ARM64）、macOS（Apple 芯片）和 Windows（x64），并且都需要 [Git](https://git-scm.com/downloads)。
+
+### 让智能体完成设置
 
 在要索引的仓库中，把下面的内容粘贴给编程智能体：
 
@@ -39,25 +43,27 @@ Windows PowerShell：irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. 运行 `codebot --version`。如果找不到命令，请使用 ~/.local/bin 下的可执行文件，并告诉我如何将该目录加入 PATH。
 2. 依次运行 `codebot start`、`codebot add .` 和 `codebot index`。
-3. 运行 `codebot skill install`。如果你是 Claude Code，请加上 `--dir ~/.claude/skills`。
+3. 如果你还没有 codebot 技能，请先问我要在所有项目中使用，还是只在当前项目中使用。然后运行 `codebot skill install --dir DIR`：所有项目使用 ~/.agents/skills，仅当前项目使用 .agents/skills。如果你是 Claude Code，请改用 ~/.claude/skills 或 .claude/skills。
 4. 运行 `codebot info`，按语言汇总已建立索引的文件数量。
 
 如果某一步失败，请停止并显示错误信息。不要使用 sudo，也不要从源码编译。
 ```
 
-如需自行设置，请按照接下来的两节操作。
+[codebot 技能](skills/codebot/SKILL.md)中也包含安装步骤。如果已安装 Node.js，可以先通过 [skills.sh](https://skills.sh/alejo-ortega/codebot) 添加技能，再让智能体设置 codebot：
 
-## 安装
+```sh
+npx skills add alejo-ortega/codebot
+```
 
-先安装 [Git](https://git-scm.com/downloads)，然后选择适合你系统的命令。
+### 手动设置
 
-**Linux（x86_64 或 ARM64）和 macOS（Apple 芯片）**
+**1. 安装 codebot。** 在 Linux 或 macOS 上运行：
 
 ```sh
 curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 ```
 
-**Windows（x64），在 PowerShell 中运行**
+在 Windows 的 PowerShell 中运行：
 
 ```powershell
 irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
@@ -74,18 +80,26 @@ irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 </details>
 
-## 建立索引并连接智能体
-
-在 Git 仓库中打开终端，运行：
+**2. 为仓库建立索引。** 在仓库内打开终端，运行：
 
 ```sh
 codebot start
 codebot add .
 codebot index
-codebot skill install
 ```
 
-`start` 启动本地服务器，`add .` 注册仓库，`index` 读取磁盘上的文件，包括尚未提交的修改。`skill install` 将智能体使用说明写入 `~/.agents/skills/codebot/SKILL.md`。如果使用 Claude Code，请改为运行 `codebot skill install --dir ~/.claude/skills`。
+`start` 启动本地服务器，`add .` 注册仓库，`index` 读取磁盘上的文件，包括尚未提交的修改。
+
+**3. 安装智能体技能。** 可以为所有项目安装，也可以只为一个项目安装。只为一个项目安装时，请在仓库根目录下运行命令。
+
+| 智能体 | 所有项目 | 单个项目 |
+|---|---|---|
+| 大多数智能体 | `codebot skill install` | `codebot skill install --dir .agents/skills` |
+| Claude Code | `codebot skill install --dir ~/.claude/skills` | `codebot skill install --dir .claude/skills` |
+
+这一步也可以改用 `npx skills add alejo-ortega/codebot`。它默认只为当前项目安装，加上 `-g` 则为所有项目安装。
+
+### 在项目中使用
 
 新开一个智能体会话，让它用 codebot 在项目中查找一段代码。如果希望在某个仓库中默认使用 codebot，请将以下内容加入该仓库的 `AGENTS.md` 或 `CLAUDE.md`：
 
@@ -126,13 +140,13 @@ codebot skill install
 
 `codebot add .` 会自动发现关联的工作树。运行 `codebot worktree list` 查看列表，添加或移除工作树后运行 `codebot worktree sync`。每个工作树都需要单独建立索引。文件内容相同时，codebot 可以复用已有的解析结果。要只更新 Rust 和 Go 文件，请运行 `codebot index --lang rust,go`。
 
-请将 [codebot 数据目录](https://codebot.alejo-ortega.xyz/zh/storage/)和智能体的技能文件放在仓库之外。codebot 不会自动监控文件变化或清理缓存，也不做类型解析或生成函数调用图。
+请将 [codebot 数据目录](https://codebot.alejo-ortega.xyz/zh/storage/)放在仓库之外。codebot 不会自动监控文件变化或清理缓存，也不做类型解析或生成函数调用图。
 
 ## 升级
 
 运行 `codebot update --check` 查看 GitHub 上是否有新版本。运行 `codebot update` 会校验下载文件并在原位置替换可执行文件。如果当前版本低于 0.5.1，请先重新运行一次安装脚本。如果是从源码安装的，请更新本地源码并运行 `cargo install --locked --path .`。
 
-如果服务正在运行，请依次运行 `codebot stop` 和 `codebot start` 重启服务。在每个工作树中运行不带筛选条件的 `codebot index`，更新定义和导入关系。如果安装了智能体技能，请运行 `codebot skill update` 更新使用说明。
+如果服务正在运行，请依次运行 `codebot stop` 和 `codebot start` 重启服务。在每个工作树中运行不带筛选条件的 `codebot index`，更新定义和导入关系。如果安装了智能体技能，请使用安装时的 `--dir` 运行 `codebot skill update`；如果是通过 skills.sh 安装的，请运行 `npx skills update codebot`。
 
 ## 基准测试
 

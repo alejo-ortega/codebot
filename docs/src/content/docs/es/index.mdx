@@ -12,7 +12,7 @@ hero:
       link: /es/quickstart/
       variant: secondary
 ---
-import { TabItem } from '@astrojs/starlight/components';
+import AgentPrompt from '../../../AgentPrompt.astro';
 import Install from '../../../Install.astro';
 import DocLink from '../../../DocLink.astro';
 import Band from '../../../landing/Band.astro';
@@ -56,28 +56,39 @@ sed -n '351,377p' src/requests/models.py
 
 Dáselo a tu agente en el repositorio que quieras indexar. Instala codebot, crea el índice y añade la habilidad que enseña al agente cuándo usarlo.
 
-¿Prefieres hacerlo tú? Elige la pestaña de tu sistema y sigue el <DocLink page="quickstart">inicio rápido</DocLink>. Los instaladores verifican la descarga y son compatibles con Linux (x86_64 y ARM64), macOS (chips de Apple) y Windows (x64).
+¿Tienes Node.js? Puedes añadir primero la habilidad con [skills.sh](https://skills.sh/alejo-ortega/codebot): ejecuta `npx skills add alejo-ortega/codebot` y pide a tu agente que configure codebot.
 
 <Fragment slot="aside">
-<Install>
-<TabItem slot="agent" label="Para tu agente" icon="star">
 
-```text wrap
-Configura codebot en este repositorio Git. Comprueba que Git esté instalado y ejecuta el comando que corresponda a mi sistema:
+<AgentPrompt />
 
-Linux o macOS: curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
-PowerShell en Windows: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
+</Fragment>
+</Band>
 
-1. Ejecuta `codebot --version`. Si hace falta, usa el ejecutable de ~/.local/bin y explícame cómo añadir ese directorio al PATH.
-2. Ejecuta `codebot start`, `codebot add .` y `codebot index`, en ese orden.
-3. Ejecuta `codebot skill install`. Si usas Claude Code, añade `--dir ~/.claude/skills`.
-4. Ejecuta `codebot info` y resume cuántos archivos se indexaron por lenguaje.
+<Band id="manual">
 
-Si algún paso falla, detente y muéstrame el error. No uses sudo ni compiles desde el código fuente.
+## O configúralo tú
+
+1. **Instala codebot.** Elige tu sistema. Los instaladores verifican la descarga y son compatibles con Linux (x86_64 y ARM64), macOS (chips de Apple) y Windows (x64).
+2. **Indexa tu repositorio.** Ejecuta los comandos dentro de él.
+3. **Añade la habilidad.** Instálala para todos tus proyectos o <DocLink page="skill">solo para uno</DocLink>. En este paso también puedes usar skills.sh.
+
+El <DocLink page="quickstart">inicio rápido</DocLink> explica cada paso.
+
+<Fragment slot="aside">
+
+<Install />
+
+```sh frame="code" title="Indexa tu repositorio"
+codebot start
+codebot add .
+codebot index
 ```
 
-</TabItem>
-</Install>
+```sh frame="code" title="Añade la habilidad"
+codebot skill install
+```
+
 </Fragment>
 </Band>
 

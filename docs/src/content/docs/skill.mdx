@@ -8,17 +8,33 @@ codebot gives a coding agent two ways to find code: `ask` when it only knows the
 
 ## Install the skill
 
-First <DocLink page="quickstart">install codebot and index a repository</DocLink>. Then install the skill once per user:
+Follow the <DocLink page="quickstart">quickstart</DocLink> to set up codebot with your agent or manually. Both include the skill. If you add the skill first, it tells your agent how to install codebot.
 
-| Your agent reads skills from | Run |
-| --- | --- |
-| `~/.agents/skills` (default) | `codebot skill install` |
-| `~/.claude/skills` (Claude Code) | `codebot skill install --dir ~/.claude/skills` |
-| Another directory | `codebot skill install --dir PATH` |
+You can install the skill for all your projects or for one. Use either method below, then start a new agent session so it picks up the skill.
 
-Choose a directory outside your Git checkouts. codebot refuses to write a skill inside one. Start a new agent session so it picks up the skill.
+### With codebot
 
-To check that it works, ask your agent something specific to your project, such as:
+For a single project, run the command from the repository root. Commit the file if you want to share it with your team.
+
+| Your agent | All your projects | One project |
+| --- | --- | --- |
+| Most agents | `codebot skill install` | `codebot skill install --dir .agents/skills` |
+| Claude Code | `codebot skill install --dir ~/.claude/skills` | `codebot skill install --dir .claude/skills` |
+| Another directory | `codebot skill install --dir PATH` | `codebot skill install --dir PATH` |
+
+### With skills.sh
+
+[skills.sh](https://skills.sh/alejo-ortega/codebot) is optional and needs Node.js. It finds your agents and installs the skill for the current project. Add `-g` to install it for all your projects.
+
+```sh
+npx skills add alejo-ortega/codebot
+```
+
+This downloads the skill from GitHub and sends anonymous install data to skills.sh. Set `DISABLE_TELEMETRY=1` to turn that off.
+
+### Check that it works
+
+Ask your agent something specific to your project, such as:
 
 ```text wrap
 Use codebot to find where responses are cached. Show me the file and line, then explain the code.
@@ -128,3 +144,5 @@ codebot skill uninstall
 ```
 
 `update` and `uninstall` won’t touch a skill file you have edited. Back it up and move it aside first. To read the instructions without installing them, run `codebot skill show`.
+
+If you used skills.sh, manage the skill with `npx skills update codebot` and `npx skills remove codebot` instead. The `codebot skill` commands won’t change that copy.

@@ -12,7 +12,7 @@ hero:
       link: /zh/quickstart/
       variant: secondary
 ---
-import { TabItem } from '@astrojs/starlight/components';
+import AgentPrompt from '../../../AgentPrompt.astro';
 import Install from '../../../Install.astro';
 import DocLink from '../../../DocLink.astro';
 import Band from '../../../landing/Band.astro';
@@ -56,28 +56,39 @@ sed -n '351,377p' src/requests/models.py
 
 在要索引的仓库中，把这段提示词交给编程智能体。它会安装 codebot、建立索引，并添加技能，让智能体知道何时使用 codebot。
 
-想自己动手？请选择对应系统的标签页，再按照<DocLink page="quickstart">快速入门</DocLink>操作。安装脚本会校验下载的文件，支持 Linux（x86_64 和 ARM64）、macOS（Apple 芯片）和 Windows（x64）。
+已安装 Node.js？也可以先通过 [skills.sh](https://skills.sh/alejo-ortega/codebot) 添加技能：运行 `npx skills add alejo-ortega/codebot`，再让智能体设置 codebot。
 
 <Fragment slot="aside">
-<Install>
-<TabItem slot="agent" label="智能体提示词" icon="star">
 
-```text wrap
-请在当前 Git 仓库中配置 codebot。先确认系统已安装 Git，再根据我的操作系统选择相应的命令：
+<AgentPrompt />
 
-Linux 或 macOS：curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
-Windows PowerShell：irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
+</Fragment>
+</Band>
 
-1. 运行 `codebot --version`。如果找不到命令，请使用 ~/.local/bin 下的可执行文件，并告诉我如何将该目录加入 PATH。
-2. 依次运行 `codebot start`、`codebot add .` 和 `codebot index`。
-3. 运行 `codebot skill install`。如果你是 Claude Code，请加上 `--dir ~/.claude/skills`。
-4. 运行 `codebot info`，按语言汇总已建立索引的文件数量。
+<Band id="manual">
 
-如果某一步失败，请停止并显示错误信息。不要使用 sudo，也不要从源码编译。
+## 或者自己动手设置
+
+1. **安装 codebot。** 选择你的系统。安装脚本会校验下载的文件，支持 Linux（x86_64 和 ARM64）、macOS（Apple 芯片）和 Windows（x64）。
+2. **为仓库建立索引。** 在仓库内运行这些命令。
+3. **添加技能。** 可以为所有项目安装，也可以<DocLink page="skill">只为一个项目安装</DocLink>。这一步也可以使用 skills.sh。
+
+<DocLink page="quickstart">快速入门</DocLink>详细说明了每个步骤。
+
+<Fragment slot="aside">
+
+<Install />
+
+```sh frame="code" title="为仓库建立索引"
+codebot start
+codebot add .
+codebot index
 ```
 
-</TabItem>
-</Install>
+```sh frame="code" title="添加技能"
+codebot skill install
+```
+
 </Fragment>
 </Band>
 

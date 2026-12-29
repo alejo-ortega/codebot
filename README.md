@@ -32,7 +32,13 @@ and [Trail](https://github.com/trailhq/Trail-Code). It applies their focus on
 token-efficient agent context to deterministic, local natural-language
 definition retrieval.
 
-## Set up with your agent
+## Set up codebot
+
+Set it up with your agent or do it yourself. Both ways work on Linux (x86_64
+or ARM64), macOS (Apple silicon), and Windows (x64), and need
+[Git](https://git-scm.com/downloads).
+
+### Set up with your agent
 
 Paste this into your coding agent from the repository you want to index:
 
@@ -44,25 +50,29 @@ Windows PowerShell: irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
 
 1. Check `codebot --version`. If needed, use the executable in ~/.local/bin and tell me how to add that directory to PATH.
 2. Run `codebot start`, `codebot add .` and `codebot index` in order.
-3. Run `codebot skill install`. For Claude Code, add `--dir ~/.claude/skills`.
+3. If you don't have the codebot skill yet, ask whether I want it in all my projects or only this one. Run `codebot skill install --dir DIR`, where DIR is ~/.agents/skills for all projects or .agents/skills for this one. For Claude Code, use ~/.claude/skills or .claude/skills.
 4. Run `codebot info` and summarize the file counts by language.
 
 If a step fails, stop and show me the error. Do not use sudo or build from source.
 ```
 
-To set it up yourself, follow the next two sections.
+The [codebot skill](skills/codebot/SKILL.md) contains the install steps too. If you
+have Node.js, you can add the skill first with [skills.sh](https://skills.sh/alejo-ortega/codebot),
+then ask your agent to set up codebot:
 
-## Install
+```sh
+npx skills add alejo-ortega/codebot
+```
 
-Install [Git](https://git-scm.com/downloads), then run the command for your system.
+### Set up manually
 
-**Linux (x86_64 or ARM64) and macOS (Apple silicon)**
+**1. Install codebot.** On Linux or macOS:
 
 ```sh
 curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | bash
 ```
 
-**Windows (x64), in PowerShell**
+On Windows, in PowerShell:
 
 ```powershell
 irm https://codebot.alejo-ortega.xyz/install.ps1 | iex
@@ -83,22 +93,29 @@ to add that directory to `PATH`, then open a new terminal.
 
 </details>
 
-## Index a repository and connect your agent
-
-From a terminal in your Git repository, run:
+**2. Index your repository.** From a terminal inside it, run:
 
 ```sh
 codebot start
 codebot add .
 codebot index
-codebot skill install
 ```
 
 `start` launches the local server, `add .` registers the repository, and
 `index` reads the files on disk, including changes you haven’t committed.
-`skill install` writes instructions for your agent to
-`~/.agents/skills/codebot/SKILL.md`. For Claude Code, use
-`codebot skill install --dir ~/.claude/skills`.
+
+**3. Install the agent skill.** Add it for all your projects or for one. For a
+single project, run the command from the repository root.
+
+| Your agent | All your projects | One project |
+|---|---|---|
+| Most agents | `codebot skill install` | `codebot skill install --dir .agents/skills` |
+| Claude Code | `codebot skill install --dir ~/.claude/skills` | `codebot skill install --dir .claude/skills` |
+
+You can use `npx skills add alejo-ortega/codebot` for this step instead. It
+installs for the current project unless you add `-g`.
+
+### Use it in your project
 
 Start a new agent session and ask it to use codebot to find something in your
 project. To make codebot the default in a repository, add this to its
@@ -158,8 +175,8 @@ worktree separately. Identical files can reuse earlier analysis, so the
 second pass has less work to do. To refresh just Rust and Go files, run
 `codebot index --lang rust,go`.
 
-Keep [storage directories](https://codebot.alejo-ortega.xyz/storage/) and the
-agent skill outside your repositories. codebot doesn’t watch for changes,
+Keep [storage directories](https://codebot.alejo-ortega.xyz/storage/) outside your
+repositories. codebot doesn’t watch for changes,
 automatically evict cached files, resolve types, or build a call graph.
 
 ## Upgrade
@@ -171,7 +188,9 @@ your checkout and run `cargo install --locked --path .`.
 
 If the server was running, restart it with `codebot stop` followed by
 `codebot start`. Run a full `codebot index` in each worktree to refresh
-definitions and imports. If you installed the agent skill, run `codebot skill update`.
+definitions and imports. If you installed the agent skill, run
+`codebot skill update` with the same `--dir`, or `npx skills update codebot` if you
+used skills.sh.
 
 ## Benchmarks
 

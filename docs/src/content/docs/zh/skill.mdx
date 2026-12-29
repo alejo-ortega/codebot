@@ -8,17 +8,33 @@ codebot 为编程智能体提供两种查找代码的方式：只知道行为时
 
 ## 安装技能
 
-请先<DocLink page="quickstart">安装 codebot 并为仓库建立索引</DocLink>，再安装技能。每个用户只需安装一次：
+请按照<DocLink page="quickstart">快速入门</DocLink>，让智能体设置 codebot 或手动设置。两种方式都包含安装技能的步骤。如果先添加技能，它会告诉智能体如何安装 codebot。
 
-| 智能体读取技能的目录 | 运行 |
-| --- | --- |
-| `~/.agents/skills`（默认） | `codebot skill install` |
-| `~/.claude/skills`（Claude Code） | `codebot skill install --dir ~/.claude/skills` |
-| 其他目录 | `codebot skill install --dir PATH` |
+你可以为所有项目安装技能，也可以只为一个项目安装。选择下面任意一种方法，然后新开一个智能体会话，使技能生效。
 
-请选择 Git 工作树之外的目录，codebot 会拒绝在工作树内写入技能。安装后新开一个智能体会话，使技能生效。
+### 使用 codebot
 
-要确认技能可用，可以向智能体提一个与项目相关的具体问题，例如：
+只为一个项目安装时，请在仓库根目录下运行命令。如需与团队共享，请提交该文件。
+
+| 智能体 | 所有项目 | 单个项目 |
+| --- | --- | --- |
+| 大多数智能体 | `codebot skill install` | `codebot skill install --dir .agents/skills` |
+| Claude Code | `codebot skill install --dir ~/.claude/skills` | `codebot skill install --dir .claude/skills` |
+| 其他目录 | `codebot skill install --dir PATH` | `codebot skill install --dir PATH` |
+
+### 使用 skills.sh
+
+[skills.sh](https://skills.sh/alejo-ortega/codebot) 是可选方法，需要 Node.js。它会检测你的智能体，并为当前项目安装技能。加上 `-g` 则为所有项目安装。
+
+```sh
+npx skills add alejo-ortega/codebot
+```
+
+该命令从 GitHub 下载技能，并向 skills.sh 发送匿名安装数据。设置 `DISABLE_TELEMETRY=1` 可以关闭数据发送。
+
+### 确认技能可用
+
+可以向智能体提一个与项目相关的具体问题，例如：
 
 ```text wrap
 使用 codebot 查找响应在哪里被缓存。告诉我文件和行号，然后解释这段代码。
@@ -128,3 +144,5 @@ codebot skill uninstall
 ```
 
 `update` 和 `uninstall` 不会改动你编辑过的技能文件，请先备份并将其移走。如果只想查看说明而不安装，请运行 `codebot skill show`。
+
+如果是通过 skills.sh 安装的，请改用 `npx skills update codebot` 和 `npx skills remove codebot` 管理技能。`codebot skill` 命令不会改动这份技能。
