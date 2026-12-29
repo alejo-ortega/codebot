@@ -30,12 +30,12 @@ El agente debería ejecutar `codebot ask`, abrir las líneas que devuelve y resp
 
 | El agente conoce | Usa |
 | --- | --- |
-| Qué hace el código, pero no su nombre | `codebot ask "where are redirects resolved" --json` |
-| Un nombre completo o parcial | `codebot search Session.send --format locations --json` |
+| Qué hace el código, pero no su nombre | `codebot ask "where are redirects resolved" --source` |
+| Un nombre completo o parcial | `codebot search Session.send --format locations` |
 | Una cadena, un comentario o un mensaje de error | Búsqueda de texto, como `rg` |
 | Una definición, y necesita quién la llama o la usa | Búsqueda de texto o un servidor de lenguaje |
 
-`ask` compara las palabras de la pregunta con nombres, rutas, documentación, firmas y las primeras líneas del código. No entiende el significado. Las preguntas funcionan mejor en inglés y con palabras que puedan aparecer en el código.
+`ask` compara las palabras de la pregunta con nombres, rutas, documentación, firmas, evidencia acotada de implementación y relaciones explícitas de importación o delegación. No entiende el significado. Las preguntas funcionan mejor en inglés y con palabras que puedan aparecer en el código.
 
 ## Resuelve una pregunta paso a paso
 
@@ -46,41 +46,30 @@ codebot info --json
 codebot index --json
 ```
 
-**2. Pregunta.** Describe el comportamiento y pide pocos resultados.
+**2. Pregunta.** Describe el comportamiento y pide pocos resultados. La salida predeterminada es texto compacto por líneas:
 
 ```sh
-codebot ask "how are outgoing HTTP requests prepared" --limit 2 --json
+codebot ask "how are outgoing HTTP requests prepared" --limit 2
 ```
 
 En el repositorio Python `requests`, la respuesta es:
 
-```json
-{
-  "ok": true,
-  "data": {
-    "results": [
-      {
-        "name": "prepare",
-        "kind": "method",
-        "path": "src/requests/models.py",
-        "start_line": 351,
-        "end_line": 377
-      },
-      {
-        "name": "prepare",
-        "kind": "method",
-        "path": "src/requests/models.py",
-        "start_line": 295,
-        "end_line": 310
-      }
-    ],
-    "terms": ["outgo", "http", "request", "prepar"],
-    "truncated": true
-  }
-}
+```text
+terms: outgo http request prepar
+1 src/requests/models.py:351-377 method prepare
+2 src/requests/models.py:295-310 method prepare
+… additional ranked results omitted
 ```
 
-**3. Lee el código.** Abre `path`, relativo a la raíz del repositorio, desde `start_line` hasta `end_line`. Las líneas se cuentan desde 1. El primer resultado es una pista: confírmalo en el código antes de fiarte de él.
+Para preguntas de implementación, prefiere la recuperación con código fuente para evitar una lectura amplia después:
+
+```sh
+codebot ask "how are outgoing HTTP requests prepared" --limit 2 --source --budget 1500
+```
+
+Esa salida marca la evidencia como `[complete]` o `[truncated]` e incluye código numerado y acotado. Trátala como una lectura dirigida ya realizada. Los contenedores pueden incluir métodos de implementación `related`, y las funciones pequeñas de fábrica o delegación pueden apuntar a la implementación subyacente, a veces con evidencia propia.
+
+**3. Verifica el código.** Si la evidencia está completa y responde al comportamiento, úsala directamente. Si está truncada o es insuficiente, inspecciona solo el tramo más pequeño necesario en una ubicación devuelta o `related`. Un struct completo puede seguir siendo insuficiente cuando el comportamiento vive en métodos fuera del tipo. Las líneas se cuentan desde 1.
 
 **4. Ajusta si hace falta.** Si los resultados no encajan, consulta en `terms` qué palabras se buscaron y reformula la pregunta con el vocabulario del proyecto. Acota los resultados demasiado amplios con `--lang` o `--kind`. Si `truncated` es `true`, hay más coincidencias de las que permite `--limit`.
 
@@ -109,11 +98,12 @@ Es posible que un agente siga usando la búsqueda de texto por costumbre. Una no
 ```text
 ## Finding code
 
-- Use `codebot ask "QUESTION" --json` to find where a behavior is implemented.
-- Use `codebot search NAME --format locations --json` when you know the name.
+- Use `codebot ask "QUESTION" --source --budget 1500` to find where a behavior is implemented. Add `--json` only for automation.
+- Use `codebot search NAME --format locations` when you know the name.
 - Run `codebot index --json` after changing files or switching branches.
-- Read the returned lines before relying on them. Use `rg` for strings, callers,
-  and anything codebot misses.
+- Treat inlined evidence as a targeted read; when it is incomplete, inspect the
+  narrowest useful returned or related span. Use `rg` for strings, callers, and
+  anything codebot misses.
 ```
 
 ## Usa agentes en árboles de trabajo paralelos

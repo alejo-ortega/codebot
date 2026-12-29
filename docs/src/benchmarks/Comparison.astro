@@ -31,9 +31,16 @@ const views: View[] = [
   {
     name: 'Task questions',
     columns: [['taskHit1', 'Hit @1', percent], ['taskHit5', 'Hit @5', percent], ['taskFile5', 'File @5', percent],
-      ['taskCold', 'First', ms], ['taskWarm', 'Warm median', ms], ['taskOutput', 'Bytes', bytes.format]],
+      ['taskWarm', 'Warm median', ms], ['taskEvidence', 'Evidence tok', bytes.format], ['taskCostPerCorrect', 'Tok / correct', bytes.format]],
     ticks: [0, 0.25, 0.5, 0.75, 1],
-    note: 'Two manually verified natural-language questions per repository. Hit @1/Hit @5 require a manually accepted definition line; File @5 accepts any line in an accepted file. First includes the first use of a persistent codebot retrieval cache; warm median uses the second question. Ctags and ripgrep have no native task-query interface.',
+    note: 'Manually verified natural-language questions in compact/default mode. Hit @1/Hit @5 require an accepted definition line; File @5 accepts any line in an accepted file. Evidence tokens model the response plus the target source read when the response omits it. Ctags and ripgrep have no native task-query interface.',
+  },
+  {
+    name: 'Source evidence',
+    columns: [['taskSrcCostPerCorrect', 'Tok / correct', bytes.format], ['taskSrcHit1', 'Hit @1', percent], ['taskSrcHit5', 'Hit @5', percent],
+      ['taskSrcEvidence', 'Evidence tok', bytes.format], ['taskSrcComplete', 'Complete src', percent], ['taskSrcWarm', 'Warm median', ms]],
+    ticks: [10, 100, 1000, 10000],
+    note: 'The same questions through each tool’s source-bearing interface. Tokens are estimated at four bytes per token. Evidence tokens add the first 80 lines of the accepted target when returned output does not already contain them; Tok / correct divides the cost of all attempts by correct top-five answers.',
   },
   {
     name: 'Setup',
@@ -69,7 +76,8 @@ function chart(view: View, rows: Row[]) {
   const sorted = [...rows].sort((a, b) =>
     accuracy ? metric(b) - metric(a) : metric(a) - metric(b)
   );
-  return { sorted, accuracy, ticks, position };
+  const tokenAxis = key === 'taskSrcCostPerCorrect';
+  return { sorted, accuracy, ticks, position, tokenAxis };
 }
 ---
 
@@ -89,15 +97,17 @@ function chart(view: View, rows: Row[]) {
   {results.map(({ repo, rows }) => (
     <div data-repo={repo} hidden={repo !== 'all'}>
       {views.map(view => {
-        const { sorted, accuracy, ticks, position } = chart(view, rows);
+        const { sorted, accuracy, ticks, position, tokenAxis } = chart(view, rows);
         const label = repo === 'all' ? 'All repositories' : repositories[repo];
         const { attempts, trials } = rows[0];
         const samples = view.name === 'Task questions'
-          ? `${rows[0].taskAttempts} task questions`
-          : accuracy
-            ? `${attempts} bare · ${trials * 2} qualified · ${trials * 2} missing`
-            : view.name === 'Setup' || view.name === 'Updates'
-              ? `${trials} trials` : `${attempts} bare lookups`;
+          ? `${rows[0].taskAttempts} task attempts`
+          : view.name === 'Source evidence'
+            ? `${rows[0].taskSrcAttempts} task attempts`
+            : accuracy
+              ? `${attempts} bare · ${trials * 2} qualified · ${trials * 2} missing`
+              : view.name === 'Setup' || view.name === 'Updates'
+                ? `${trials} trials` : `${attempts} bare lookups`;
         return (
           <figure style={`--steps:${ticks.length - 1};--stats:${view.columns.length - 1}`}>
             <figcaption>
@@ -138,7 +148,7 @@ function chart(view: View, rows: Row[]) {
                   <td></td>
                   <td>
                     <div class="axis">
-                      {ticks.map(n => <span>{accuracy ? percent(n) : n >= 1000 ? `${n / 1000}s` : `${n}ms`}</span>)}
+                      {ticks.map(n => <span>{accuracy ? percent(n) : tokenAxis ? (n >= 1000 ? `${n / 1000}k tok` : `${n} tok`) : n >= 1000 ? `${n / 1000}s` : `${n}ms`}</span>)}
                     </div>
                   </td>
                   <td colspan={view.columns.length - 1}></td>

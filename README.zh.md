@@ -2,7 +2,7 @@
 
 [English](README.md) · [Español](README.es.md) · **简体中文**
 
-**面向编程智能体的本地代码索引。** 智能体用自然语言询问某个行为在哪里实现，codebot 返回排序后的文件和行号，让智能体直接打开正确的代码，不必四处搜索。
+**面向编程智能体的本地代码索引。** 智能体用自然语言询问某个行为在哪里实现，codebot 返回排序后的文件和行号，并可提供精简的源码证据，让智能体直接打开正确的代码，不必四处搜索。
 
 ```sh
 codebot ask "how are outgoing HTTP requests prepared" --limit 1
@@ -10,28 +10,22 @@ codebot ask "how are outgoing HTTP requests prepared" --limit 1
 
 在 Python `requests` 仓库中，答案是 [`PreparedRequest.prepare`](https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351)：
 
-```json
-{
-  "results": [
-    {
-      "end_line": 377,
-      "kind": "method",
-      "name": "prepare",
-      "path": "src/requests/models.py",
-      "start_line": 351
-    }
-  ],
-  "terms": ["outgo", "http", "request", "prepar"],
-  "truncated": true
-}
+```text
+terms: outgo http request prepar
+1 src/requests/models.py:351-377 method prepare
+… additional ranked results omitted
 ```
 
 - **本地运行。** 搜索时不使用模型、API 密钥或网络，代码始终留在你的电脑上。
 - **结果可预测。** 索引和问题相同，排序就相同；`terms` 会显示实际检索的单词。
-- **易于调用。** 提供 `--json` 输出、稳定的错误码和内置的智能体技能。
+- **易于调用。** 为智能体提供紧凑文本，为自动化提供 `--json`，并具备稳定的错误码和内置智能体技能。
 - **覆盖广泛。** 一个可执行文件支持 [53 种语言和文件格式](https://codebot.alejo-ortega.xyz/zh/languages/)，并为每个 Git 工作树建立独立索引。
 
-[智能体指南](https://codebot.alejo-ortega.xyz/zh/skill/) · [快速入门](https://codebot.alejo-ortega.xyz/zh/quickstart/) · [命令行参考](https://codebot.alejo-ortega.xyz/zh/commands/) · [基准测试](https://codebot.alejo-ortega.xyz/zh/benchmarks/) · [版本下载](https://github.com/alejo-ortega/codebot/releases)
+[智能体指南](https://codebot.alejo-ortega.xyz/zh/skill/) · [快速入门](https://codebot.alejo-ortega.xyz/zh/quickstart/) · [命令行参考](https://codebot.alejo-ortega.xyz/zh/commands/) · [基准测试](https://codebot.alejo-ortega.xyz/benchmarks/) · [版本下载](https://github.com/alejo-ortega/codebot/releases)
+
+codebot 的设计受到 [Graphify](https://github.com/Graphify-Labs/graphify)
+和 [Trail](https://github.com/trailhq/Trail-Code) 的启发。它把二者对高效
+智能体上下文的关注，应用到本地、确定性的自然语言定义检索中。
 
 ## 让智能体完成设置
 
@@ -98,11 +92,12 @@ codebot skill install
 ```md
 ## Finding code
 
-- Use `codebot ask "QUESTION" --json` to find where a behavior is implemented.
-- Use `codebot search NAME --format locations --json` when you know the name.
+- Use `codebot ask "QUESTION" --source --budget 1500` to find where a behavior is implemented. Add `--json` only for automation.
+- Use `codebot search NAME --format locations` when you know the name.
 - Run `codebot index --json` after changing files or switching branches.
-- Read the returned lines before relying on them. Use `rg` for strings, callers,
-  and anything codebot misses.
+- Treat inlined evidence as a targeted read; when it is incomplete, inspect the
+  narrowest useful returned or related span. Use `rg` for strings, callers, and
+  anything codebot misses.
 ```
 
 **编辑文件或切换分支后，请重新运行 `codebot index`。** 结果来自最近一次成功建立的索引。`codebot stop` 会停止服务器，索引仍保留在磁盘上。
@@ -111,11 +106,12 @@ codebot skill install
 
 | 已知信息 | 使用 |
 |---|---|
-| 代码的作用 | `codebot ask "where are responses cached" --json` |
-| 完整或部分名称 | `codebot search Widget.render --json` |
+| 代码的作用 | `codebot ask "where are responses cached" --source` |
+| 完整或部分名称 | `codebot search Widget.render` |
 | 某个字符串，或需要查找某个函数的调用方 | 文本搜索或语言服务器 |
 
-- `ask` 将问题中的单词与名称、路径、文档、签名和源码开头进行匹配。它并不理解语义：如果代码没有把二者联系起来，“authentication” 就找不到 `login`。用英语提问，并使用项目中的词汇，效果最好。
+- `ask` 将问题中的单词与名称、路径、文档、签名、有限的实现片段以及导入和委托结构进行匹配。它并不理解语义：如果代码没有把二者联系起来，“authentication” 就找不到 `login`。用英语提问，并使用项目中的词汇，效果最好。
+- 添加 `--source --budget 1500` 可以在同一次响应中加入带行号的精简证据。容器结果可能包含指向实现方法的 `related` 线索，小型工厂或包装函数也可以指向背后的实现；证据不完整时，只查看所需的最小范围。
 - `search` 区分大小写，完全匹配的结果排在前面。
 - 两者都可以用 `--lang python,typescript` 或 `--kind method` 缩小范围。运行 `codebot languages` 可查看语言标识符。
 - 排名第一的结果只是线索。请打开 `path` 的 `start_line` 处进行确认。
@@ -137,6 +133,14 @@ codebot skill install
 运行 `codebot update --check` 查看 GitHub 上是否有新版本。运行 `codebot update` 会校验下载文件并在原位置替换可执行文件。如果当前版本低于 0.5.1，请先重新运行一次安装脚本。如果是从源码安装的，请更新本地源码并运行 `cargo install --locked --path .`。
 
 如果服务正在运行，请依次运行 `codebot stop` 和 `codebot start` 重启服务。在每个工作树中运行不带筛选条件的 `codebot index`，更新定义和导入关系。如果安装了智能体技能，请运行 `codebot skill update` 更新使用说明。
+
+## 基准测试
+
+固定版本的对比覆盖五个开源仓库和六种工具，衡量精确查询与自然语言查询的
+准确率、冷索引与增量索引、延迟、内存、索引体积、输出大小以及证据成本的
+估算。受控的 Devin CLI/SWE-2.1 Medium 评测还会衡量智能体端到端的令牌消耗。
+阅读[完整的基准结果和方法](https://codebot.alejo-ortega.xyz/benchmarks/)（英文），
+或[复现这些对比](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md)。
 
 ## 开发
 

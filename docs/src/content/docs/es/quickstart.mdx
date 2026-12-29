@@ -23,7 +23,7 @@ El instalador verifica la descarga y guarda `codebot` en `~/.local/bin`. Si la t
 Para elegir la versión o el directorio de instalación, define `CODEBOT_VERSION` o `CODEBOT_INSTALL_DIR`. Por ejemplo, en Bash:
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.3 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.0 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 En un Mac con Intel, compila codebot desde el código fuente. Instala la versión estable de Rust, un compilador de C y Make. Luego ejecuta `cargo install --locked --path .` desde la raíz del [repositorio de codebot](https://github.com/alejo-ortega/codebot).
@@ -76,23 +76,55 @@ Por ejemplo, en el repositorio Python `requests`, esta consulta verificada sitú
 codebot ask "how are outgoing HTTP requests prepared" --limit 5
 ```
 
-La entrada correspondiente dentro de `results` incluye el nombre y la ubicación de la definición:
+La salida predeterminada es texto compacto. Cada resultado numerado empieza con su ruta, rango de líneas, tipo y nombre:
 
-```json
-{
-  "end_line": 377,
-  "kind": "method",
-  "name": "prepare",
-  "path": "src/requests/models.py",
-  "start_line": 351
-}
+```text
+terms: outgo http request prepar
+1 src/requests/models.py:351-377 method prepare
+… additional ranked results omitted
 ```
 
-Abre el archivo que indica `path` a partir de la raíz del repositorio y ve a la línea que indica `start_line`. Las líneas se cuentan desde 1. En este ejemplo, ahí empieza `PreparedRequest.prepare`.
+Abre la ruta a partir de la raíz del repositorio y ve a la primera línea. Las líneas se cuentan desde 1. En este ejemplo, la línea 351 es donde empieza `PreparedRequest.prepare`.
 
-`ask` (también se puede escribir `query`) ordena las definiciones con evidencia léxica determinista: compara las palabras de tu pregunta con nombres, nombres cualificados, rutas, documentación, firmas y texto inicial del código. Funciona en local —sin modelo y sin clave— y rinde mejor en inglés, el idioma de la mayoría de los identificadores. No entiende el significado, así que toma el resultado como una lista preliminar y lee las primeras coincidencias antes de fiarte de ellas.
+Para inspeccionar la implementación sin leer el archivo aparte, añade `--source` y un presupuesto de tokens:
 
-- **¿No hay resultados útiles?** Reformula la pregunta con palabras del dominio del proyecto. Ejecuta el comando con `--json` y consulta `terms` para ver qué palabras se buscaron realmente. Los sinónimos sin coincidencia literal no aparecerán.
+```sh
+codebot ask "how are outgoing HTTP requests prepared" --limit 1 --source --budget 256
+```
+
+La respuesta indica si el tramo devuelto está completo e incluye evidencia numerada y acotada:
+
+```text
+terms: outgo http request prepar
+1 src/requests/models.py:351-377 method prepare [truncated]
+351	    def prepare(
+352	        self,
+353	        method=None,
+354	        url=None,
+… lines 355-362 omitted
+363	    ):
+364	        """Prepares the entire request with the given parameters."""
+365
+366	        self.prepare_method(method)
+367	        self.prepare_url(url, params)
+368	        self.prepare_headers(headers)
+369	        self.prepare_cookies(cookies)
+370	        self.prepare_body(data, files, json)
+371	        self.prepare_auth(auth, url)
+372
+373	        # Note that prepare_auth must be last to enable authentication schemes
+374	        # such as OAuth to work on a fully prepared request.
+375
+376	        # This MUST go after prepare_auth. Authenticators could add a hook
+377	        self.prepare_hooks(hooks)
+… additional ranked results omitted
+```
+
+`[complete]` significa que la definición cupo en el presupuesto. `[truncated]` significa que codebot seleccionó las líneas más relevantes que cupieron; inspecciona la ubicación antes de fiarte de evidencia incompleta. Los contenedores también pueden incluir líneas `related` que apuntan a métodos de implementación, sobre todo en tipos de Rust y Go cuyos métodos viven fuera del struct. Las funciones pequeñas de fábrica o delegación pueden usar esas mismas líneas para apuntar a la implementación subyacente.
+
+`ask` (también se puede escribir `query`) ordena las definiciones con evidencia léxica y estructural determinista: compara las palabras de tu pregunta con nombres, nombres cualificados, rutas, documentación, firmas, texto acotado de implementación y relaciones de importación o delegación. Funciona en local —sin modelo y sin clave— y rinde mejor en inglés, el idioma de la mayoría de los identificadores. No entiende el significado, así que toma el resultado como una lista preliminar y verifica el código antes de fiarte de él.
+
+- **¿No hay resultados útiles?** Reformula la pregunta con palabras del dominio del proyecto. La línea `terms` muestra qué palabras se buscaron realmente. Los sinónimos sin coincidencia literal no aparecerán.
 - **¿Los resultados son demasiado amplios?** Añade el objeto, formato u operación que te interesa, o usa `--lang` y `--kind`. Consulta ejemplos en la <DocLink page="commands">referencia de comandos</DocLink>.
 
 ## 5. Busca un nombre conocido
@@ -107,7 +139,7 @@ Si varias clases definen `render`, incluye el nombre de la clase o filtra por le
 
 ```sh
 codebot search Widget.render
-codebot search render --lang python,typescript --kind method --json
+codebot search render --lang python,typescript --kind method
 ```
 
 `search` encuentra definiciones, no todos los usos. Una llamada a una función definida en una biblioteca externa no aparecerá.

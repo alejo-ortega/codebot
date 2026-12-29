@@ -11,6 +11,7 @@ the work, copy the [agent brief](#agent-brief) into a fresh session.
 | Can I reproduce the pilot with Ctags and ripgrep? | `python3 benchmarks/run.py` ([requirements and results](https://codebot.alejo-ortega.xyz/benchmarks/)) |
 | What raw output does each graph tool return for one name? | `python3 benchmarks/compare.py --repo requests --tools codebot rg trail graphify codegraph` (setup below) |
 | How are task-style questions benchmarked? | See [Task-style questions](#task-style-questions) — published with the reviewed suite snapshot |
+| What did the controlled Devin-agent pilot measure? | Inspect `benchmarks/agent-results.json`; see [If the agent itself is being evaluated](#if-the-agent-itself-is-being-evaluated) |
 
 `compare.py` runs native CLIs without an agent or paid model. It measures
 setup and lookup separately and saves the responses for inspection. It uses
@@ -187,14 +188,14 @@ matching the question's words against names, qualified names, paths,
 documentation, signatures, bounded implementation evidence and structural
 import/delegation evidence. Without `--json`, it emits compact line-oriented
 locations; `--source` adds focused line-numbered excerpts and may add
-`related` implementation pointers for container types. It does not produce a
-prose answer or a complete call graph.
+`related` implementation methods for container types or backing implementations
+for thin wrappers. It does not produce a prose answer or a complete call graph.
 
 Response tokens are estimated at four bytes per token. Because a compact
 location list can shift cost into a follow-up file read, the suite also
-models evidence tokens: if the returned source does not cover the first 80
-lines of the correct target span, the model conservatively adds that target
-window as a required read. This is a comparable cost model, not a billing
+models evidence tokens: if the returned source does not cover at least 98%
+of the source bytes in the first 80 lines of the correct target span, the
+model conservatively adds that target window as a required read. This is a comparable cost model, not a billing
 measurement. For real end-to-end model-input and turn costs, use the
 agent-evaluation protocol below.
 
@@ -227,8 +228,8 @@ model, reasoning settings, budget and prompt for every configuration,
 including a baseline without an extra tool. Start fresh sessions in shuffled
 order, at least three per configuration. Example task for Requests:
 
-> Find the definition of HTTPAdapter and explain how its constructor sets up
-> connection pooling. Cite the relevant source paths and lines. Do not edit files.
+> Find where outgoing HTTP requests are prepared before sending. Choose the
+> single best implementation definition, cite its path and line, and do not edit files.
 
 Verify citations and behavior against the pinned source. Record correctness,
 actual tool adoption, elapsed time, tool calls, cached and uncached input,
@@ -245,6 +246,18 @@ contamination. Example:
 python3 benchmarks/agent_eval.py --repos requests --tasks prepare-request \
   --trials 2 --jobs 6 --out target/agent-eval.jsonl \
   --transcripts target/agent-transcripts
+```
+
+The published cross-repository pilot uses one reviewed task per repository.
+Run each repository into the same output file so completed cases are not
+repeated:
+
+```sh
+python3 benchmarks/agent_eval.py --repos requests --tasks prepare-request --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
+python3 benchmarks/agent_eval.py --repos gin --tasks middleware-chain --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
+python3 benchmarks/agent_eval.py --repos ripgrep --tasks gitignore-matching --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
+python3 benchmarks/agent_eval.py --repos vue --tasks refs-computed --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
+python3 benchmarks/agent_eval.py --repos django --tasks auth-password --trials 3 --jobs 3 --out target/agent-eval.jsonl --transcripts target/agent-transcripts
 ```
 
 ATIF prompt tokens are cumulative model-input tokens across turns. The report

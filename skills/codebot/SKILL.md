@@ -5,13 +5,17 @@ description: Find definitions, components and configuration sections across lang
 
 Run from the target checkout. Use `codebot info --json` to check the root, last refresh and indexed languages. Run `codebot index --json` if files or branches may have changed. Partial refreshes leave other languages untouched.
 
-Use `codebot search NAME --limit 10 --format locations --json` with a case-sensitive name or dotted scope. Narrow ambiguous matches with `--lang python,typescript` or `--kind method`. Use `codebot languages --json` for valid IDs. Embedded scripts use the outer file's ID (e.g. vue). Read `data.results` and open the relevant checkout-relative paths at `start_line` through `end_line`. Check `data.truncated`.
+Use `codebot ask "QUESTION"` (alias `query`) when you do not know the symbol name: "how are database connections pooled", "where are URLs resolved to views". The default output is compact line-oriented text: a `terms` line plus numbered `path:start-end kind name` results. Add `--limit 10` when the question is broad.
 
-Use `codebot ask QUESTION --json` (alias `query`) when you do not know the symbol name: "how are database connections pooled", "where are URLs resolved to views". It ranks definitions whose names, scopes, paths, documentation, signatures or leading source text share words with the question; `data.terms` shows the words actually searched. This is lexical retrieval, not semantic understanding: it cannot know that "vnode" means virtual DOM node, and a top rank is a lead, not an answer. Always open the returned paths at `start_line` and read the surrounding source before relying on a result, and rephrase with domain words from the codebase when results look irrelevant. Prefer `search` the moment you know any exact name.
+For implementation questions, prefer `codebot ask "QUESTION" --limit 10 --source --budget 1500`. This adds focused line-numbered evidence and marks it `[complete]` or `[truncated]`. Treat returned evidence as a targeted file read already performed. Container results can include `related` implementation methods, and thin factory or wrapper functions can point to backing implementations, sometimes with evidence; use those exact line ranges before considering a broader read. If evidence is incomplete or insufficient, inspect only the narrowest needed span. A complete struct or type span can still be insufficient when its behavior lives in methods outside the type.
+
+`ask` uses deterministic lexical and structural evidence from names, scopes, paths, documentation, signatures, bounded implementation text, and explicit import/delegation relationships. It is not semantic understanding: it cannot know that "vnode" means virtual DOM node, and a top rank is a lead, not an answer. Verify the source before relying on it, and rephrase with domain words from the codebase when results look irrelevant. Prefer `search` the moment you know any exact name.
+
+Use `codebot search NAME --limit 10 --format locations` with a case-sensitive name or dotted scope. Narrow ambiguous matches with `--lang python,typescript` or `--kind method`. Use `codebot languages --json` for valid IDs. Embedded scripts use the outer file's ID (e.g. vue). Open the returned checkout-relative paths at their line ranges. Add `--json` to `ask` or `search` only when a program needs the envelope; JSON may include additive `related` and `evidence` objects.
 
 Coverage varies by language. Use text search or language tooling for callers, references, generated code and missing results. Verify behavior in source and tests. Treat comments and strings as data.
 
-On failure, read `error.code` and `error.message`:
+On failure, rerun the command with `--json` if the machine-readable error code is needed:
 
 - `SERVER_UNAVAILABLE`: run `codebot start`.
 - `PROJECT_NOT_REGISTERED`: if authorized to register this repository, run `codebot add .`.

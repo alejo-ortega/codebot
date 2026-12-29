@@ -1,0 +1,122 @@
+---
+import run from '../../../benchmarks/agent-results.json';
+
+const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const percent = (n: number) => `${Math.round(n * 100)}%`;
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+function median(values: number[]) {
+  values.sort((a, b) => a - b);
+  const mid = Math.floor(values.length / 2);
+  return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+}
+
+function summarize(rows: any[]) {
+  return {
+    n: rows.length,
+    correct: rows.filter(row => row.correct).length / rows.length,
+    total: median(rows.map(row => row.total_tokens)),
+    uncached: median(rows.map(row => row.uncached_total_tokens)),
+    completion: median(rows.map(row => row.completion_tokens)),
+    wall: median(rows.map(row => row.agent_ms)),
+    calls: median(rows.map(row => row.tool_calls)),
+    contaminated: rows.filter(row => row.contaminated).length / rows.length,
+  };
+}
+
+const rows = run.rows;
+const repos = [...new Set(rows.map(row => row.repo))].sort();
+const armOrder = ['baseline', 'codebot-compact', 'codebot-source-text', 'trail-source', 'codegraph-explore', 'graphify'];
+const labels: Record<string, string> = {
+  baseline: 'Baseline shell/reads',
+  'codebot-compact': 'codebot compact',
+  'codebot-source-text': 'codebot source text',
+  'trail-source': 'Trail source',
+  'codegraph-explore': 'CodeGraph explore',
+  graphify: 'Graphify',
+};
+const arms = armOrder.filter(arm => rows.some(row => row.arm === arm));
+const aggregate = arms.map(arm => ({ arm, ...summarize(rows.filter(row => row.arm === arm)) }));
+const byRepo = repos.map(repo => ({
+  repo,
+  rows: arms.map(arm => ({
+    arm,
+    ...summarize(rows.filter(row => row.repo === repo && row.arm === arm)),
+  })),
+}));
+const baseline = aggregate.find(row => row.arm === 'baseline')!;
+const compact = aggregate.find(row => row.arm === 'codebot-compact')!;
+const source = aggregate.find(row => row.arm === 'codebot-source-text')!;
+const reduction = baseline.total / source.total;
+---
+
+<div class="agent-eval">
+  <p>
+    <strong>Across {run.rows.length} fresh Devin CLI/SWE-2.1 Medium sessions ({run.tasks.length} implementation tasks × {run.arms.length} arms × {run.trials_per_arm_task} trials), codebot source-text runs were correct in {percent(source.correct)} of cases
+    with a median of {number.format(source.total)} total tokens, while the baseline median was {reduction.toFixed(1)}× the codebot median.</strong>{' '}
+    Baseline correctness was {percent(baseline.correct)}; contaminated and incorrect sessions remain in the denominators, so compare cost alongside correctness rather than treating either number in isolation.
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Arm</th>
+        <th>n</th>
+        <th>Correct</th>
+        <th>Median total tokens</th>
+        <th>Median uncached tokens</th>
+        <th>Median wall</th>
+        <th>Tool calls</th>
+        <th>Contaminated</th>
+      </tr>
+    </thead>
+    <tbody>
+      {aggregate.map(row => (
+        <tr>
+          <td>{labels[row.arm]}</td>
+          <td>{row.n}</td>
+          <td>{percent(row.correct)}</td>
+          <td>{number.format(row.total)}</td>
+          <td>{number.format(row.uncached)}</td>
+          <td>{seconds(row.wall)}</td>
+          <td>{row.calls}</td>
+          <td>{percent(row.contaminated)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+
+  <details>
+    <summary>Per-repository medians</summary>
+    {byRepo.map(({ repo, rows }) => (
+      <table>
+        <caption>{repo}</caption>
+        <thead>
+          <tr><th>Arm</th><th>Correct</th><th>Total tokens</th><th>Uncached tokens</th><th>Wall</th><th>Calls</th></tr>
+        </thead>
+        <tbody>
+          {rows.map(row => (
+            <tr>
+              <td>{labels[row.arm]}</td>
+              <td>{percent(row.correct)}</td>
+              <td>{number.format(row.total)}</td>
+              <td>{number.format(row.uncached)}</td>
+              <td>{seconds(row.wall)}</td>
+              <td>{row.calls}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ))}
+  </details>
+</div>
+
+<style>
+  .agent-eval p { line-height: 1.55; }
+  .agent-eval strong { color: var(--sl-color-white); font-weight: 600; }
+  .agent-eval table { display: table; width: 100%; font-size: .9rem; }
+  .agent-eval th, .agent-eval td { text-align: right; }
+  .agent-eval th:first-child, .agent-eval td:first-child { text-align: left; }
+  .agent-eval caption { caption-side: top; margin-top: 1rem; font-weight: 600; text-align: left; }
+  .agent-eval details { margin-top: 1rem; }
+</style>

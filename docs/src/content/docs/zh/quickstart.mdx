@@ -23,7 +23,7 @@ import DocLink from '../../../DocLink.astro';
 如需指定版本或安装目录，请设置 `CODEBOT_VERSION` 或 `CODEBOT_INSTALL_DIR`。例如，在 Bash 中运行：
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.6.3 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.0 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 如果你的 Mac 使用 Intel 芯片，请从源码编译。先安装 Rust 稳定版、C 编译器和 Make，再到 [codebot 仓库](https://github.com/alejo-ortega/codebot)的根目录下运行 `cargo install --locked --path .`。
@@ -76,23 +76,55 @@ codebot ask "where are database connections pooled" --limit 5
 codebot ask "how are outgoing HTTP requests prepared" --limit 5
 ```
 
-`results` 中对应的条目包含定义的名称和位置：
+默认输出是紧凑文本。每条编号结果都以路径、行号范围、定义类型和名称开头：
 
-```json
-{
-  "end_line": 377,
-  "kind": "method",
-  "name": "prepare",
-  "path": "src/requests/models.py",
-  "start_line": 351
-}
+```text
+terms: outgo http request prepar
+1 src/requests/models.py:351-377 method prepare
+… additional ranked results omitted
 ```
 
-从仓库根目录开始，按 `path` 给出的路径打开文件，跳到 `start_line` 指定的行。行号从 1 开始。在这个例子里，`PreparedRequest.prepare` 就从这里开始。
+从仓库根目录按该路径打开文件，并跳到第一个行号。行号从 1 开始。在这个例子里，`PreparedRequest.prepare` 从第 351 行开始。
 
-`ask`（也可写作 `query`）使用确定性词法证据为定义排序：将问题中的单词与名称、限定名、文件路径、文档、签名和源码开头证据相匹配。它在本地运行——不用模型、不需要密钥——用英语提问效果更好，因为大多数标识符都是英文的。它并不理解语义，所以请把排序结果当作候选清单，先读一读排名靠前的命中再作判断。
+如果不想单独读取文件，可以添加 `--source` 和 token 预算：
 
-- **没有有用的结果？** 用项目中常见的领域词汇重新提问。加上 `--json` 后查看 `terms`，就能知道实际参与搜索的是哪些单词。没有字面重合的近义词不会被匹配。
+```sh
+codebot ask "how are outgoing HTTP requests prepared" --limit 1 --source --budget 256
+```
+
+回答会标明返回的代码范围是否完整，并包含带行号的精简证据：
+
+```text
+terms: outgo http request prepar
+1 src/requests/models.py:351-377 method prepare [truncated]
+351	    def prepare(
+352	        self,
+353	        method=None,
+354	        url=None,
+… lines 355-362 omitted
+363	    ):
+364	        """Prepares the entire request with the given parameters."""
+365
+366	        self.prepare_method(method)
+367	        self.prepare_url(url, params)
+368	        self.prepare_headers(headers)
+369	        self.prepare_cookies(cookies)
+370	        self.prepare_body(data, files, json)
+371	        self.prepare_auth(auth, url)
+372
+373	        # Note that prepare_auth must be last to enable authentication schemes
+374	        # such as OAuth to work on a fully prepared request.
+375
+376	        # This MUST go after prepare_auth. Authenticators could add a hook
+377	        self.prepare_hooks(hooks)
+… additional ranked results omitted
+```
+
+`[complete]` 表示完整定义在预算内全部返回。`[truncated]` 表示 codebot 在预算内选择了最相关的行；证据不完整时，请先查看对应位置再作判断。容器结果还可能包含 `related` 行，指向实现方法，尤其是 Rust 和 Go 中方法定义在 struct 之外的类型。小型工厂或包装函数也可以通过同样的行指向背后的实现。
+
+`ask`（也可写作 `query`）使用确定性的词法和结构证据为定义排序：将问题中的单词与名称、限定名、文件路径、文档、签名、有限的实现片段以及导入和委托关系相匹配。它在本地运行——不用模型、不需要密钥——用英语提问效果更好，因为大多数标识符都是英文的。它并不理解语义，所以请把排序结果当作候选清单，先验证源码再作判断。
+
+- **没有有用的结果？** 用项目中常见的领域词汇重新提问。`terms` 行会显示实际参与搜索的是哪些单词。没有字面重合的近义词不会被匹配。
 - **结果太宽泛？** 加上你关心的对象、文件格式或操作，或使用 `--lang` 和 `--kind`。更多示例见<DocLink page="commands">命令参考</DocLink>。
 
 ## 5. 查找已知名称
@@ -107,7 +139,7 @@ codebot search main --limit 5
 
 ```sh
 codebot search Widget.render
-codebot search render --lang python,typescript --kind method --json
+codebot search render --lang python,typescript --kind method
 ```
 
 `search` 查找的是定义，而不是所有使用位置。如果项目里只是调用了外部库中的函数，搜索结果不会列出这些调用。

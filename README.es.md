@@ -3,9 +3,9 @@
 [English](README.md) · **Español** · [简体中文](README.zh.md)
 
 **Un índice de código local para agentes de programación.** Tu agente pregunta
-en lenguaje natural dónde está un comportamiento. codebot devuelve archivos y
-líneas ordenados por relevancia para que abra el código correcto sin tener que
-buscarlo.
+en lenguaje natural dónde está un comportamiento. codebot devuelve archivos
+y líneas ordenados por relevancia, con evidencia de código opcional, para que
+abra el código correcto sin tener que buscarlo.
 
 ```sh
 codebot ask "how are outgoing HTTP requests prepared" --limit 1
@@ -14,28 +14,23 @@ codebot ask "how are outgoing HTTP requests prepared" --limit 1
 En el repositorio Python `requests`, la respuesta es
 [`PreparedRequest.prepare`](https://github.com/psf/requests/blob/v2.32.3/src/requests/models.py#L351):
 
-```json
-{
-  "results": [
-    {
-      "end_line": 377,
-      "kind": "method",
-      "name": "prepare",
-      "path": "src/requests/models.py",
-      "start_line": 351
-    }
-  ],
-  "terms": ["outgo", "http", "request", "prepar"],
-  "truncated": true
-}
+```text
+terms: outgo http request prepar
+1 src/requests/models.py:351-377 method prepare
+… additional ranked results omitted
 ```
 
 - **Local.** Las búsquedas no usan modelos, claves de API ni la red. Tu código no sale de tu equipo.
 - **Predecible.** El mismo índice y la misma pregunta dan el mismo orden, y `terms` muestra las palabras buscadas.
-- **Fácil de invocar.** Salida `--json`, códigos de error estables y una habilidad para agentes incluida.
+- **Fácil de invocar.** Texto compacto para agentes, salida `--json` para automatización, códigos de error estables y una habilidad para agentes incluida.
 - **Amplio.** Un solo ejecutable para [53 lenguajes y formatos](https://codebot.alejo-ortega.xyz/es/languages/), con un índice independiente por cada árbol de trabajo de Git.
 
-[Guía para agentes](https://codebot.alejo-ortega.xyz/es/skill/) · [Inicio rápido](https://codebot.alejo-ortega.xyz/es/quickstart/) · [Referencia de la CLI](https://codebot.alejo-ortega.xyz/es/commands/) · [Pruebas de rendimiento](https://codebot.alejo-ortega.xyz/es/benchmarks/) · [Versiones](https://github.com/alejo-ortega/codebot/releases)
+[Guía para agentes](https://codebot.alejo-ortega.xyz/es/skill/) · [Inicio rápido](https://codebot.alejo-ortega.xyz/es/quickstart/) · [Referencia de la CLI](https://codebot.alejo-ortega.xyz/es/commands/) · [Pruebas de rendimiento](https://codebot.alejo-ortega.xyz/benchmarks/) · [Versiones](https://github.com/alejo-ortega/codebot/releases)
+
+codebot se inspiró en [Graphify](https://github.com/Graphify-Labs/graphify)
+y [Trail](https://github.com/trailhq/Trail-Code). Aplica su enfoque en contexto
+eficiente para agentes a la recuperación local y determinista de definiciones
+con lenguaje natural.
 
 ## Configúralo con tu agente
 
@@ -111,11 +106,12 @@ añade esto a su `AGENTS.md` o `CLAUDE.md`:
 ```md
 ## Finding code
 
-- Use `codebot ask "QUESTION" --json` to find where a behavior is implemented.
-- Use `codebot search NAME --format locations --json` when you know the name.
+- Use `codebot ask "QUESTION" --source --budget 1500` to find where a behavior is implemented. Add `--json` only for automation.
+- Use `codebot search NAME --format locations` when you know the name.
 - Run `codebot index --json` after changing files or switching branches.
-- Read the returned lines before relying on them. Use `rg` for strings, callers,
-  and anything codebot misses.
+- Treat inlined evidence as a targeted read; when it is incomplete, inspect the
+  narrowest useful returned or related span. Use `rg` for strings, callers, and
+  anything codebot misses.
 ```
 
 **Ejecuta `codebot index` de nuevo después de editar archivos o cambiar de rama.**
@@ -126,14 +122,18 @@ servidor y conserva el índice en el disco.
 
 | Conoces | Usa |
 |---|---|
-| Qué hace el código | `codebot ask "where are responses cached" --json` |
-| Un nombre completo o parcial | `codebot search Widget.render --json` |
+| Qué hace el código | `codebot ask "where are responses cached" --source` |
+| Un nombre completo o parcial | `codebot search Widget.render` |
 | Una cadena, o una función cuyas llamadas necesitas | Búsqueda de texto o un servidor de lenguaje |
 
 - `ask` compara las palabras de la pregunta con nombres, rutas, documentación,
-  firmas y texto inicial del código. No entiende el significado:
-  “authentication” no encontrará `login` si el código no los relaciona. Funciona
-  mejor en inglés y con palabras que use el proyecto.
+  firmas, evidencia acotada de implementación y estructura de importaciones y
+  delegación. No entiende el significado: “authentication” no encontrará `login`
+  si el código no los relaciona. Funciona mejor en inglés y con palabras que use el proyecto.
+- Añade `--source --budget 1500` para incluir evidencia numerada y acotada en la
+  misma respuesta. Los contenedores pueden incluir métodos de implementación `related`, y
+  las funciones pequeñas de fábrica o delegación pueden apuntar a la
+  implementación subyacente; si la evidencia está incompleta, inspecciona solo el tramo necesario.
 - `search` distingue mayúsculas de minúsculas y muestra primero las coincidencias exactas.
 - Acota ambos con `--lang python,typescript` o `--kind method`. Consulta los
   identificadores de lenguaje con `codebot languages`.
@@ -174,6 +174,17 @@ Si el servidor estaba activo, detenlo con `codebot stop` y vuelve a arrancar
 el servidor con `codebot start`. Ejecuta `codebot index` sin filtros en cada
 árbol de trabajo para actualizar las definiciones e importaciones. Si instalaste
 las instrucciones para el agente, actualízalas con `codebot skill update`.
+
+## Pruebas de rendimiento
+
+La comparación fijada cubre cinco repositorios de código abierto y seis
+herramientas. Mide la precisión de búsquedas exactas y en lenguaje natural,
+la indexación inicial e incremental, la latencia, la memoria, el tamaño del
+índice, el tamaño de la salida y el coste estimado de la evidencia. Una
+evaluación controlada con Devin CLI/SWE-2.1 Medium también mide el consumo de
+tokens del agente de extremo a extremo. Lee los [resultados y la metodología
+completos](https://codebot.alejo-ortega.xyz/benchmarks/) (en inglés) o
+[reproduce las comparaciones](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md).
 
 ## Desarrollo
 

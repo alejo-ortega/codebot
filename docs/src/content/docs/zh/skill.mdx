@@ -30,12 +30,12 @@ codebot 为编程智能体提供两种查找代码的方式：只知道行为时
 
 | 智能体已知的信息 | 使用 |
 | --- | --- |
-| 代码的作用，但不知道名称 | `codebot ask "where are redirects resolved" --json` |
-| 完整或部分名称 | `codebot search Session.send --format locations --json` |
+| 代码的作用，但不知道名称 | `codebot ask "where are redirects resolved" --source` |
+| 完整或部分名称 | `codebot search Session.send --format locations` |
 | 字符串、注释或错误信息 | 文本搜索，例如 `rg` |
 | 某个定义，想找它的调用方或引用 | 文本搜索或语言服务器 |
 
-`ask` 会将问题中的单词与名称、路径、文档、签名和源码开头几行进行匹配。它并不理解语义。用英语提问，并使用可能出现在代码中的词，效果最好。
+`ask` 会将问题中的单词与名称、路径、文档、签名、有限的实现片段以及明确的导入和委托关系进行匹配。它并不理解语义。用英语提问，并使用可能出现在代码中的词，效果最好。
 
 ## 完整流程
 
@@ -46,41 +46,30 @@ codebot info --json
 codebot index --json
 ```
 
-**2. 提问。** 描述行为，并限制结果数量。
+**2. 提问。** 描述行为，并限制结果数量。默认输出是紧凑的行格式文本：
 
 ```sh
-codebot ask "how are outgoing HTTP requests prepared" --limit 2 --json
+codebot ask "how are outgoing HTTP requests prepared" --limit 2
 ```
 
 在 Python `requests` 仓库中，返回结果如下：
 
-```json
-{
-  "ok": true,
-  "data": {
-    "results": [
-      {
-        "name": "prepare",
-        "kind": "method",
-        "path": "src/requests/models.py",
-        "start_line": 351,
-        "end_line": 377
-      },
-      {
-        "name": "prepare",
-        "kind": "method",
-        "path": "src/requests/models.py",
-        "start_line": 295,
-        "end_line": 310
-      }
-    ],
-    "terms": ["outgo", "http", "request", "prepar"],
-    "truncated": true
-  }
-}
+```text
+terms: outgo http request prepar
+1 src/requests/models.py:351-377 method prepare
+2 src/requests/models.py:295-310 method prepare
+… additional ranked results omitted
 ```
 
-**3. 阅读源码。** `path` 是相对于仓库根目录的路径，请打开其中 `start_line` 到 `end_line` 的内容。行号从 1 开始。排名第一的结果只是线索，请先在代码中确认，再据此行动。
+对于实现类问题，优先使用带源码的检索，避免之后再进行大范围读取：
+
+```sh
+codebot ask "how are outgoing HTTP requests prepared" --limit 2 --source --budget 1500
+```
+
+这种输出会把证据标为 `[complete]` 或 `[truncated]`，并包含带行号的精简源码。请把它当作已经完成的一次定向文件读取。容器结果可能包含 `related` 实现方法，小型工厂或包装函数也可以指向背后的实现，有时还带有自己的证据。
+
+**3. 验证源码。** 如果证据完整并足以说明行为，可以直接使用。如果证据被截断或不够充分，只在返回位置或 `related` 位置查看所需的最小范围。struct 的完整定义仍可能不足以说明行为，因为行为可能实现于类型之外的方法中。行号从 1 开始。
 
 **4. 按需调整。** 如果结果不对，请查看 `terms` 中实际检索的单词，再用项目中的词汇重新提问。结果太宽泛时，可用 `--lang` 或 `--kind` 缩小范围。`truncated` 为 `true` 表示匹配项多于 `--limit` 允许的数量。
 
@@ -109,11 +98,12 @@ codebot ask "how are outgoing HTTP requests prepared" --limit 2 --json
 ```text
 ## Finding code
 
-- Use `codebot ask "QUESTION" --json` to find where a behavior is implemented.
-- Use `codebot search NAME --format locations --json` when you know the name.
+- Use `codebot ask "QUESTION" --source --budget 1500` to find where a behavior is implemented. Add `--json` only for automation.
+- Use `codebot search NAME --format locations` when you know the name.
 - Run `codebot index --json` after changing files or switching branches.
-- Read the returned lines before relying on them. Use `rg` for strings, callers,
-  and anything codebot misses.
+- Treat inlined evidence as a targeted read; when it is incomplete, inspect the
+  narrowest useful returned or related span. Use `rg` for strings, callers, and
+  anything codebot misses.
 ```
 
 ## 在多个工作树中并行运行智能体

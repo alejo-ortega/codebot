@@ -1,10 +1,10 @@
 ---
 title: codebot
-description: 面向编程智能体的本地代码索引。用自然语言询问某个行为在哪里实现，即可得到排序后的文件和行号，支持 53 种语言和文件格式。
+description: 面向编程智能体的本地代码索引。用自然语言询问某个行为在哪里实现，即可得到排序后的文件、行号和精简源码证据，支持 53 种语言和文件格式。
 template: splash
 hero:
   title: 让智能体直达正确的代码行
-  tagline: codebot 是面向编程智能体的本地代码索引。智能体用自然语言询问某个行为在哪里实现，就能得到排序后的文件和行号。不用模型，不需要 API 密钥，代码始终留在你的电脑上。
+  tagline: codebot 是面向编程智能体的本地代码索引。智能体用自然语言询问某个行为在哪里实现，就能得到排序后的文件、行号和精简源码证据。不用模型，不需要 API 密钥，代码始终留在你的电脑上。
   actions:
     - text: 设置智能体
       link: /zh/skill/
@@ -33,27 +33,14 @@ import Proof from '../../../landing/Proof.astro';
 
 ```sh wrap frame="code" title="智能体在 psf/requests 中提问"
 codebot ask "how are outgoing HTTP requests prepared before sending" \
-  --limit 2 --json
+  --limit 2
 ```
 
-```json wrap title="codebot 的回答"
-{
-  "ok": true,
-  "data": {
-    "results": [
-      {
-        "name": "prepare", "kind": "method",
-        "path": "src/requests/models.py", "start_line": 351, "end_line": 377
-      },
-      {
-        "name": "prepare", "kind": "method",
-        "path": "src/requests/models.py", "start_line": 295, "end_line": 310
-      }
-    ],
-    "terms": ["outgo", "http", "request", "prepar", "send"],
-    "truncated": true
-  }
-}
+```text wrap title="codebot 的回答"
+terms: outgo http request prepar send
+1 src/requests/models.py:351-377 method prepare
+2 src/requests/models.py:295-310 method prepare
+… additional ranked results omitted
 ```
 
 ```sh frame="code" title="智能体只读取需要的部分"
@@ -143,7 +130,7 @@ codebot worktree sync && codebot index
 一个可执行文件支持 <DocLink page="languages">53 种语言和文件格式</DocLink>，包括组件、配置和 Markdown。
 
 ```sh frame="none"
-codebot search render --lang vue,tsx --json
+codebot search render --lang vue,tsx
 ```
 
 </div>
@@ -158,7 +145,7 @@ codebot search render --lang vue,tsx --json
 
 ## 与另外五款工具对比
 
-我们在五个开源仓库上测试了 codebot、Ctags、ripgrep、Trail、CodeGraph 和 Graphify。任务集很小，只有十个由我们自己编写和审核的问题，参考结果前请先阅读<DocLink page="benchmarks">测试方法和局限</DocLink>。它衡量的是能否找到代码，而不是智能体完成任务的效果。
+我们在五个开源仓库上测试了 codebot、Ctags、ripgrep、Trail、CodeGraph 和 Graphify。任务集包含 40 个由我们自己编写和审核的问题，参考结果前请先阅读<DocLink page="benchmarks">测试方法和局限</DocLink>。它衡量的是能否找到代码，而不是智能体完成任务的效果。
 
 </Proof>
 
