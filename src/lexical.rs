@@ -214,6 +214,7 @@ pub(crate) const NATURAL_STOPWORDS: &[&str] = &[
     "is",
     "just",
     "it",
+    "its",
     "maybe",
     "method",
     "much",
