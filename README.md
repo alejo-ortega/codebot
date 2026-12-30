@@ -7,6 +7,8 @@ lives, in plain language. codebot returns ranked files and line numbers,
 with optional focused source evidence, so the agent can open the right code
 instead of searching for it.
 
+https://github.com/user-attachments/assets/f59edc44-805e-4860-8c18-29637ad28b6f
+
 ```sh
 codebot ask "how are outgoing HTTP requests prepared" --limit 1
 ```

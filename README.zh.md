@@ -4,6 +4,8 @@
 
 **面向编程智能体的本地代码索引。** 智能体用自然语言询问某个行为在哪里实现，codebot 返回排序后的文件和行号，并可提供精简的源码证据，让智能体直接打开正确的代码，不必四处搜索。
 
+https://github.com/user-attachments/assets/ef561687-8a0f-47bc-a0f5-2e9f8c7c7ad9
+
 ```sh
 codebot ask "how are outgoing HTTP requests prepared" --limit 1
 ```
