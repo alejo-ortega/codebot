@@ -7,6 +7,8 @@ en lenguaje natural dónde está un comportamiento. codebot devuelve archivos
 y líneas ordenados por relevancia, con evidencia de código opcional, para que
 abra el código correcto sin tener que buscarlo.
 
+https://github.com/user-attachments/assets/d25c92c8-cc0e-4dfe-aa4f-70426cab1dff
+
 ```sh
 codebot ask "how are outgoing HTTP requests prepared" --limit 1
 ```
