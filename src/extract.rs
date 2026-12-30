@@ -1706,8 +1706,7 @@ fn cpp_macro_parse_source(src: &str) -> Option<String> {
                     || token.contains("_VISIBILITY")
                     || token.contains("PRAGMA")
                     || token.contains("NO_UNIQUE_ADDRESS")
-                    || token.starts_with("FMT_END_")
-                    || token.starts_with("FMT_BEGIN_"));
+                    || token.contains("NAMESPACE"));
             let mut lookahead = end;
             while lookahead < bytes.len() && matches!(bytes[lookahead], b' ' | b'\t') {
                 lookahead += 1;
