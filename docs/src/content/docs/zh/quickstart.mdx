@@ -40,7 +40,7 @@ npx skills add alejo-ortega/codebot
 如需指定版本或安装目录，请设置 `CODEBOT_VERSION` 或 `CODEBOT_INSTALL_DIR`。例如，在 Bash 中运行：
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.2 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.8.0 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 如果你使用 Mac，请从源码编译。先安装 Rust 稳定版、C 编译器和 Make，再到 [codebot 仓库](https://github.com/alejo-ortega/codebot)的根目录下运行 `cargo install --locked --path .`。
@@ -180,7 +180,7 @@ codebot search render --lang python,typescript --kind method
 
 ## 在浏览器中探索项目
 
-运行 `codebot visualize`，在支持 WebGL 的浏览器中打开本地项目结构图。按 **Ctrl+K**（macOS 上按 **Cmd+K**）搜索文件或定义。双击 JavaScript 或 TypeScript 文件，就能查看它直接导入了哪些文件，以及哪些文件导入了它。
+运行 `codebot visualize`，在支持 WebGL 的浏览器中打开本地项目结构图。按 **Ctrl+K**（macOS 上按 **Cmd+K**）搜索文件或定义。在支持依赖解析的语言中双击文件，即可查看它依赖的已索引文件，以及依赖它的文件。
 
 点击工作树名称，即可在按仓库分组的已索引工作树之间切换。用 **Ask** 在所选工作树中查找相关定义，点击结果即可在图中定位。刷新页面即可查看已保存的修改。按 **Ctrl+C** 关闭查看器。
 

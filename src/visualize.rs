@@ -4,114 +4,25 @@ use rusqlite::Connection;
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{Read, Write},
-    path::{Component, Path},
+    path::Path,
 };
 use tiny_http::{Header, Method, Response, Server};
-
-fn normalize(path: &Path) -> Option<String> {
-    let mut result = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::Normal(s) => result.push(s),
-            Component::CurDir => (),
-            Component::ParentDir if result.pop() => (),
-            _ => return None,
-        }
-    }
-    // Git stores slash-separated paths on every platform.
-    Some(
-        result
-            .iter()
-            .map(|part| part.to_str())
-            .collect::<Option<Vec<_>>>()?
-            .join("/"),
-    )
-}
-
-fn resolve(
-    files: &BTreeMap<String, usize>,
-    config: &Value,
-    from: &str,
-    spec: &str,
-) -> Option<usize> {
-    let mut options = Vec::new();
-    if spec.starts_with('.') {
-        options.push(Path::new(from).parent()?.join(spec))
-    } else {
-        let base = Path::new(config["baseUrl"].as_str().unwrap_or("."));
-        if let Some(aliases) = config["paths"].as_object() {
-            let mut entries = aliases.iter().collect::<Vec<_>>();
-            entries.sort_by_key(|(k, _)| (k.contains('*'), std::cmp::Reverse(k.len())));
-            for (pattern, targets) in entries {
-                let capture = if let Some((prefix, suffix)) = pattern.split_once('*') {
-                    let Some(rest) = spec
-                        .strip_prefix(prefix)
-                        .and_then(|s| s.strip_suffix(suffix))
-                    else {
-                        continue;
-                    };
-                    rest
-                } else if spec == pattern {
-                    ""
-                } else {
-                    continue;
-                };
-                if let Some(paths) = targets.as_array() {
-                    options.extend(
-                        paths
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .map(|p| base.join(p.replace('*', capture))),
-                    );
-                }
-                break;
-            }
-        }
-        if config["baseUrl"].is_string() {
-            options.push(base.join(spec))
-        }
-    }
-    for option in options {
-        let Some(p) = normalize(&option) else {
-            continue;
-        };
-        if let Some(id) = files.get(&p) {
-            return Some(*id);
-        }
-        // TypeScript projects often spell imports with the emitted JS extension.
-        for (ext, replacements) in [
-            (".js", &[".ts", ".tsx"][..]),
-            (".mjs", &[".mts"][..]),
-            (".cjs", &[".cts"][..]),
-        ] {
-            if let Some(stem) = p.strip_suffix(ext) {
-                for replacement in replacements {
-                    if let Some(id) = files.get(&format!("{stem}{replacement}")) {
-                        return Some(*id);
-                    }
-                }
-            }
-        }
-        for prefix in [&p, &format!("{p}/index")] {
-            for ext in ["ts", "tsx", "js", "jsx", "mts", "cts", "mjs", "cjs", "d.ts"] {
-                if let Some(id) = files.get(&format!("{prefix}.{ext}")) {
-                    return Some(*id);
-                }
-            }
-        }
-    }
-    None
-}
 
 pub fn snapshot(db: &Connection, root: &str, indexed: i64) -> Result<Value> {
     let mut ids = BTreeMap::new();
     let mut files = Vec::new();
+    let mut dependency_files = Vec::new();
     let mut stmt = db.prepare("SELECT path,language FROM files WHERE root=? ORDER BY path")?;
     let mut rows = stmt.query([root])?;
     while let Some(r) = rows.next()? {
         let path: String = r.get(0)?;
+        let language: String = r.get(1)?;
         ids.insert(path.clone(), files.len());
-        files.push(json!({"path":path,"lang":r.get::<_,String>(1)?,"symbols":[]}));
+        dependency_files.push(crate::dependencies::FileRow {
+            path: path.clone(),
+            language: language.clone(),
+        });
+        files.push(json!({"path":path,"lang":language,"symbols":[]}));
     }
     let mut stmt = db.prepare(
         "SELECT path,qualified,kind,start,end FROM definitions
@@ -127,30 +38,31 @@ pub fn snapshot(db: &Connection, root: &str, indexed: i64) -> Result<Value> {
             r.get::<_, i64>(4)?
         ]));
     }
-    let config_path = Path::new(root).canonicalize()?.join("tsconfig.json");
-    let config: Value = if ids.contains_key("tsconfig.json")
-        && config_path.canonicalize().is_ok_and(|p| p == config_path)
-    {
-        std::fs::read(config_path)
-            .ok()
-            .and_then(|s| serde_json::from_slice(&s).ok())
-            .unwrap_or_default()
-    } else {
-        Value::Null
-    };
+    let mut fact_stmt = db.prepare(
+        "SELECT files.path,files.language,facts.kind,facts.specifier,facts.leaf,facts.alias,facts.qualifier,facts.flags FROM facts JOIN files USING(object) WHERE files.root=?",
+    )?;
+    let dependency_facts: Vec<crate::dependencies::FactRow> = fact_stmt
+        .query_map([root], |row| {
+            Ok(crate::dependencies::FactRow {
+                path: row.get::<_, String>(0)?,
+                language: row.get::<_, String>(1)?,
+                kind: row.get::<_, String>(2)?,
+                specifier: row.get::<_, String>(3)?,
+                leaf: row.get::<_, String>(4)?,
+                alias: row.get::<_, String>(5)?,
+                qualifier: row.get::<_, String>(6)?,
+                flags: row.get::<_, String>(7)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let tsconfig = crate::dependencies::load_tsconfig(root);
     let mut edges = BTreeSet::new();
-    let mut stmt =
-        db.prepare("SELECT path,specifier FROM files JOIN imports USING(object) WHERE root=?")?;
-    let mut rows = stmt.query([root])?;
-    while let Some(r) = rows.next()? {
-        let from: String = r.get(0)?;
-        if let Some(to) = resolve(
-            &ids,
-            &config["compilerOptions"],
-            &from,
-            &r.get::<_, String>(1)?,
-        ) {
-            edges.insert((ids[&from], to));
+    for edge in crate::dependencies::resolve(&dependency_files, &dependency_facts, &tsconfig) {
+        if edge.from == edge.to {
+            continue;
+        }
+        if let (Some(from), Some(to)) = (ids.get(&edge.from), ids.get(&edge.to)) {
+            edges.insert((*from, *to));
         }
     }
     let name = Path::new(root)

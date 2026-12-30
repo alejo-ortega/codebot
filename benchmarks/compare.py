@@ -22,6 +22,16 @@ CASES = {
             "reactive", "packages/reactivity/src/reactive.ts:92"),
     "django": ("django/django", "5.1", "373cb3037fe4e67adbac9ac43340391e859aa957",
                "QuerySet", "django/db/models/query.py:293"),
+    "commons-lang": ("apache/commons-lang", "rel/commons-lang-3.22.0", "562de6e40e0742f471adefcf05bd4b273d995028",
+                     "StringUtils", "src/main/java/org/apache/commons/lang3/StringUtils.java:142"),
+    "newtonsoft": ("JamesNK/Newtonsoft.Json", "13.0.4", "4e13299d4b0ec96bd4df9954ef646bd2d1b5bf2a",
+                   "JsonSerializer", "Src/Newtonsoft.Json/JsonSerializer.cs:49"),
+    "fmt": ("fmtlib/fmt", "12.2.1", "208219daff58f2a7438f6931cc2ddc358acf33ef",
+            "format_error", "include/fmt/format.h:954"),
+    "composer": ("composer/composer", "2.11.4", "d55fa03e49a8196d671e0a2ad8358b642ae85f2e",
+                 "Installer", "src/Composer/Installer.php:84"),
+    "jekyll": ("jekyll/jekyll", "v4.4.1", "1f319fb273b6cdf876bc6edd38d7477935cdda8c",
+               "Site", "lib/jekyll/site.rb:4"),
 }
 NODE = TOOLS / "graph/node_modules/.bin"
 COMMANDS = {

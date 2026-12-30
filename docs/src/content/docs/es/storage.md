@@ -18,9 +18,11 @@ Git proporciona los archivos rastreados y los no rastreados que no se ignoran. S
 
 Cada actualización es transaccional. Si falla, se conserva la instantánea anterior. Sin cambios se mantienen `indexed_at` y la caché de clasificación en memoria. La siguiente consulta completa una actualización parcial.
 
-Para la recuperación en lenguaje natural, cada definición también guarda una proyección acotada de vocabulario ponderado procedente de la documentación cercana, la firma y muestras del código y los comentarios de implementación. En los lenguajes compatibles, las importaciones pueden incluir símbolos finales normalizados como evidencia estructural. Son tokens léxicos, pesos y datos de importación, no el contenido completo de los archivos ni un grafo de llamadas resuelto. Permanecen en la base SQLite local y solo se reutilizan mientras la revisión del extractor siga vigente.
+Para la recuperación en lenguaje natural, cada definición también guarda una proyección acotada de vocabulario ponderado procedente de la documentación cercana, la firma y muestras del código y los comentarios de implementación. Los lenguajes compatibles también guardan hechos sintácticos tipados sobre contextos de módulos, importaciones, exportaciones, includes y usos acotados de tipos o receptores. Son tokens léxicos, pesos y hechos de dependencias, no el contenido completo de los archivos, tipos inferidos ni un grafo de llamadas resuelto. Permanecen en la base SQLite local y solo se reutilizan mientras la revisión del extractor siga vigente.
 
-Al iniciarse, el servidor migra los esquemas 1–5 al 6 y conserva los registros y los análisis compatibles. Comprueba las filas antiguas una vez. Detén el servidor anterior antes de actualizar. La migración es irreversible.
+El visor y `ask` resuelven esos hechos en caché por separado en cada árbol de trabajo mediante el mismo resolvedor compartido. Reinicia el servidor y ejecuta una indexación completa tras actualizar.
+
+Al iniciarse, el servidor migra los esquemas 1–6 al 7 y conserva los registros y los análisis compatibles. Comprueba las filas antiguas una vez. Detén el servidor anterior antes de actualizar. La migración es irreversible.
 
 | Ubicación | Contenido |
 | --- | --- |
@@ -30,4 +32,4 @@ Al iniciarse, el servidor migra los esquemas 1–5 al 6 y conserva los registros
 
 Las rutas predeterminadas son `~/.local/share`, `~/.cache` y `~/.local/state`, respectivamente. En Windows, `~` es tu perfil de usuario, cuyos permisos predeterminados mantienen privado el índice. codebot solo comprueba los permisos de los directorios en Linux y macOS, así que asegúrate de que cualquier ubicación personalizada sea privada. Usa directorios privados fuera de tus proyectos. Usa el mismo entorno para el servidor y la CLI. La indexación elimina los objetos en caché cuando ningún archivo registrado los referencia. No hay limpieza por antigüedad o tamaño para los objetos que siguen en uso.
 
-Las importaciones estáticas de JavaScript y TypeScript se guardan por hash de contenido y se resuelven en cada árbol de trabajo. Reinicia el servidor y ejecuta `codebot index` después de actualizar. Los usuarios locales con acceso al puerto del visor pueden ver rutas, símbolos y dependencias.
+Los usuarios locales con acceso al puerto del visor pueden ver rutas, símbolos y dependencias.

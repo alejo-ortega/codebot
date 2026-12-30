@@ -366,5 +366,99 @@ class ParseTaskCandidatesTest(unittest.TestCase):
         self.assertEqual(suite.parse_task_candidates("codegraph", output), ["builder.go:8"])
 
 
+    def test_codegraph_explore_matches_wave_one_language_declarations(self):
+        cases = [
+            (
+                "java",
+                """**`StringUtils.java`** — StringUtils(class), StringUtils.isBlank(method)
+
+```java
+1	public class StringUtils {
+2	  public static boolean isBlank(final CharSequence cs) {
+3	    return true;
+4	  }
+5	}
+```
+""",
+                ["StringUtils.java:1", "StringUtils.java:2"],
+            ),
+            (
+                "csharp",
+                """**`JsonTextReader.cs`** — JsonTextReader(class), JsonTextReader.Read(method)
+
+```csharp
+1	public partial class JsonTextReader {
+2	  public override bool Read() {
+3	    return true;
+4	  }
+5	}
+```
+""",
+                ["JsonTextReader.cs:1", "JsonTextReader.cs:2"],
+            ),
+            (
+                "php",
+                """**`Factory.php`** — Factory(class), Factory.createComposer(method)
+
+```php
+1	class Factory {
+2	  public function createComposer(IOInterface $io) {
+3	    return null;
+4	  }
+5	}
+```
+""",
+                ["Factory.php:1", "Factory.php:2"],
+            ),
+            (
+                "cpp",
+                """**`format.h`** — basic_memory_buffer(class), basic_memory_buffer.resize(method)
+
+```cpp
+1	class basic_memory_buffer {
+2	  FMT_CONSTEXPR void resize(size_t count) { this->try_resize(count); }
+3	};
+```
+""",
+                ["format.h:1", "format.h:2"],
+            ),
+            (
+                "ruby",
+                """**`site.rb`** — Site(class), Site.process(method)
+
+```ruby
+1	class Site
+2	  def process
+3	    true
+4	  end
+5	end
+```
+""",
+                ["site.rb:1", "site.rb:2"],
+            ),
+        ]
+        for language, output, expected in cases:
+            with self.subTest(language):
+                self.assertEqual(suite.parse_task_candidates("codegraph", output), expected)
+
+    def test_codegraph_explore_matches_macro_attributed_cpp_class(self):
+        output = """**`format.h`** — format_error(class)
+
+```cpp
+1	class FMT_SO_VISIBILITY("default") format_error : public std::runtime_error {
+2	};
+```
+"""
+        self.assertEqual(suite.parse_task_candidates("codegraph", output), ["format.h:1"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class HarnessCommandTest(unittest.TestCase):
+    def test_graphify_incremental_measurement_uses_update_not_full_extract(self):
+        # This is a source-level regression guard: running the real command
+        # matrix would make the parser unit suite depend on competitor tools.
+        source = Path(__file__).with_name("suite.py").read_text()
+        self.assertEqual(source.count('[GRAPHIFY, "update", "."]'), 2)

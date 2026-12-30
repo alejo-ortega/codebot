@@ -51,7 +51,7 @@ El agente debería ejecutar `codebot ask`, abrir las líneas que devuelve y resp
 | Una cadena, un comentario o un mensaje de error | Búsqueda de texto, como `rg` |
 | Una definición, y necesita quién la llama o la usa | Búsqueda de texto o un servidor de lenguaje |
 
-`ask` compara las palabras de la pregunta con nombres, rutas, documentación, firmas, evidencia acotada de implementación y relaciones explícitas de importación o delegación. No entiende el significado. Las preguntas funcionan mejor en inglés y con palabras que puedan aparecer en el código.
+`ask` compara las palabras de la pregunta con nombres, rutas, documentación, firmas, evidencia acotada de implementación y relaciones explícitas de importación o delegación. La estructura consciente de dependencias cubre Python, Rust, JavaScript/TypeScript/TSX —incluidos los scripts incrustados—, Go, Java, PHP, Ruby, C# y C/C++; los demás modos solo ofrecen recuperación de símbolos y léxica. No entiende el significado. Las preguntas funcionan mejor en inglés y con palabras que puedan aparecer en el código.
 
 ## Resuelve una pregunta paso a paso
 

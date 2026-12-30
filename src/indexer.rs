@@ -31,7 +31,7 @@ struct IndexedFile {
     stamp: String,
     source: Option<String>,
     symbols: Option<Vec<crate::extract::Symbol>>,
-    imports: Option<Vec<String>>,
+    facts: Option<Vec<crate::extract::Fact>>,
 }
 
 /// Row state loaded from the files table before scanning.
@@ -92,6 +92,92 @@ struct ScanContext<'a> {
     verify: bool,
 }
 
+fn cplusplus_header_hint(source: &str) -> bool {
+    // Header contents determine the better grammar. Comments and string literals
+    // are blanked so documentation or macro text cannot create false positives.
+    let mut cleaned = String::with_capacity(source.len().min(256 * 1024));
+    let mut chars = source.chars().peekable();
+    let mut quote = None;
+    let mut escaped = false;
+    let mut line_comment = false;
+    let mut block_comment = false;
+    while let Some(ch) = chars.next() {
+        if cleaned.len() >= 256 * 1024 {
+            break;
+        }
+        if line_comment {
+            if ch == '\n' {
+                line_comment = false;
+                cleaned.push('\n');
+            } else {
+                cleaned.push(' ');
+            }
+            continue;
+        }
+        if block_comment {
+            if ch == '*' && chars.peek() == Some(&'/') {
+                chars.next();
+                block_comment = false;
+            }
+            cleaned.push(if ch == '\n' { '\n' } else { ' ' });
+            continue;
+        }
+        if let Some(active) = quote {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == active {
+                quote = None;
+            }
+            cleaned.push(if ch == '\n' { '\n' } else { ' ' });
+            continue;
+        }
+        match ch {
+            '/' if chars.peek() == Some(&'/') => {
+                chars.next();
+                line_comment = true;
+                cleaned.push(' ');
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                block_comment = true;
+                cleaned.push(' ');
+            }
+            '"' | '\'' => {
+                quote = Some(ch);
+                cleaned.push(' ');
+            }
+            _ => cleaned.push(ch),
+        }
+    }
+    cleaned
+        .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+        .any(|token| {
+            matches!(
+                token,
+                "namespace"
+                    | "template"
+                    | "typename"
+                    | "class"
+                    | "concept"
+                    | "requires"
+                    | "constexpr"
+                    | "consteval"
+                    | "constinit"
+                    | "noexcept"
+                    | "operator"
+                    | "using"
+            )
+        })
+}
+
+fn header_file(file: &Path) -> bool {
+    file.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| matches!(extension, "h" | "H"))
+}
+
 fn scan_file(
     ctx: &ScanContext,
     path: &str,
@@ -141,7 +227,10 @@ fn scan_file(
     if known.is_none() && file.extension().is_some() {
         return Ok(ScanOutcome::Ignored);
     }
-    if known.is_some_and(|language| !wanted(language.id)) {
+    if known.is_some_and(|language| {
+        !wanted(language.id)
+            && !(language.id == "c" && header_file(&file) && (wanted("c") || wanted("cpp")))
+    }) {
         return Ok(ScanOutcome::OutOfSelection);
     }
     let bytes = fs::read(&file).with_context(|| file.display().to_string())?;
@@ -164,14 +253,19 @@ fn scan_file(
             // Extensionless and no shebang left: not usable source anymore.
             return Ok(ScanOutcome::Invalid);
         };
-        if !wanted(language.id) {
-            return Ok(ScanOutcome::OutOfSelection);
-        }
         language
     };
     let Ok(src) = String::from_utf8(bytes) else {
         return Ok(ScanOutcome::Invalid);
     };
+    let lang = if lang.id == "c" && header_file(&file) && cplusplus_header_hint(&src) {
+        languages::get("cpp").unwrap()
+    } else {
+        lang
+    };
+    if !wanted(lang.id) {
+        return Ok(ScanOutcome::OutOfSelection);
+    }
     if src.contains('\0') {
         return Ok(ScanOutcome::Invalid);
     }
@@ -191,7 +285,7 @@ fn scan_file(
         stamp: tag,
         source: Some(src),
         symbols: None,
-        imports: None,
+        facts: None,
     })))
 }
 
@@ -274,7 +368,6 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String], mode: Refresh
                     .map(|outcome| (path, outcome))
             })
             .collect::<Result<Vec<_>>>()?;
-
         if mode == Refresh::Inspect {
             for (path, outcome) in batch {
                 let existing = rows.remove(path);
@@ -321,11 +414,10 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String], mode: Refresh
                         .extract(item.lang, &source)
                         .with_context(|| item.path.clone())?,
                 );
-                item.imports = Some(std::mem::take(&mut parsers.imports));
+                item.facts = Some(std::mem::take(&mut parsers.facts));
                 Ok(())
             })
             .collect::<Result<Vec<_>>>()?;
-
         outcomes.append(&mut batch);
     }
     drop(lookup);
@@ -405,9 +497,19 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String], mode: Refresh
                     symbol.terms
                 ])?;
             }
-            let mut import = tx.prepare_cached("INSERT OR IGNORE INTO imports VALUES(?,?)")?;
-            for spec in item.imports.take().unwrap_or_default() {
-                import.execute(params![object_id, spec])?;
+            let mut fact =
+                tx.prepare_cached("INSERT OR IGNORE INTO facts VALUES(?,?,?,?,?,?,?,?)")?;
+            for item_fact in item.facts.take().unwrap_or_default() {
+                fact.execute(params![
+                    object_id,
+                    item_fact.kind,
+                    item_fact.specifier,
+                    item_fact.leaf,
+                    item_fact.alias,
+                    item_fact.qualifier,
+                    item_fact.flags,
+                    item_fact.line,
+                ])?;
             }
             parsed += 1;
             count.0 += 1;
@@ -436,7 +538,7 @@ pub fn index(db: &mut Connection, root: &str, selected: &[String], mode: Refresh
         )?;
     }
     // Object entries are only a parse cache. Once every worktree has moved to a
-    // newer object, the old serialized symbols/imports have no reuse value.
+    // newer object, the old serialized symbols and facts have no reuse value.
     changed |= removed > 0;
     let cache_evicted = if changed {
         tx.execute(

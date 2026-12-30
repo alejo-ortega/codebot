@@ -51,7 +51,7 @@ The agent should run `codebot ask`, open the lines it returns, and answer from t
 | A string, comment, or error message | Text search, such as `rg` |
 | A definition, and needs its callers or references | Text search or a language server |
 
-`ask` matches the words in the question against names, paths, documentation, signatures, bounded implementation evidence, and explicit import/delegation relationships. It doesn’t understand meaning. Questions work best in English, using words likely to appear in the code.
+`ask` matches the words in the question against names, paths, documentation, signatures, bounded implementation evidence, and explicit import/delegation relationships. Dependency-aware structure covers Python, Rust, JavaScript/TypeScript/TSX (including embedded scripts), Go, Java, PHP, Ruby, C# and C/C++; other modes provide symbol and lexical retrieval only. It doesn’t understand meaning. Questions work best in English, using words likely to appear in the code.
 
 ## Work through a question
 

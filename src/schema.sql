@@ -59,4 +59,15 @@ CREATE TABLE IF NOT EXISTS imports(
   specifier TEXT NOT NULL,
   PRIMARY KEY(object,specifier)
 );
-PRAGMA user_version=6;
+CREATE TABLE IF NOT EXISTS facts(
+  object INTEGER REFERENCES objects(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  specifier TEXT NOT NULL,
+  leaf TEXT NOT NULL,
+  alias TEXT NOT NULL,
+  qualifier TEXT NOT NULL,
+  flags TEXT NOT NULL,
+  line INTEGER NOT NULL,
+  PRIMARY KEY(object,kind,specifier,leaf,alias,qualifier,flags,line)
+);
+PRAGMA user_version=7;

@@ -20,7 +20,7 @@ pub fn open(path: PathBuf) -> Result<Connection> {
     db.execute_batch("PRAGMA foreign_keys=ON")?;
     let version = db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?;
     ensure!(
-        version <= 6,
+        version <= 7,
         "Database requires newer codebot. Upgrade the CLI and restart the server"
     );
     let migrated = matches!(version, 1 | 2);
@@ -271,7 +271,15 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
             ensure!(indexed.is_some(), "INDEX_MISSING: run codebot index");
             ensure!((1..=200).contains(&limit), "Invalid limit");
             let token = query_path_token(&symbol);
-            let ordering = "ORDER BY CASE WHEN name=?2 OR qualified=?2 THEN 0 ELSE 1 END,
+            // A qualified suffix always ends in the definition's leaf name.
+            // Keeping that leaf in the WHERE clause lets SQLite use the name
+            // index instead of scanning every symbol for a leading-wildcard
+            // qualified-name match.
+            let qualified_leaf = symbol
+                .rsplit('.')
+                .find(|part| !part.is_empty())
+                .unwrap_or(symbol.as_str());
+            let ordering = "ORDER BY CASE WHEN name=?2 OR qualified=?2 OR qualified LIKE '%.'||?2 THEN 0 ELSE 1 END,
                 CASE WHEN
                     instr('/'||lower(path)||'/','/test/')>0 OR
                     instr('/'||lower(path)||'/','/tests/')>0 OR
@@ -297,6 +305,13 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
                     instr('/'||lower(path),'/test_')>0
                 THEN 1 ELSE 0 END,
                 CASE WHEN ?6<>'' AND instr(lower(path),?6)>0 THEN 0 ELSE 1 END,
+                CASE WHEN kind='heading' THEN 1 ELSE 0 END,
+                CASE
+                    WHEN instr('/'||lower(path),'/'||lower(?2)||'.')=0 THEN 1
+                    WHEN instr(substr('/'||lower(path),instr('/'||lower(path),'/'||lower(?2)||'.')+length(?2)+2),'.')>0 THEN 2
+                    ELSE 0
+                END,
+                CASE WHEN kind IN ('class','struct','interface','enum','union','type','type_alias','contract') THEN start-end ELSE 0 END,
                 length(path)-length(replace(path,'/','')),
                 CASE WHEN parent IS NULL THEN 0 ELSE 1 END,
                 CASE WHEN parent IS NOT NULL AND instr(lower(path),lower(parent))>0 THEN 0 ELSE 1 END,
@@ -311,7 +326,7 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
                 UNION
                 SELECT s.name,s.kind,f.path,s.start,s.end,f.language,s.parent,s.qualified
                 FROM symbols s JOIN files f ON f.object=s.object
-                WHERE s.qualified=?2 AND f.root=?1
+                WHERE s.name=?7 AND (s.qualified=?2 OR s.qualified LIKE '%.'||?2) AND f.root=?1
                 AND (?4='[]' OR f.language IN (SELECT value FROM json_each(?4)))
                 AND (?5='[]' OR s.kind IN (SELECT value FROM json_each(?5)))
                 UNION
@@ -356,7 +371,7 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
             let lang_filter = serde_json::to_string(&lang)?;
             let kind_filter = serde_json::to_string(&kind)?;
             let fts = fts_query(&symbol);
-            let read_hits = |stmt: &mut rusqlite::Statement| -> Result<Vec<Value>> {
+            let read_hits = |stmt: &mut rusqlite::Statement, exact: bool| -> Result<Vec<Value>> {
                 let mapper = |r: &rusqlite::Row| {
                     if detailed {
                         Ok(json!({
@@ -371,7 +386,20 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
                         }))
                     }
                 };
-                let rows = if stmt.parameter_count() == 7 {
+                let rows = if exact {
+                    stmt.query_map(
+                        params![
+                            root,
+                            &symbol,
+                            limit + 1,
+                            &lang_filter,
+                            &kind_filter,
+                            &token,
+                            qualified_leaf
+                        ],
+                        mapper,
+                    )?
+                } else {
                     stmt.query_map(
                         params![
                             root,
@@ -384,24 +412,19 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
                         ],
                         mapper,
                     )?
-                } else {
-                    stmt.query_map(
-                        params![root, &symbol, limit + 1, &lang_filter, &kind_filter, &token],
-                        mapper,
-                    )?
                 };
                 Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
             };
             let mut hits = {
                 let mut stmt = db.prepare_cached(&exact_sql)?;
-                read_hits(&mut stmt)?
+                read_hits(&mut stmt, true)?
             };
             if hits.len() <= limit as usize {
                 // Exact matches are the fast path, not a reason to hide ordinary
                 // substring matches. When they do not fill the requested page,
                 // rerun the broader query; its ordering keeps exact hits first.
                 let mut stmt = db.prepare_cached(&fuzzy_sql)?;
-                hits = read_hits(&mut stmt)?;
+                hits = read_hits(&mut stmt, false)?;
             }
             let truncated = hits.len() > limit as usize;
             hits.truncate(limit as usize);
@@ -414,12 +437,25 @@ pub fn run(db: &mut Connection, cwd: PathBuf, cmd: Command) -> Result<Value> {
 const PATH_TEST: u8 = 1;
 const PATH_EXAMPLE: u8 = 2;
 const PATH_DOC: u8 = 4;
+const PATH_BUILD: u8 = 8;
 
 fn ask_path_class(path: &str) -> u8 {
     let flat = path.to_lowercase().replace('\\', "/");
     let name = flat.rsplit('/').next().unwrap_or_default();
+    let raw_name = path.rsplit('/').next().unwrap_or_default();
+    let raw_stem = raw_name
+        .rsplit_once('.')
+        .map(|(stem, _)| stem)
+        .unwrap_or(raw_name);
     let lower = format!("/{flat}/");
     let has = |parts: &[&str]| parts.iter().any(|part| lower.contains(part));
+    // JVM and .NET integration-test projects commonly live in directories such
+    // as `Project.Tests` and name classes `SomethingTests.cs`/`SomethingTest.java`.
+    // Neither spelling has the conventional `/tests/` component or `_test` filename.
+    let project_test_path = flat.split('/').any(|part| {
+        part.ends_with(".tests") || part.ends_with(".test") || part.ends_with("-tests")
+    });
+    let camel_test_file = raw_stem.ends_with("Test") || raw_stem.ends_with("Tests");
     let mut class = 0;
     if has(&[
         "/test/",
@@ -434,7 +470,9 @@ fn ask_path_class(path: &str) -> u8 {
         "/benchmark/",
         "/benchmarks/",
         "/__benchmarks__/",
-    ]) || name.starts_with("test_")
+    ]) || project_test_path
+        || camel_test_file
+        || name.starts_with("test_")
         || name.contains("_test.")
         || name.contains(".test.")
         || name.contains(".spec.")
@@ -445,8 +483,15 @@ fn ask_path_class(path: &str) -> u8 {
     if has(&["/example/", "/examples/", "/sample/", "/samples/"]) {
         class |= PATH_EXAMPLE;
     }
-    if has(&["/docs/", "/documentation/"]) {
+    if has(&["/docs/", "/documentation/"])
+        || ["mkdocstrings", "sphinx", "doxygen", "jsdoc"]
+            .iter()
+            .any(|tool| flat.contains(tool))
+    {
         class |= PATH_DOC;
+    }
+    if has(&["/build/", "/builds/"]) {
+        class |= PATH_BUILD;
     }
     class
 }
@@ -458,6 +503,7 @@ fn query_path_class(terms: &[String]) -> u8 {
             "test" | "spec" | "fixture" | "benchmark" => class |= PATH_TEST,
             "example" | "sample" => class |= PATH_EXAMPLE,
             "doc" | "document" | "documentation" | "guide" => class |= PATH_DOC,
+            "build" | "building" => class |= PATH_BUILD,
             _ => (),
         }
     }
@@ -480,7 +526,7 @@ fn importable_leaf_candidate(candidate: &AskCandidate) -> bool {
     // as competitors for a module-leaf import would give an unfair advantage
     // to same-named public helper functions merely because methods are not
     // importable through that syntax.
-    candidate.parent.is_none()
+    let importable_top_level = candidate.parent.is_none()
         && matches!(
             candidate.kind.as_str(),
             "function"
@@ -493,7 +539,41 @@ fn importable_leaf_candidate(candidate: &AskCandidate) -> bool {
                 | "variable"
                 | "type_alias"
                 | "module"
-        )
+        );
+    if importable_top_level {
+        return true;
+    }
+    // Usage-aware resolvers can legitimately identify static, singleton, or
+    // namespace members in several languages. A Java/PHP/C# receiver spelling
+    // such as `Credentials.verify()` or a C++ namespace spelling such as
+    // `project::verify()` is meaningful even though the definition is nested.
+    match candidate.language.as_str() {
+        "java" | "csharp" | "php" | "ruby" => matches!(
+            candidate.kind.as_str(),
+            "function"
+                | "method"
+                | "class"
+                | "interface"
+                | "enum"
+                | "struct"
+                | "constant"
+                | "variable"
+                | "property"
+                | "constructor"
+        ),
+        "c" | "cpp" | "objc" => matches!(
+            candidate.kind.as_str(),
+            "function"
+                | "class"
+                | "struct"
+                | "enum"
+                | "union"
+                | "type_alias"
+                | "constant"
+                | "variable"
+        ),
+        _ => false,
+    }
 }
 
 fn barrel_module_file(path: &str) -> bool {
@@ -806,6 +886,32 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut file_stmt = db.prepare("SELECT path,language FROM files WHERE root=?")?;
+    let dependency_files: Vec<crate::dependencies::FileRow> = file_stmt
+        .query_map([root], |row| {
+            Ok(crate::dependencies::FileRow {
+                path: row.get::<_, String>(0)?,
+                language: row.get::<_, String>(1)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut fact_stmt = db.prepare(
+        "SELECT files.path,files.language,facts.kind,facts.specifier,facts.leaf,facts.alias,facts.qualifier,facts.flags FROM facts JOIN files USING(object) WHERE files.root=?",
+    )?;
+    let dependency_facts: Vec<crate::dependencies::FactRow> = fact_stmt
+        .query_map([root], |row| {
+            Ok(crate::dependencies::FactRow {
+                path: row.get::<_, String>(0)?,
+                language: row.get::<_, String>(1)?,
+                kind: row.get::<_, String>(2)?,
+                specifier: row.get::<_, String>(3)?,
+                leaf: row.get::<_, String>(4)?,
+                alias: row.get::<_, String>(5)?,
+                qualifier: row.get::<_, String>(6)?,
+                flags: row.get::<_, String>(7)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     use rayon::prelude::*;
     let mut candidates: Vec<AskCandidate> = rows_vec
         .into_par_iter()
@@ -945,11 +1051,12 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
     let mut reference_edges: Vec<HashSet<usize>> = vec![HashSet::new(); candidates.len()];
     let mut delegations = vec![0.0f64; candidates.len()];
     for (source_index, source) in candidates.iter().enumerate() {
-        let source_weight = if source.path_class & (PATH_TEST | PATH_EXAMPLE | PATH_DOC) != 0 {
-            0.25
-        } else {
-            1.0
-        };
+        let source_weight =
+            if source.path_class & (PATH_TEST | PATH_EXAMPLE | PATH_DOC | PATH_BUILD) != 0 {
+                0.25
+            } else {
+                1.0
+            };
         let mut mentioned = HashSet::new();
         for (token, _) in &source.tokens {
             // A candidate's own identifier is indexed as lexical evidence for
@@ -990,51 +1097,82 @@ fn build_ask_index(db: &Connection, root: &str, indexed: i64) -> Result<AskIndex
             .push(index);
     }
     let mut import_references = vec![0.0f64; candidates.len()];
-    let mut counted_imports = HashSet::new();
-    for (importer, specifier) in &import_rows {
-        let mut importer_weight =
-            if ask_path_class(importer) & (PATH_TEST | PATH_EXAMPLE | PATH_DOC) != 0 {
-                0.25
+    let mut counted_imports = HashMap::new();
+    if dependency_facts.is_empty() {
+        for (importer, specifier) in &import_rows {
+            let resolved = if matches!(importer.rsplit('.').next(), Some("py" | "pyi" | "pyw")) {
+                resolve_python_import(importer, specifier, &modules)
             } else {
-                1.0
+                resolve_explicit_import(importer, specifier, path_set, &rust_modules)
             };
+            for (target_path, leaf) in resolved {
+                let leaf = compact_whole_identifier(&leaf);
+                let Some(targets) = by_path_whole.get(&(target_path.as_str(), leaf.as_str()))
+                else {
+                    continue;
+                };
+                for target in targets {
+                    if candidates[*target].path != *importer {
+                        counted_imports
+                            .entry((importer.clone(), *target))
+                            .and_modify(|weight: &mut f64| *weight = weight.max(3.0))
+                            .or_insert(3.0);
+                    }
+                }
+            }
+        }
+    } else {
+        let tsconfig = crate::dependencies::load_tsconfig(root);
+        for edge in crate::dependencies::resolve(&dependency_files, &dependency_facts, &tsconfig) {
+            let Some(leaf) = edge.leaf else {
+                continue;
+            };
+            let leaf = compact_whole_identifier(&leaf);
+            let Some(targets) = by_path_whole.get(&(edge.to.as_str(), leaf.as_str())) else {
+                continue;
+            };
+            for target in targets {
+                if candidates[*target].path != edge.from {
+                    counted_imports
+                        .entry((edge.from.clone(), *target))
+                        .and_modify(|weight: &mut f64| *weight = weight.max(edge.weight))
+                        .or_insert(edge.weight);
+                }
+            }
+        }
+    }
+    for ((importer, target), dependency_weight) in counted_imports {
+        let mut importer_weight = if ask_path_class(&importer)
+            & (PATH_TEST | PATH_EXAMPLE | PATH_DOC | PATH_BUILD)
+            != 0
+        {
+            0.25
+        } else {
+            1.0
+        };
         // Package barrels mostly re-export public API names. They are useful
         // dependency metadata, but much weaker evidence that the re-exported
         // function is the behavioral implementation than an ordinary module
         // that imports the leaf for its own operation.
-        if barrel_module_file(importer) {
+        if barrel_module_file(&importer) {
             importer_weight *= 0.25;
         }
-        let resolved = if matches!(importer.rsplit('.').next(), Some("py" | "pyi" | "pyw")) {
-            resolve_python_import(importer, specifier, &modules)
-        } else {
-            resolve_explicit_import(importer, specifier, path_set, &rust_modules)
-        };
-        for (target_path, leaf) in resolved {
-            let leaf = compact_whole_identifier(&leaf);
-            let Some(targets) = by_path_whole.get(&(target_path.as_str(), leaf.as_str())) else {
-                continue;
-            };
-            for target in targets {
-                if candidates[*target].path == *importer
-                    || !counted_imports.insert((importer.clone(), *target))
-                {
-                    continue;
-                }
-                import_references[*target] += 3.0 * importer_weight;
-                // When the importing file itself defines the same leaf, that
-                // local definition is very often a wrapper, re-export, method
-                // or adaptation layer around the imported implementation. The
-                // directed edge is much stronger than generic import popularity:
-                // it identifies which backing implementation the same-named
-                // local API depends on.
-                if importable_leaf_candidate(&candidates[*target])
-                    && by_path_whole
-                        .get(&(importer.as_str(), leaf.as_str()))
-                        .is_some_and(|local| local.iter().any(|local| *local != *target))
-                {
-                    delegations[*target] += importer_weight;
-                }
+        import_references[target] += dependency_weight * importer_weight;
+        // When the importing file itself defines the same leaf, that local
+        // definition is very often a wrapper, re-export, method or adaptation
+        // layer around the imported implementation. Require at least medium-
+        // confidence dependency evidence; a bare include or package edge is
+        // not enough to infer delegation.
+        if dependency_weight >= 1.8 {
+            // The leaf is recovered through the target candidate: edges are
+            // already constrained to the same compact leaf at this target.
+            let leaf = candidates[target].whole.clone();
+            if importable_leaf_candidate(&candidates[target])
+                && by_path_whole
+                    .get(&(importer.as_str(), leaf.as_str()))
+                    .is_some_and(|local| local.iter().any(|local| *local != target))
+            {
+                delegations[target] += importer_weight;
             }
         }
     }
@@ -1424,20 +1562,77 @@ fn ask_results(
             let mut coverage = 0.0;
             let mut matched = json!({});
             for (index, direct_best) in best.iter().enumerate() {
-                let best = direct_best.max(inherited[match_index][index]);
+                let inherited_best = inherited[match_index][index];
+                let best = direct_best.max(inherited_best);
                 let idf = weighted_frequency[index];
                 score += best * idf;
                 if best > 0.0 {
-                    // Breadth credit is binary: score already rewards match
-                    // strength, while coverage exists to reward breadth.
-                    coverage += idf;
+                    // Breadth credit is binary for the candidate's own evidence.
+                    // Child-member corroboration is deliberately weaker there:
+                    // it already contributes to the raw score and must not let
+                    // a broad container mirror every distinct implementation
+                    // concept merely because it contains many methods.
+                    coverage += idf * if *direct_best > 0.0 { 1.0 } else { 0.35 };
                     matched[terms[index].clone()] = json!((best * 100.0).round() / 100.0);
                 }
+            }
+            // Several query concepts encoded in the same identifier are a
+            // phrase-like signal: `createComposer` is more specific evidence
+            // for creating a Composer object than an unrelated generic
+            // `create` that merely happens to live in a Composer namespace.
+            // The individual parts already contribute their normal score;
+            // add only a bounded fraction of the secondary matches so the
+            // signal rewards precision without double-counting the primary
+            // action at full weight.
+            let mut name_matches: Vec<(usize, f64)> = Vec::new();
+            let name_tokens = lexical_tokens(&candidate.name);
+            for (index, term) in terms.iter().enumerate() {
+                let mut best = 0.0f64;
+                for token in &name_tokens {
+                    best = best.max(token_match(term, token) * 8.0);
+                }
+                if !candidate.whole.is_empty() && *term == candidate.whole {
+                    best = best.max(16.0);
+                }
+                if best > 0.0 {
+                    name_matches.push((index, best));
+                }
+            }
+            // Compound identifiers are persuasive when their parts are mostly
+            // the asked concepts (`DeepClone` for deeply cloned). Extra
+            // unrelated parts (`matched_path_or_any_parents`) dilute that
+            // precision instead of earning the full multi-term bonus. The
+            // compact whole-identifier token is the same parts concatenated,
+            // not an additional concept, so exclude it from the denominator.
+            let specific_tokens: Vec<&String> = name_tokens
+                .iter()
+                .filter(|token| token.as_str() != candidate.whole)
+                .collect();
+            let covered_specific = specific_tokens
+                .iter()
+                .filter(|token| {
+                    terms.iter()
+                        .any(|term| token_match(term, token) > 0.0)
+                })
+                .count();
+            let compound_precision = if specific_tokens.is_empty() {
+                1.0
+            } else {
+                covered_specific as f64 / specific_tokens.len() as f64
+            };
+            name_matches.sort_by(|a, b| b.1.total_cmp(&a.1));
+            for (index, best) in name_matches.into_iter().skip(1) {
+                score += best * weighted_frequency[index] * 0.4 * compound_precision;
             }
             let coverage = coverage / maximum_coverage;
             let precision = match candidate.kind.as_str() {
                 "class" | "struct" | "trait" => 0.8,
                 "function" | "method" => 1.05,
+                // Aliases, interfaces and namespaces name contracts or structure,
+                // not behavior. Keep them visible without letting them outrank
+                // the implementation merely because their names are precise.
+                "type_alias" | "interface" => 0.45,
+                "module" => 0.35,
                 // Documentation headings and markup are weak evidence for code questions.
                 "heading" | "selector" | "keyframes" => 0.4,
                 "key" => 0.25,
@@ -1619,7 +1814,7 @@ fn ask_results(
                     if lines >= 8 {
                         weight *= 1.15;
                     }
-                    if target_candidate.path_class & (PATH_TEST | PATH_EXAMPLE | PATH_DOC) != 0 {
+                    if target_candidate.path_class & (PATH_TEST | PATH_EXAMPLE | PATH_DOC | PATH_BUILD) != 0 {
                         weight *= 0.25;
                     }
                     if best.is_none_or(|(best_weight, _)| weight > best_weight) {
@@ -1649,10 +1844,24 @@ fn ask_results(
         let mut deduped: Vec<(f64, &AskCandidate, Value)> = Vec::new();
         let mut seen = std::collections::HashSet::new();
         for entry in ranked {
+            // C# partial type declarations are pieces of one logical type even
+            // when they live in separate files (`JsonWriter.cs` and
+            // `JsonWriter.Async.cs`). Keep their methods distinct, but do not
+            // spend multiple result slots on the same container declaration.
+            let dedupe_path = if entry.1.language == "csharp"
+                && matches!(
+                    entry.1.kind.as_str(),
+                    "class" | "struct" | "interface" | "enum"
+                )
+            {
+                ""
+            } else {
+                entry.1.path.as_str()
+            };
             if seen.insert((
                 entry.1.qualified.as_str(),
                 entry.1.kind.as_str(),
-                entry.1.path.as_str(),
+                dedupe_path,
             )) {
                 deduped.push(entry);
             }

@@ -18,13 +18,11 @@ Git supplies tracked and non-ignored untracked paths. codebot skips symlinks, bi
 
 Each refresh is transactional. Failures preserve the previous snapshot. Unchanged checks preserve `indexed_at` and the in-memory ranking cache. A partial refresh leaves other languages for the next full query.
 
-For natural-language retrieval, each definition also stores a bounded weighted vocabulary projection derived from nearby documentation, the signature and sampled implementation and comment text. Import rows can include normalized leaf symbols in supported languages for structural retrieval evidence. These are lexical tokens, weights and import facts, not complete file contents or a resolved call graph. They stay in the local SQLite database and are reused only while the extractor revision is current.
+For natural-language retrieval, each definition also stores a bounded weighted vocabulary projection derived from nearby documentation, the signature and sampled implementation and comment text. Supported languages also store typed syntactic facts for module contexts, imports, exports, includes and bounded type/receiver usage. These are lexical tokens, weights and dependency facts, not complete file contents, inferred types or a resolved call graph. They stay in the local SQLite database and are reused only while the extractor revision is current.
 
-The visualizer adds an import cache to the existing schema. Static imports are cached
-by content hash and resolved separately for each worktree. Restart the server
-and run a full index after upgrading.
+The visualizer and `ask` resolve those cached facts separately for each worktree through the same shared resolver. Restart the server and run a full index after upgrading.
 
-Startup migrates schemas 1–5 to schema 6, preserving registrations and compatible parse objects. Older rows are checked once. Stop the old server before upgrading. Migration is one-way.
+Startup migrates schemas 1–6 to schema 7, preserving registrations and compatible parse objects. Older rows are checked once. Stop the old server before upgrading. Migration is one-way.
 
 | Location | Contents |
 | --- | --- |

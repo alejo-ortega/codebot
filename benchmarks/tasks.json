@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "description": "Natural-language implementation-location tasks for retrieval benchmarks. Targets are acceptable definition spans in the pinned benchmark revisions.",
   "repos": {
     "requests": [
@@ -922,6 +922,13 @@
             "end_line": 79,
             "name": "createHook",
             "kind": "function"
+          },
+          {
+            "path": "packages/runtime-core/src/componentOptions.ts",
+            "start_line": 713,
+            "end_line": 722,
+            "name": "registerLifecycleHook",
+            "kind": "function"
           }
         ]
       },
@@ -1228,6 +1235,1817 @@
             "end_line": 83,
             "name": "check_password",
             "kind": "function"
+          }
+        ]
+      }
+    ],
+    "commons-lang": [
+      {
+        "id": "blank-strings",
+        "question": "how does commons-lang decide whether a string is blank or empty",
+        "targets": [
+          {
+            "path": "src/main/java/org/apache/commons/lang3/StringUtils.java",
+            "start_line": 3607,
+            "end_line": 3615,
+            "name": "isBlank",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/StringUtils.java",
+            "start_line": 3636,
+            "end_line": 3638,
+            "name": "isEmpty",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "null-defaults",
+        "question": "where are default values supplied when an object is null",
+        "targets": [
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ObjectUtils.java",
+            "start_line": 539,
+            "end_line": 542,
+            "name": "defaultIfNull",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ObjectUtils.java",
+            "start_line": 666,
+            "end_line": 668,
+            "name": "getIfNull",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ObjectUtils.java",
+            "start_line": 693,
+            "end_line": 695,
+            "name": "getIfNull",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "argument-validation",
+        "question": "where are method arguments validated for null values and invalid state",
+        "targets": [
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 1088,
+            "end_line": 1090,
+            "name": "notNull",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 1106,
+            "end_line": 1108,
+            "name": "notNull",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 513,
+            "end_line": 517,
+            "name": "isTrue",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 539,
+            "end_line": 543,
+            "name": "isTrue",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 565,
+            "end_line": 569,
+            "name": "isTrue",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 587,
+            "end_line": 591,
+            "name": "isTrue",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 609,
+            "end_line": 613,
+            "name": "isTrue",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 863,
+            "end_line": 865,
+            "name": "notEmpty",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 885,
+            "end_line": 887,
+            "name": "notEmpty",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 908,
+            "end_line": 910,
+            "name": "notEmpty",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 928,
+            "end_line": 934,
+            "name": "notEmpty",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 952,
+            "end_line": 958,
+            "name": "notEmpty",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 976,
+            "end_line": 982,
+            "name": "notEmpty",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 1002,
+            "end_line": 1004,
+            "name": "notEmpty",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/Validate.java",
+            "start_line": 1022,
+            "end_line": 1028,
+            "name": "notEmpty",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "random-strings",
+        "question": "how are random alphanumeric strings generated",
+        "targets": [
+          {
+            "path": "src/main/java/org/apache/commons/lang3/RandomStringUtils.java",
+            "start_line": 525,
+            "end_line": 528,
+            "name": "randomAlphanumeric",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/RandomStringUtils.java",
+            "start_line": 543,
+            "end_line": 546,
+            "name": "randomAlphanumeric",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/RandomStringUtils.java",
+            "start_line": 255,
+            "end_line": 457,
+            "name": "random",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "array-editing",
+        "question": "where are elements added to or removed from arrays",
+        "targets": [
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 240,
+            "end_line": 244,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 277,
+            "end_line": 279,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 303,
+            "end_line": 307,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 341,
+            "end_line": 343,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 367,
+            "end_line": 371,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 406,
+            "end_line": 408,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 433,
+            "end_line": 437,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 471,
+            "end_line": 473,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 497,
+            "end_line": 501,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 535,
+            "end_line": 537,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 561,
+            "end_line": 565,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 599,
+            "end_line": 601,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 635,
+            "end_line": 637,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 661,
+            "end_line": 665,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 678,
+            "end_line": 697,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 731,
+            "end_line": 733,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 757,
+            "end_line": 761,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 797,
+            "end_line": 807,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 839,
+            "end_line": 853,
+            "name": "add",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 5109,
+            "end_line": 5111,
+            "name": "remove",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 5137,
+            "end_line": 5139,
+            "name": "remove",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 5165,
+            "end_line": 5167,
+            "name": "remove",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 5193,
+            "end_line": 5195,
+            "name": "remove",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 5221,
+            "end_line": 5223,
+            "name": "remove",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 5249,
+            "end_line": 5251,
+            "name": "remove",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 5277,
+            "end_line": 5279,
+            "name": "remove",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 5298,
+            "end_line": 5309,
+            "name": "remove",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 5335,
+            "end_line": 5337,
+            "name": "remove",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ArrayUtils.java",
+            "start_line": 5365,
+            "end_line": 5367,
+            "name": "remove",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "class-names",
+        "question": "how are Java class and package names inspected and shortened",
+        "targets": [
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ClassUtils.java",
+            "start_line": 1140,
+            "end_line": 1173,
+            "name": "getShortClassName",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/ClassUtils.java",
+            "start_line": 901,
+            "end_line": 906,
+            "name": "getPackageName",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "boolean-conversion",
+        "question": "where are boolean objects and strings converted or negated",
+        "targets": [
+          {
+            "path": "src/main/java/org/apache/commons/lang3/BooleanUtils.java",
+            "start_line": 522,
+            "end_line": 524,
+            "name": "toBoolean",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/BooleanUtils.java",
+            "start_line": 540,
+            "end_line": 556,
+            "name": "toBoolean",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/BooleanUtils.java",
+            "start_line": 268,
+            "end_line": 273,
+            "name": "negate",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "string-escaping",
+        "question": "where are Java strings escaped and unescaped",
+        "targets": [
+          {
+            "path": "src/main/java/org/apache/commons/lang3/StringEscapeUtils.java",
+            "start_line": 559,
+            "end_line": 561,
+            "name": "escapeJava",
+            "kind": "method"
+          },
+          {
+            "path": "src/main/java/org/apache/commons/lang3/StringEscapeUtils.java",
+            "start_line": 809,
+            "end_line": 811,
+            "name": "unescapeJava",
+            "kind": "method"
+          }
+        ]
+      }
+    ],
+    "newtonsoft": [
+      {
+        "id": "object-serialization",
+        "question": "how are CLR objects serialized into JSON text",
+        "targets": [
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 530,
+            "end_line": 533,
+            "name": "SerializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 546,
+            "end_line": 549,
+            "name": "SerializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 560,
+            "end_line": 567,
+            "name": "SerializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 579,
+            "end_line": 586,
+            "name": "SerializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 600,
+            "end_line": 603,
+            "name": "SerializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 622,
+            "end_line": 627,
+            "name": "SerializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 642,
+            "end_line": 645,
+            "name": "SerializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 665,
+            "end_line": 671,
+            "name": "SerializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonSerializer.cs",
+            "start_line": 1030,
+            "end_line": 1033,
+            "name": "Serialize",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonSerializer.cs",
+            "start_line": 1046,
+            "end_line": 1049,
+            "name": "Serialize",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonSerializer.cs",
+            "start_line": 1062,
+            "end_line": 1065,
+            "name": "Serialize",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonSerializer.cs",
+            "start_line": 1073,
+            "end_line": 1076,
+            "name": "Serialize",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/Serialization/JsonSerializerInternalWriter.cs",
+            "start_line": 63,
+            "end_line": 107,
+            "name": "Serialize",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "object-deserialization",
+        "question": "how is JSON text deserialized back into CLR objects",
+        "targets": [
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 699,
+            "end_line": 702,
+            "name": "DeserializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 716,
+            "end_line": 719,
+            "name": "DeserializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 730,
+            "end_line": 733,
+            "name": "DeserializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 744,
+            "end_line": 747,
+            "name": "DeserializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 801,
+            "end_line": 804,
+            "name": "DeserializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 819,
+            "end_line": 822,
+            "name": "DeserializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 834,
+            "end_line": 841,
+            "name": "DeserializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConvert.cs",
+            "start_line": 855,
+            "end_line": 871,
+            "name": "DeserializeObject",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonSerializer.cs",
+            "start_line": 844,
+            "end_line": 847,
+            "name": "Deserialize",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonSerializer.cs",
+            "start_line": 857,
+            "end_line": 860,
+            "name": "Deserialize",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonSerializer.cs",
+            "start_line": 870,
+            "end_line": 873,
+            "name": "Deserialize",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonSerializer.cs",
+            "start_line": 883,
+            "end_line": 886,
+            "name": "Deserialize",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/Serialization/JsonSerializerInternalReader.cs",
+            "start_line": 146,
+            "end_line": 209,
+            "name": "Deserialize",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "token-reading",
+        "question": "where are JSON tokens read from input text",
+        "targets": [
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextReader.cs",
+            "start_line": 414,
+            "end_line": 464,
+            "name": "Read",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/Linq/JTokenReader.cs",
+            "start_line": 74,
+            "end_line": 102,
+            "name": "Read",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "token-writing",
+        "question": "where are JSON tokens and values written to output text",
+        "targets": [
+          {
+            "path": "Src/Newtonsoft.Json/JsonWriter.cs",
+            "start_line": 499,
+            "end_line": 502,
+            "name": "WriteToken",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonWriter.cs",
+            "start_line": 509,
+            "end_line": 514,
+            "name": "WriteToken",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonWriter.cs",
+            "start_line": 525,
+            "end_line": 635,
+            "name": "WriteToken",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonWriter.cs",
+            "start_line": 641,
+            "end_line": 644,
+            "name": "WriteToken",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonWriter.cs",
+            "start_line": 646,
+            "end_line": 674,
+            "name": "WriteToken",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 392,
+            "end_line": 405,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 440,
+            "end_line": 452,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 464,
+            "end_line": 468,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 475,
+            "end_line": 479,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 485,
+            "end_line": 489,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 496,
+            "end_line": 500,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 506,
+            "end_line": 510,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 516,
+            "end_line": 527,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 533,
+            "end_line": 537,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 543,
+            "end_line": 554,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 560,
+            "end_line": 564,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 570,
+            "end_line": 574,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 581,
+            "end_line": 585,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 591,
+            "end_line": 595,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 601,
+            "end_line": 605,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 612,
+            "end_line": 616,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 622,
+            "end_line": 626,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 632,
+            "end_line": 650,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 668,
+            "end_line": 682,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 689,
+            "end_line": 706,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 725,
+            "end_line": 740,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 746,
+            "end_line": 760,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonTextWriter.cs",
+            "start_line": 766,
+            "end_line": 777,
+            "name": "WriteValue",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/Linq/JTokenWriter.cs",
+            "start_line": 498,
+            "end_line": 542,
+            "name": "WriteToken",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "linq-object-parsing",
+        "question": "how is JSON text parsed into a LINQ JObject tree",
+        "targets": [
+          {
+            "path": "Src/Newtonsoft.Json/Linq/JObject.cs",
+            "start_line": 450,
+            "end_line": 453,
+            "name": "Parse",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/Linq/JObject.cs",
+            "start_line": 468,
+            "end_line": 481,
+            "name": "Parse",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/Linq/JToken.cs",
+            "start_line": 2261,
+            "end_line": 2264,
+            "name": "Parse",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/Linq/JToken.cs",
+            "start_line": 2273,
+            "end_line": 2286,
+            "name": "Parse",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "token-cloning",
+        "question": "where are JSON token trees deeply cloned",
+        "targets": [
+          {
+            "path": "Src/Newtonsoft.Json/Linq/JToken.cs",
+            "start_line": 2526,
+            "end_line": 2529,
+            "name": "DeepClone",
+            "kind": "method"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/Linq/JToken.cs",
+            "start_line": 2536,
+            "end_line": 2539,
+            "name": "DeepClone",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "serializer-configuration",
+        "question": "where are serialization settings configured and copied",
+        "targets": [
+          {
+            "path": "Src/Newtonsoft.Json/JsonSerializerSettings.cs",
+            "start_line": 46,
+            "end_line": 500,
+            "name": "JsonSerializerSettings",
+            "kind": "class"
+          }
+        ]
+      },
+      {
+        "id": "custom-conversion",
+        "question": "where do custom converters adapt types to and from JSON",
+        "targets": [
+          {
+            "path": "Src/Newtonsoft.Json/JsonConverter.cs",
+            "start_line": 37,
+            "end_line": 77,
+            "name": "JsonConverter",
+            "kind": "class"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/JsonConverter.cs",
+            "start_line": 83,
+            "end_line": 148,
+            "name": "JsonConverter",
+            "kind": "class"
+          },
+          {
+            "path": "Src/Newtonsoft.Json/Converters/CustomCreationConverter.cs",
+            "start_line": 39,
+            "end_line": 103,
+            "name": "CustomCreationConverter",
+            "kind": "class"
+          }
+        ]
+      }
+    ],
+    "fmt": [
+      {
+        "id": "format-to-string",
+        "question": "how are format arguments rendered into a string",
+        "targets": [
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 4328,
+            "end_line": 4331,
+            "name": "format",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 4370,
+            "end_line": 4373,
+            "name": "format",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 4320,
+            "end_line": 4325,
+            "name": "vformat",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 4358,
+            "end_line": 4358,
+            "name": "vformat",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "format-to-iterator",
+        "question": "how is formatted output written through an output iterator",
+        "targets": [
+          {
+            "path": "include/fmt/base.h",
+            "start_line": 2815,
+            "end_line": 2818,
+            "name": "format_to",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/base.h",
+            "start_line": 2867,
+            "end_line": 2871,
+            "name": "format_to",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/base.h",
+            "start_line": 2795,
+            "end_line": 2800,
+            "name": "vformat_to",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/base.h",
+            "start_line": 2860,
+            "end_line": 2864,
+            "name": "vformat_to",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 4344,
+            "end_line": 4347,
+            "name": "format_to",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 4335,
+            "end_line": 4340,
+            "name": "vformat_to",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "memory-buffer-growth",
+        "question": "how does the formatting memory buffer grow and resize",
+        "targets": [
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 779,
+            "end_line": 899,
+            "name": "basic_memory_buffer",
+            "kind": "class"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 889,
+            "end_line": 889,
+            "name": "resize",
+            "kind": "method"
+          },
+          {
+            "path": "include/fmt/base.h",
+            "start_line": 1803,
+            "end_line": 1806,
+            "name": "try_resize",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "format-errors",
+        "question": "where are formatting and system errors reported",
+        "targets": [
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 954,
+            "end_line": 957,
+            "name": "format_error",
+            "kind": "class"
+          },
+          {
+            "path": "include/fmt/format-inl.h",
+            "start_line": 1440,
+            "end_line": 1446,
+            "name": "format_system_error",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 4318,
+            "end_line": 4318,
+            "name": "report_system_error",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format-inl.h",
+            "start_line": 1451,
+            "end_line": 1454,
+            "name": "report_system_error",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "print-output",
+        "question": "how is formatted output printed to stdout or files",
+        "targets": [
+          {
+            "path": "include/fmt/base.h",
+            "start_line": 2896,
+            "end_line": 2902,
+            "name": "print",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/base.h",
+            "start_line": 2913,
+            "end_line": 2919,
+            "name": "print",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format-inl.h",
+            "start_line": 1744,
+            "end_line": 1753,
+            "name": "print",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "format-spec-parsing",
+        "question": "where are format specification strings parsed",
+        "targets": [
+          {
+            "path": "include/fmt/base.h",
+            "start_line": 1444,
+            "end_line": 1579,
+            "name": "parse_format_specs",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/base.h",
+            "start_line": 833,
+            "end_line": 888,
+            "name": "parse_context",
+            "kind": "class"
+          }
+        ]
+      },
+      {
+        "id": "range-joining",
+        "question": "how are ranges joined into a formattable view",
+        "targets": [
+          {
+            "path": "include/fmt/ranges.h",
+            "start_line": 811,
+            "end_line": 813,
+            "name": "join",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/ranges.h",
+            "start_line": 830,
+            "end_line": 834,
+            "name": "join",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/ranges.h",
+            "start_line": 846,
+            "end_line": 849,
+            "name": "join",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/ranges.h",
+            "start_line": 861,
+            "end_line": 864,
+            "name": "join",
+            "kind": "function"
+          }
+        ]
+      },
+      {
+        "id": "value-to-string",
+        "question": "how are values converted to their string representation",
+        "targets": [
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 904,
+            "end_line": 909,
+            "name": "to_string",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 4383,
+            "end_line": 4388,
+            "name": "to_string",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 4391,
+            "end_line": 4394,
+            "name": "to_string",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 4398,
+            "end_line": 4403,
+            "name": "to_string",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 2162,
+            "end_line": 2168,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 2176,
+            "end_line": 2181,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 2184,
+            "end_line": 2192,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 2196,
+            "end_line": 2276,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 2280,
+            "end_line": 2299,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 2302,
+            "end_line": 2305,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 2308,
+            "end_line": 2314,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 2320,
+            "end_line": 2334,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 3528,
+            "end_line": 3590,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 3595,
+            "end_line": 3597,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 3600,
+            "end_line": 3604,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 3607,
+            "end_line": 3610,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 3614,
+            "end_line": 3616,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 3624,
+            "end_line": 3626,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 3639,
+            "end_line": 3643,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 3646,
+            "end_line": 3650,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 3660,
+            "end_line": 3662,
+            "name": "write",
+            "kind": "function"
+          },
+          {
+            "path": "include/fmt/format.h",
+            "start_line": 3668,
+            "end_line": 3674,
+            "name": "write",
+            "kind": "function"
+          }
+        ]
+      }
+    ],
+    "composer": [
+      {
+        "id": "factory-bootstrap",
+        "question": "how does Composer create and bootstrap its central application object",
+        "targets": [
+          {
+            "path": "src/Composer/Factory.php",
+            "start_line": 283,
+            "end_line": 470,
+            "name": "createComposer",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Factory.php",
+            "start_line": 626,
+            "end_line": 639,
+            "name": "create",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "dependency-installation",
+        "question": "where are package installation and update operations executed",
+        "targets": [
+          {
+            "path": "src/Composer/Installer.php",
+            "start_line": 264,
+            "end_line": 284,
+            "name": "run",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Installer/InstallationManager.php",
+            "start_line": 475,
+            "end_line": 483,
+            "name": "install",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Installer/InstallationManager.php",
+            "start_line": 182,
+            "end_line": 243,
+            "name": "execute",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Installer/InstallationManager.php",
+            "start_line": 492,
+            "end_line": 522,
+            "name": "update",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "autoload-generation",
+        "question": "how are Composer autoload files generated",
+        "targets": [
+          {
+            "path": "src/Composer/Autoload/AutoloadGenerator.php",
+            "start_line": 177,
+            "end_line": 484,
+            "name": "dump",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Autoload/AutoloadGenerator.php",
+            "start_line": 43,
+            "end_line": 1466,
+            "name": "AutoloadGenerator",
+            "kind": "class"
+          }
+        ]
+      },
+      {
+        "id": "lock-file-state",
+        "question": "how is composer lock-file state read and written",
+        "targets": [
+          {
+            "path": "src/Composer/Package/Locker.php",
+            "start_line": 377,
+            "end_line": 435,
+            "name": "setLockData",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Package/Locker.php",
+            "start_line": 505,
+            "end_line": 571,
+            "name": "lockPackages",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Package/Locker.php",
+            "start_line": 178,
+            "end_line": 225,
+            "name": "getLockedRepository",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Package/Locker.php",
+            "start_line": 350,
+            "end_line": 361,
+            "name": "getLockData",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Package/Locker.php",
+            "start_line": 140,
+            "end_line": 149,
+            "name": "isLocked",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "repository-metadata",
+        "question": "how are package repository metadata and provider files loaded",
+        "targets": [
+          {
+            "path": "src/Composer/Repository/ComposerRepository.php",
+            "start_line": 574,
+            "end_line": 640,
+            "name": "loadPackages",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Repository/ComposerRepository.php",
+            "start_line": 1544,
+            "end_line": 1673,
+            "name": "loadRootServerFile",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Repository/ComposerRepository.php",
+            "start_line": 1831,
+            "end_line": 1933,
+            "name": "fetchFile",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "dependency-solving",
+        "question": "where does Composer solve dependency constraints",
+        "targets": [
+          {
+            "path": "src/Composer/DependencyResolver/Solver.php",
+            "start_line": 201,
+            "end_line": 237,
+            "name": "solve",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/DependencyResolver/Solver.php",
+            "start_line": 24,
+            "end_line": 793,
+            "name": "Solver",
+            "kind": "class"
+          }
+        ]
+      },
+      {
+        "id": "configuration-merging",
+        "question": "how are Composer configuration values merged and resolved",
+        "targets": [
+          {
+            "path": "src/Composer/Config.php",
+            "start_line": 200,
+            "end_line": 347,
+            "name": "merge",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Config.php",
+            "start_line": 365,
+            "end_line": 571,
+            "name": "get",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "console-bootstrap",
+        "question": "how does the Composer console application start and initialize Composer",
+        "targets": [
+          {
+            "path": "src/Composer/Console/Application.php",
+            "start_line": 136,
+            "end_line": 143,
+            "name": "run",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Console/Application.php",
+            "start_line": 195,
+            "end_line": 567,
+            "name": "doRunComposer",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Console/Application.php",
+            "start_line": 673,
+            "end_line": 708,
+            "name": "getComposer",
+            "kind": "method"
+          },
+          {
+            "path": "src/Composer/Console/Application.php",
+            "start_line": 145,
+            "end_line": 193,
+            "name": "doRun",
+            "kind": "method"
+          }
+        ]
+      }
+    ],
+    "jekyll": [
+      {
+        "id": "site-build-pipeline",
+        "question": "how does Jekyll build a site from reading through writing output",
+        "targets": [
+          {
+            "path": "lib/jekyll/site.rb",
+            "start_line": 74,
+            "end_line": 83,
+            "name": "process",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/site.rb",
+            "start_line": 190,
+            "end_line": 198,
+            "name": "generate",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/site.rb",
+            "start_line": 203,
+            "end_line": 215,
+            "name": "render",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/site.rb",
+            "start_line": 228,
+            "end_line": 236,
+            "name": "write",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "content-reading",
+        "question": "how are posts pages static files and collections read from disk",
+        "targets": [
+          {
+            "path": "lib/jekyll/reader.rb",
+            "start_line": 14,
+            "end_line": 22,
+            "name": "read",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/reader.rb",
+            "start_line": 55,
+            "end_line": 80,
+            "name": "read_directories",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/site.rb",
+            "start_line": 180,
+            "end_line": 185,
+            "name": "read",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "document-rendering",
+        "question": "how are documents rendered through converters and layouts",
+        "targets": [
+          {
+            "path": "lib/jekyll/renderer.rb",
+            "start_line": 52,
+            "end_line": 64,
+            "name": "run",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/renderer.rb",
+            "start_line": 70,
+            "end_line": 97,
+            "name": "render_document",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/renderer.rb",
+            "start_line": 150,
+            "end_line": 170,
+            "name": "place_in_layouts",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "markdown-conversion",
+        "question": "where is Markdown converted into HTML",
+        "targets": [
+          {
+            "path": "lib/jekyll/converters/markdown.rb",
+            "start_line": 83,
+            "end_line": 88,
+            "name": "convert",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/converters/markdown/kramdown_parser.rb",
+            "start_line": 108,
+            "end_line": 117,
+            "name": "convert",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/renderer.rb",
+            "start_line": 103,
+            "end_line": 113,
+            "name": "convert",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "publication-rules",
+        "question": "how does Jekyll decide whether a document can be published",
+        "targets": [
+          {
+            "path": "lib/jekyll/publisher.rb",
+            "start_line": 9,
+            "end_line": 11,
+            "name": "publish?",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/publisher.rb",
+            "start_line": 13,
+            "end_line": 15,
+            "name": "hidden_in_the_future?",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/publisher.rb",
+            "start_line": 19,
+            "end_line": 21,
+            "name": "can_be_published?",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "configuration-loading",
+        "question": "how are Jekyll configuration files loaded and validated",
+        "targets": [
+          {
+            "path": "lib/jekyll/configuration.rb",
+            "start_line": 165,
+            "end_line": 183,
+            "name": "read_config_file",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/configuration.rb",
+            "start_line": 191,
+            "end_line": 207,
+            "name": "read_config_files",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/configuration.rb",
+            "start_line": 221,
+            "end_line": 228,
+            "name": "validate",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "collection-documents",
+        "question": "how are collection documents read filtered and ordered",
+        "targets": [
+          {
+            "path": "lib/jekyll/collection.rb",
+            "start_line": 57,
+            "end_line": 70,
+            "name": "read",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/collection.rb",
+            "start_line": 217,
+            "end_line": 221,
+            "name": "read_document",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/collection.rb",
+            "start_line": 223,
+            "end_line": 231,
+            "name": "sort_docs!",
+            "kind": "method"
+          }
+        ]
+      },
+      {
+        "id": "incremental-regeneration",
+        "question": "how does Jekyll decide which files need regeneration",
+        "targets": [
+          {
+            "path": "lib/jekyll/regenerator.rb",
+            "start_line": 22,
+            "end_line": 35,
+            "name": "regenerate?",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/regenerator.rb",
+            "start_line": 84,
+            "end_line": 101,
+            "name": "modified?",
+            "kind": "method"
+          },
+          {
+            "path": "lib/jekyll/regenerator.rb",
+            "start_line": 106,
+            "end_line": 114,
+            "name": "add_dependency",
+            "kind": "method"
           }
         ]
       }

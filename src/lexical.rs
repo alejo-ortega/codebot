@@ -40,6 +40,7 @@ pub(crate) fn stem(token: &str) -> String {
     }
     match token.as_str() {
         "sent" => "send".into(),
+        "written" => "writ".into(),
         "built" => "build".into(),
         "made" => "make".into(),
         "configuration" | "configur" => "config".into(),
@@ -57,6 +58,7 @@ pub(crate) fn stem(token: &str) -> String {
         "generation" => "generat".into(),
         "evaluation" => "evaluat".into(),
         "resolution" => "resolv".into(),
+        "specification" | "specifications" => "spec".into(),
         "injection" => "inject".into(),
         "serialization" => "serializ".into(),
         "mutation" => "mutat".into(),
@@ -254,8 +256,6 @@ pub(crate) const NATURAL_STOPWORDS: &[&str] = &[
 ];
 
 const PROGRAM_STOPWORDS: &[&str] = &[
-    "arg",
-    "args",
     "async",
     "await",
     "break",
@@ -294,8 +294,6 @@ const PROGRAM_STOPWORDS: &[&str] = &[
     "none",
     "null",
     "package",
-    "param",
-    "params",
     "private",
     "protected",
     "pub",
@@ -315,7 +313,6 @@ const PROGRAM_STOPWORDS: &[&str] = &[
     "trait",
     "true",
     "try",
-    "type",
     "unsafe",
     "use",
     "using",

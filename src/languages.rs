@@ -256,19 +256,20 @@ mod tests {
                 "import os\nimport pkg.utils as utils\nfrom pkg.crypto import verify_credentials, make_token as make\nfrom .local import helper\n",
             )
             .unwrap();
-        for expected in [
-            "os",
-            "pkg.utils",
-            "pkg.crypto",
-            "pkg.crypto.verify_credentials",
-            "pkg.crypto.make_token",
-            ".local",
-            ".local.helper",
+        for (specifier, leaf, alias) in [
+            ("os", "", ""),
+            ("pkg.utils", "", "utils"),
+            ("pkg.crypto", "verify_credentials", ""),
+            ("pkg.crypto", "make_token", "make"),
+            (".local", "helper", ""),
         ] {
             assert!(
-                parser.imports.iter().any(|specifier| specifier == expected),
-                "{expected}: {:?}",
-                parser.imports
+                parser.facts.iter().any(|fact| fact.kind == "import"
+                    && fact.specifier == specifier
+                    && fact.leaf == leaf
+                    && fact.alias == alias),
+                "{specifier} {leaf} {alias}: {:?}",
+                parser.facts
             );
         }
     }

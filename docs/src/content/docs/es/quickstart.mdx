@@ -40,7 +40,7 @@ El instalador verifica la descarga y guarda `codebot` en `~/.local/bin`. Si la t
 Para elegir la versión o el directorio de instalación, define `CODEBOT_VERSION` o `CODEBOT_INSTALL_DIR`. Por ejemplo, en Bash:
 
 ```sh wrap
-curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.7.2 CODEBOT_INSTALL_DIR=~/bin bash
+curl -fsSL https://codebot.alejo-ortega.xyz/install.sh | CODEBOT_VERSION=0.8.0 CODEBOT_INSTALL_DIR=~/bin bash
 ```
 
 En un Mac, compila codebot desde el código fuente. Instala la versión estable de Rust, un compilador de C y Make. Luego ejecuta `cargo install --locked --path .` desde la raíz del [repositorio de codebot](https://github.com/alejo-ortega/codebot).
@@ -180,7 +180,7 @@ codebot detecta los nuevos árboles de trabajo vinculados de repositorios regist
 
 ## Explora el proyecto en el navegador
 
-Ejecuta `codebot visualize` para abrir un mapa local en un navegador con WebGL. Pulsa **Ctrl+K** (**Cmd+K** en macOS) para buscar un archivo o una definición. Haz doble clic en un archivo JavaScript o TypeScript para ver qué archivos importa y cuáles lo importan.
+Ejecuta `codebot visualize` para abrir un mapa local en un navegador con WebGL. Pulsa **Ctrl+K** (**Cmd+K** en macOS) para buscar un archivo o una definición. Haz doble clic en un archivo de un lenguaje con resolución de dependencias para ver los archivos indexados de los que depende y los que dependen de él.
 
 Pulsa el nombre del árbol para cambiar entre árboles indexados agrupados por repositorio. Usa **Ask** para buscar definiciones relevantes en el árbol seleccionado y pulsa un resultado para ubicarlo en el mapa. Recarga la página para ver los cambios guardados. Pulsa **Ctrl+C** para cerrar el visor.
 

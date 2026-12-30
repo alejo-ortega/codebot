@@ -57,6 +57,38 @@ fn git(dir: &Path, args: &[&str]) -> Vec<u8> {
     out.stdout
 }
 
+fn assert_imported_implementation_wins(
+    root_name: &str,
+    files: &[(&str, &str)],
+    question: &str,
+    implementation: &str,
+    decoy: &str,
+) {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join(root_name);
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init"]);
+    for (path, source) in files {
+        let path = repo.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    }
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", question, "--limit", "6"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], implementation, "{results:?}");
+    let implementation_rank = results
+        .iter()
+        .position(|hit| hit["path"] == implementation)
+        .unwrap();
+    let decoy_rank = results.iter().position(|hit| hit["path"] == decoy).unwrap();
+    assert!(implementation_rank < decoy_rank, "{results:?}");
+    run(&["stop"]);
+}
+
 #[test]
 fn worktrees_share_parse_results_but_keep_separate_files() {
     let s = Sandbox(tempfile::tempdir().unwrap());
@@ -244,6 +276,29 @@ fn search_combines_exact_and_substring_matches() {
     assert!(names.contains(&"runner"), "{names:?}");
     assert!(names.contains(&"rerun"), "{names:?}");
     assert_eq!(hits["truncated"], false);
+    run(&["stop"]);
+}
+
+#[test]
+fn exact_search_prefers_top_level_definitions_over_longer_methods() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("ordering");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(repo.join("api.py"), "def request():\n    pass\n").unwrap();
+    let long_body = ["        pass"].repeat(30).join("\n");
+    fs::write(
+        repo.join("session.py"),
+        format!("class Session:\n    def request(self):\n{long_body}\n"),
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["search", "request", "--limit", "2"]);
+    assert_eq!(hits["results"][0]["path"], "api.py");
+    assert_eq!(hits["results"][1]["path"], "session.py");
     run(&["stop"]);
 }
 
@@ -516,6 +571,28 @@ fn ask_ranks_relevant_definitions_without_overmatching() {
 }
 
 #[test]
+fn search_matches_qualified_names_by_namespace_suffix() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("qualifiedsuffix");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("JsonTextReader.cs"),
+        "namespace Newtonsoft.Json;\npublic class JsonTextReader {\n    public bool Read() { return true; }\n    public bool ReadString() { return true; }\n}\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["search", "JsonTextReader.Read", "--limit", "5"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["name"], "Read", "{results:?}");
+    assert_eq!(results[0]["start_line"], 3, "{results:?}");
+    run(&["stop"]);
+}
+
+#[test]
 fn ask_prefers_broad_implementation_evidence_over_interface_collisions() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("rankingevidence");
@@ -542,6 +619,83 @@ fn ask_prefers_broad_implementation_evidence_over_interface_collisions() {
         "QuerySet",
         "{}",
         serde_json::to_string_pretty(&hits).unwrap()
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn exact_search_prefers_code_definitions_over_same_named_headings() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("headingcollision");
+    fs::create_dir_all(repo.join("doc")).unwrap();
+    fs::create_dir_all(repo.join("src")).unwrap();
+    git(&repo, &["init"]);
+    fs::write(repo.join("doc/config.md"), "# Config\n\nDocumentation.\n").unwrap();
+    fs::write(repo.join("src/Config.php"), "<?php\nclass Config {}\n").unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["search", "Config", "--limit", "2"]);
+    assert_eq!(hits["results"][0]["path"], "src/Config.php");
+    assert_eq!(hits["results"][1]["path"], "doc/config.md");
+    run(&["stop"]);
+}
+
+#[test]
+fn search_starts_after_attributes_and_prefers_richer_partial_implementations() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("partialdefinitions");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init"]);
+    fs::write(
+        repo.join("JsonReader.Async.cs"),
+        "namespace Acme;\npublic partial class JsonReader { void ReadAsyncMarker() {} }\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("JsonReader.cs"),
+        "namespace Acme;\n[Marker]\n[Other]\npublic partial class JsonReader {\n    void Read() {}\n    void Close() {}\n    void Reset() {}\n}\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["search", "JsonReader", "--limit", "5"]);
+    let results = hits["results"].as_array().unwrap();
+    assert_eq!(results[0]["path"], "JsonReader.cs", "{results:?}");
+    assert_eq!(results[0]["start_line"], 4, "{results:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn exact_search_prefers_canonical_file_for_longer_partial_type_parts() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("partialcanonical");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init"]);
+    let async_members = (0..12)
+        .map(|index| format!("    void WriteAsync{index}() {{}}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(
+        repo.join("JsonWriter.Async.cs"),
+        format!("namespace Acme;\npublic partial class JsonWriter {{\n{async_members}\n}}\n"),
+    )
+    .unwrap();
+    fs::write(
+        repo.join("JsonWriter.cs"),
+        "namespace Acme;\npublic partial class JsonWriter { void Write() {} }\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    assert_eq!(
+        run(&["search", "JsonWriter", "--limit", "1"])["results"][0]["path"],
+        "JsonWriter.cs"
     );
     run(&["stop"]);
 }
@@ -1128,6 +1282,77 @@ fn migrates_v2_hash_index() {
 }
 
 #[test]
+fn migrates_v6_index_and_uses_legacy_python_imports() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("legacy6");
+    fs::create_dir(&repo).unwrap();
+    git(&repo, &["init"]);
+    write_files(
+        &repo,
+        &[
+            (
+                "crypto/impl.py",
+                "# Verify user credentials for authentication.\ndef verify_credentials():\n    pass\n",
+            ),
+            (
+                "crypto/decoy.py",
+                "# Verify user credentials for authentication.\ndef verify_credentials():\n    pass\n",
+            ),
+            (
+                "app/user.py",
+                "from crypto.impl import verify_credentials\n\ndef login():\n    return verify_credentials()\n",
+            ),
+        ],
+    );
+    let dir = s.0.path().join(".local/share/codebot");
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.recursive(true).create(&dir).unwrap();
+    let root = String::from_utf8(git(&repo, &["rev-parse", "--show-toplevel"])).unwrap();
+    let root = root.trim_end();
+    let project = format!("{root}/.git");
+    let db = rusqlite::Connection::open(dir.join("graph.sqlite")).unwrap();
+    db.execute_batch(include_str!("../src/schema.sql")).unwrap();
+    db.execute_batch("DROP TABLE facts; PRAGMA user_version=6;")
+        .unwrap();
+    db.execute("INSERT INTO projects VALUES(?)", [&project])
+        .unwrap();
+    db.execute(
+        "INSERT INTO trees VALUES(?,?,1,0)",
+        rusqlite::params![root, project],
+    )
+    .unwrap();
+    db.execute_batch(
+        "INSERT INTO objects VALUES(1,'legacy:impl'),(2,'legacy:decoy'),(3,'legacy:user');
+        INSERT INTO symbols VALUES
+          (1,'verify_credentials','function',2,3,NULL,'verify_credentials','verify:4 user:4 credentials:4 authentication:4'),
+          (2,'verify_credentials','function',2,3,NULL,'verify_credentials','verify:4 user:4 credentials:4 authentication:4');
+        INSERT INTO imports VALUES(3,'crypto.impl.verify_credentials');",
+    )
+    .unwrap();
+    for (path, object) in [
+        ("crypto/impl.py", 1),
+        ("crypto/decoy.py", 2),
+        ("app/user.py", 3),
+    ] {
+        db.execute(
+            "INSERT INTO files VALUES(?,?,?,'python',NULL,NULL,100,1,'x')",
+            rusqlite::params![root, path, object],
+        )
+        .unwrap();
+    }
+    drop(db);
+
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    let hits = run(&["ask", "where are user credentials verified", "--no-refresh"]);
+    assert_eq!(hits["results"][0]["path"], "crypto/impl.py", "{hits:?}");
+    run(&["stop"]);
+}
+
+#[test]
 fn ask_uses_evidence_and_main_clause_before_time_context() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let repo = s.0.path().join("clauses");
@@ -1241,6 +1466,8 @@ fn visualize_imports_are_resolved_in_each_worktree() {
     let s = Sandbox(tempfile::tempdir().unwrap());
     let root = s.0.path().join("primary");
     fs::create_dir_all(root.join("lib")).unwrap();
+    fs::create_dir_all(root.join("crypto")).unwrap();
+    fs::create_dir_all(root.join("app")).unwrap();
     git(&root, &["init"]);
     fs::write(
         root.join("tsconfig.json"),
@@ -1251,6 +1478,16 @@ fn visualize_imports_are_resolved_in_each_worktree() {
     fs::write(
         root.join("main.ts"),
         "import '@app/a'; import './lib/a'; import 'external'; export function main() {}",
+    )
+    .unwrap();
+    fs::write(
+        root.join("crypto/crypto.go"),
+        "package crypto\nfunc Render() {}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("app/main.go"),
+        "package main\nimport \"visual.test/crypto\"\nfunc main() { crypto.Render() }\n",
     )
     .unwrap();
     git(&root, &["add", "."]);
@@ -1265,7 +1502,7 @@ fn visualize_imports_are_resolved_in_each_worktree() {
         "INDEX_MISSING"
     );
     s.run(&root, &["index"], true);
-    assert_eq!(s.run(&linked, &["index"], true)["cache_hits"], 2);
+    assert_eq!(s.run(&linked, &["index"], true)["cache_hits"], 4);
     let other = s.0.path().join("secondary");
     fs::create_dir(&other).unwrap();
     git(&other, &["init"]);
@@ -1330,21 +1567,50 @@ fn visualize_imports_are_resolved_in_each_worktree() {
         assert!(!valid.contains(dir.to_str().unwrap()));
         parse(&valid)
     };
+    let edge_paths = |graph: &Value| {
+        let files = graph["files"].as_array().unwrap();
+        let mut edges: Vec<(String, String)> = graph["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|edge| {
+                (
+                    files[edge[0].as_u64().unwrap() as usize]["path"]
+                        .as_str()
+                        .unwrap()
+                        .to_owned(),
+                    files[edge[1].as_u64().unwrap() as usize]["path"]
+                        .as_str()
+                        .unwrap()
+                        .to_owned(),
+                )
+            })
+            .collect();
+        edges.sort();
+        edges
+    };
+    let pairs = |expected: &[(&str, &str)]| {
+        let mut edges: Vec<(String, String)> = expected
+            .iter()
+            .map(|(from, to)| (from.to_string(), to.to_string()))
+            .collect();
+        edges.sort();
+        edges
+    };
+    let typescript_and_go = pairs(&[
+        ("app/main.go", "crypto/crypto.go"),
+        ("lib/a.ts", "main.ts"),
+        ("main.ts", "lib/a.ts"),
+    ]);
+    assert_eq!(edge_paths(&snapshot(&root)), typescript_and_go);
     assert_eq!(
-        snapshot(&root)["edges"],
-        serde_json::json!([[0, 1], [1, 0]])
+        edge_paths(&snapshot(&linked)),
+        pairs(&[("app/main.go", "crypto/crypto.go"), ("lib/a.ts", "main.ts"),])
     );
-    assert_eq!(snapshot(&linked)["edges"], serde_json::json!([[0, 1]]));
-    assert_eq!(
-        snapshot(s.0.path())["edges"],
-        serde_json::json!([[0, 1], [1, 0]])
-    );
+    assert_eq!(edge_paths(&snapshot(s.0.path())), typescript_and_go);
     fs::write(linked.join("main.ts"), "import '@app/a'").unwrap();
     s.run(&linked, &["index"], true);
-    assert_eq!(
-        snapshot(&linked)["edges"],
-        serde_json::json!([[0, 1], [1, 0]])
-    );
+    assert_eq!(edge_paths(&snapshot(&linked)), typescript_and_go);
     s.run(&root, &["stop"], true);
 }
 
@@ -1993,4 +2259,1038 @@ fn unchanged_queries_do_not_rewrite_files_and_verify_bypasses_matching_metadata(
         "api.rs"
     );
     run(&["stop"]);
+}
+
+#[test]
+fn ask_uses_wave_one_language_dependencies_to_resolve_same_named_implementations() {
+    let go_implementation = "package crypto\n// Verify user credentials for authentication.\nfunc VerifyCredentials() bool { return true }\n";
+    assert_imported_implementation_wins(
+        "goimportresolution",
+        &[
+            ("crypto/crypto.go", go_implementation),
+            (
+                "decoy/decoy.go",
+                "package decoy\n// Verify user credentials for authentication.\nfunc VerifyCredentials() bool { return true }\n",
+            ),
+            (
+                "app/main.go",
+                "package app\nimport \"acme.test/project/crypto\"\nfunc Login() bool { return crypto.VerifyCredentials() }\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "crypto/crypto.go",
+        "decoy/decoy.go",
+    );
+
+    assert_imported_implementation_wins(
+        "godotimportresolution",
+        &[
+            (
+                "crypto/crypto.go",
+                "package crypto\n// Verify user credentials for authentication.\nfunc VerifyCredentials() bool { return true }\n",
+            ),
+            (
+                "decoy/decoy.go",
+                "package decoy\n// Verify user credentials for authentication.\nfunc VerifyCredentials() bool { return true }\n",
+            ),
+            (
+                "app/main.go",
+                "package app\nimport . \"acme.test/project/crypto\"\nfunc Login() bool { return VerifyCredentials() }\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "crypto/crypto.go",
+        "decoy/decoy.go",
+    );
+
+    let java_implementation = "package com.acme.crypto;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static boolean verifyCredentials() { return true; }\n}\n";
+    assert_imported_implementation_wins(
+        "javaimportresolution",
+        &[
+            ("com/acme/crypto/Credentials.java", java_implementation),
+            (
+                "com/acme/decoy/Credentials.java",
+                "package com.acme.decoy;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static boolean verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "com/acme/app/User.java",
+                "package com.acme.app;\nimport com.acme.crypto.Credentials;\npublic class User {\n    boolean login() { return Credentials.verifyCredentials(); }\n}\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "com/acme/crypto/Credentials.java",
+        "com/acme/decoy/Credentials.java",
+    );
+
+    assert_imported_implementation_wins(
+        "phpimportresolution",
+        &[
+            (
+                "src/Crypto/Credentials.php",
+                "<?php\nnamespace Acme\\Crypto;\nclass Credentials {\n    // Verify user credentials for authentication.\n    public static function verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "src/Decoy/Credentials.php",
+                "<?php\nnamespace Acme\\Decoy;\nclass Credentials {\n    // Verify user credentials for authentication.\n    public static function verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "src/App/User.php",
+                "<?php\nnamespace Acme\\App;\nuse Acme\\Crypto\\Credentials;\nclass User {\n    public function login() { return Credentials::verifyCredentials(); }\n}\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "src/Crypto/Credentials.php",
+        "src/Decoy/Credentials.php",
+    );
+
+    assert_imported_implementation_wins(
+        "rubyimportresolution",
+        &[
+            (
+                "lib/acme/crypto/credentials.rb",
+                "module Acme\n  module Crypto\n    class Credentials\n      # Verify user credentials for authentication.\n      def self.verify_credentials\n        true\n      end\n    end\n  end\nend\n",
+            ),
+            (
+                "lib/acme/decoy/credentials.rb",
+                "module Acme\n  module Decoy\n    class Credentials\n      # Verify user credentials for authentication.\n      def self.verify_credentials\n        true\n      end\n    end\n  end\nend\n",
+            ),
+            (
+                "app/user.rb",
+                "require_relative '../lib/acme/crypto/credentials'\nclass User\n  def login\n    Acme::Crypto::Credentials.verify_credentials\n  end\nend\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "lib/acme/crypto/credentials.rb",
+        "lib/acme/decoy/credentials.rb",
+    );
+
+    assert_imported_implementation_wins(
+        "csharpimportresolution",
+        &[
+            (
+                "Crypto/Credentials.cs",
+                "namespace Acme.Crypto;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static bool VerifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "Decoy/Credentials.cs",
+                "namespace Acme.Decoy;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static bool VerifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "App/User.cs",
+                "using Acme.Crypto;\nnamespace Acme.App;\npublic class User {\n    bool Login() { return Credentials.VerifyCredentials(); }\n}\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "Crypto/Credentials.cs",
+        "Decoy/Credentials.cs",
+    );
+
+    assert_imported_implementation_wins(
+        "cppimportresolution",
+        &[
+            (
+                "include/acme/crypto.h",
+                "#pragma once\nnamespace acme {\n// Verify user credentials for authentication.\ninline bool verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "include/acme/decoy.h",
+                "#pragma once\nnamespace acme {\n// Verify user credentials for authentication.\ninline bool verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "app/user.cpp",
+                "#include \"acme/crypto.h\"\nbool login() { return acme::verifyCredentials(); }\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "include/acme/crypto.h",
+        "include/acme/decoy.h",
+    );
+}
+
+#[test]
+fn ask_uses_dependency_edge_cases_across_wave_one_languages() {
+    let question = "where are user credentials verified";
+
+    assert_imported_implementation_wins(
+        "goaliasresolution",
+        &[
+            (
+                "crypto/crypto.go",
+                "package crypto\n// Verify user credentials for authentication.\nfunc VerifyCredentials() bool { return true }\n",
+            ),
+            (
+                "decoy/decoy.go",
+                "package decoy\n// Verify user credentials for authentication.\nfunc VerifyCredentials() bool { return true }\n",
+            ),
+            (
+                "app/main.go",
+                "package app\nimport secure \"acme.test/project/crypto\"\nfunc Login() bool { return secure.VerifyCredentials() }\n",
+            ),
+        ],
+        question,
+        "crypto/crypto.go",
+        "decoy/decoy.go",
+    );
+
+    let java_implementation = "package com.acme.crypto;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static boolean verifyCredentials() { return true; }\n}\n";
+    assert_imported_implementation_wins(
+        "javastaticwildcardresolution",
+        &[
+            ("com/acme/crypto/Credentials.java", java_implementation),
+            (
+                "com/acme/decoy/Credentials.java",
+                "package com.acme.decoy;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static boolean verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "com/acme/app/User.java",
+                "package com.acme.app;\nimport static com.acme.crypto.Credentials.*;\npublic class User {\n    boolean login() { return verifyCredentials(); }\n}\n",
+            ),
+        ],
+        question,
+        "com/acme/crypto/Credentials.java",
+        "com/acme/decoy/Credentials.java",
+    );
+
+    assert_imported_implementation_wins(
+        "javastaticimportresolution",
+        &[
+            ("com/acme/crypto/Credentials.java", java_implementation),
+            (
+                "com/acme/decoy/Credentials.java",
+                "package com.acme.decoy;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static boolean verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "com/acme/app/User.java",
+                "package com.acme.app;\nimport static com.acme.crypto.Credentials.verifyCredentials;\npublic class User {\n    boolean login() { return verifyCredentials(); }\n}\n",
+            ),
+        ],
+        question,
+        "com/acme/crypto/Credentials.java",
+        "com/acme/decoy/Credentials.java",
+    );
+
+    assert_imported_implementation_wins(
+        "javaobjectcreationresolution",
+        &[
+            (
+                "com/acme/zzz/Credentials.java",
+                "package com.acme.zzz;\n// Verify user credentials for authentication.\npublic class Credentials {\n    public boolean verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "com/acme/aaa/Credentials.java",
+                "package com.acme.aaa;\n// Verify user credentials for authentication.\npublic class Credentials {\n    public boolean verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "com/acme/app/User.java",
+                "package com.acme.app;\nimport com.acme.zzz.Credentials;\npublic class User {\n    boolean login() { return new Credentials().verifyCredentials(); }\n}\n",
+            ),
+        ],
+        question,
+        "com/acme/zzz/Credentials.java",
+        "com/acme/aaa/Credentials.java",
+    );
+
+    assert_imported_implementation_wins(
+        "javasharedfileresolution",
+        &[
+            (
+                "com/acme/crypto/Support.java",
+                "package com.acme.crypto;\nclass Credentials {\n    // Verify user credentials for authentication.\n    static boolean verifyCredentials() { return true; }\n}\npublic class Support {}\n",
+            ),
+            (
+                "com/acme/decoy/Credentials.java",
+                "package com.acme.decoy;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static boolean verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "com/acme/app/User.java",
+                "package com.acme.app;\nimport com.acme.crypto.Credentials;\npublic class User {\n    boolean login() { return Credentials.verifyCredentials(); }\n}\n",
+            ),
+        ],
+        question,
+        "com/acme/crypto/Support.java",
+        "com/acme/decoy/Credentials.java",
+    );
+
+    assert_imported_implementation_wins(
+        "phpgroupuseresolution",
+        &[
+            (
+                "src/Crypto/Credentials.php",
+                "<?php\nnamespace Acme\\Crypto;\nclass Credentials {\n    // Verify user credentials for authentication.\n    public static function verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "src/Decoy/Credentials.php",
+                "<?php\nnamespace Acme\\Decoy;\nclass Credentials {\n    // Verify user credentials for authentication.\n    public static function verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "src/App/User.php",
+                "<?php\nnamespace Acme\\App;\nuse Acme\\Crypto\\{Credentials as AuthCredentials};\nclass User {\n    public function login() { return AuthCredentials::verifyCredentials(); }\n}\n",
+            ),
+        ],
+        question,
+        "src/Crypto/Credentials.php",
+        "src/Decoy/Credentials.php",
+    );
+
+    assert_imported_implementation_wins(
+        "phpincluderesolution",
+        &[
+            (
+                "src/Crypto/Credentials.php",
+                "<?php\nnamespace Acme\\Crypto;\nclass Credentials {\n    // Verify user credentials for authentication.\n    public static function verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "src/Decoy/Credentials.php",
+                "<?php\nnamespace Acme\\Decoy;\nclass Credentials {\n    // Verify user credentials for authentication.\n    public static function verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "app/user.php",
+                "<?php\nrequire_once __DIR__ . '/../src/Crypto/Credentials.php';\nuse Acme\\Crypto\\Credentials;\nclass User {\n    public function login() { return Credentials::verifyCredentials(); }\n}\n",
+            ),
+        ],
+        question,
+        "src/Crypto/Credentials.php",
+        "src/Decoy/Credentials.php",
+    );
+
+    assert_imported_implementation_wins(
+        "rubyrequirelibresolution",
+        &[
+            (
+                "lib/acme/crypto/credentials.rb",
+                "module Acme\n  module Crypto\n    class Credentials\n      # Verify user credentials for authentication.\n      def self.verify_credentials\n        true\n      end\n    end\n  end\nend\n",
+            ),
+            (
+                "lib/acme/decoy/credentials.rb",
+                "module Acme\n  module Decoy\n    class Credentials\n      # Verify user credentials for authentication.\n      def self.verify_credentials\n        true\n      end\n    end\n  end\nend\n",
+            ),
+            (
+                "app/user.rb",
+                "require 'acme/crypto/credentials'\nclass User\n  def login\n    Acme::Crypto::Credentials.verify_credentials\n  end\nend\n",
+            ),
+        ],
+        question,
+        "lib/acme/crypto/credentials.rb",
+        "lib/acme/decoy/credentials.rb",
+    );
+
+    assert_imported_implementation_wins(
+        "csharpstaticresolution",
+        &[
+            (
+                "Crypto/Credentials.cs",
+                "namespace Acme.Crypto;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static bool VerifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "Decoy/Credentials.cs",
+                "namespace Acme.Decoy;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static bool VerifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "App/User.cs",
+                "using static Acme.Crypto.Credentials;\nnamespace Acme.App;\npublic class User {\n    bool Login() { return VerifyCredentials(); }\n}\n",
+            ),
+        ],
+        question,
+        "Crypto/Credentials.cs",
+        "Decoy/Credentials.cs",
+    );
+
+    assert_imported_implementation_wins(
+        "csharpnestednamespacebase-resolution",
+        &[
+            (
+                "zzz/Credentials.cs",
+                "namespace Acme.Parent;\npublic class Credentials {\n}\n",
+            ),
+            (
+                "aaa/Credentials.cs",
+                "namespace Acme.Elsewhere;\npublic class Credentials {\n}\n",
+            ),
+            (
+                "feature/UserCredentials.cs",
+                "namespace Acme.Parent.Feature;\npublic class UserCredentials : Credentials {\n}\n",
+            ),
+        ],
+        "credentials",
+        "zzz/Credentials.cs",
+        "aaa/Credentials.cs",
+    );
+
+    assert_imported_implementation_wins(
+        "csharpaliasresolution",
+        &[
+            (
+                "Crypto/Credentials.cs",
+                "namespace Acme.Crypto;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static bool VerifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "Decoy/Credentials.cs",
+                "namespace Acme.Decoy;\npublic class Credentials {\n    // Verify user credentials for authentication.\n    public static bool VerifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "App/User.cs",
+                "using Creds = Acme.Crypto.Credentials;\nnamespace Acme.App;\npublic class User {\n    bool Login() { return Creds.VerifyCredentials(); }\n}\n",
+            ),
+        ],
+        question,
+        "Crypto/Credentials.cs",
+        "Decoy/Credentials.cs",
+    );
+
+    assert_imported_implementation_wins(
+        "cppsystemincluderesolution",
+        &[
+            (
+                "include/acme/crypto.h",
+                "#pragma once\nnamespace acme {\n// Verify user credentials for authentication.\ninline bool verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "include/acme/decoy.h",
+                "#pragma once\nnamespace acme {\n// Verify user credentials for authentication.\ninline bool verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "app/user.cpp",
+                "#include <acme/crypto.h>\nbool login() { return acme::verifyCredentials(); }\n",
+            ),
+        ],
+        question,
+        "include/acme/crypto.h",
+        "include/acme/decoy.h",
+    );
+
+    assert_imported_implementation_wins(
+        "cpptransitiveincluderesolution",
+        &[
+            (
+                "include/acme/detail.h",
+                "#pragma once\nnamespace acme {\n// Verify user credentials for authentication.\ninline bool verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "include/acme/decoy.h",
+                "#pragma once\nnamespace acme {\n// Verify user credentials for authentication.\ninline bool verifyCredentials() { return true; }\n}\n",
+            ),
+            (
+                "include/acme/public.h",
+                "#pragma once\n#include <acme/detail.h>\n",
+            ),
+            (
+                "app/user.cpp",
+                "#include <acme/public.h>\nbool login() { return acme::verifyCredentials(); }\n",
+            ),
+        ],
+        question,
+        "include/acme/detail.h",
+        "include/acme/decoy.h",
+    );
+
+    assert_imported_implementation_wins(
+        "cpptypeincluderesolution",
+        &[
+            (
+                "include/acme/crypto.h",
+                "#pragma once\nnamespace acme {\n// Verify user credentials for authentication.\nclass Credentials { public: bool verify(); };\n}\n",
+            ),
+            (
+                "include/acme/decoy.h",
+                "#pragma once\nnamespace acme {\n// Verify user credentials for authentication.\nclass Credentials { public: bool verify(); };\n}\n",
+            ),
+            (
+                "app/user.cpp",
+                "#include <acme/crypto.h>\nbool login() { acme::Credentials credentials; return credentials.verify(); }\n",
+            ),
+        ],
+        question,
+        "include/acme/crypto.h",
+        "include/acme/decoy.h",
+    );
+
+    assert_imported_implementation_wins(
+        "tsnamespaceresolution",
+        &[
+            (
+                "src/crypto.ts",
+                "// Verify user credentials for authentication.\nexport function verifyCredentials() { return true }\n",
+            ),
+            (
+                "src/decoy.ts",
+                "// Verify user credentials for authentication.\nexport function verifyCredentials() { return true }\n",
+            ),
+            (
+                "src/user.ts",
+                "import * as crypto from './crypto';\nexport function login() { return crypto.verifyCredentials() }\n",
+            ),
+        ],
+        question,
+        "src/crypto.ts",
+        "src/decoy.ts",
+    );
+
+    assert_imported_implementation_wins(
+        "vueembeddedresolution",
+        &[
+            (
+                "src/crypto.ts",
+                "// Verify user credentials for authentication.\nexport function verifyCredentials() { return true }\n",
+            ),
+            (
+                "src/decoy.ts",
+                "// Verify user credentials for authentication.\nexport function verifyCredentials() { return true }\n",
+            ),
+            (
+                "src/User.vue",
+                "<template><div /></template>\n<script lang=\"ts\">\nimport { verifyCredentials } from './crypto'\nexport function login() { return verifyCredentials() }\n</script>\n",
+            ),
+        ],
+        question,
+        "src/crypto.ts",
+        "src/decoy.ts",
+    );
+}
+
+#[test]
+fn ask_follows_python_barrels_and_typescript_paths_and_defaults() {
+    let question = "where are user credentials verified";
+    assert_imported_implementation_wins(
+        "pythonbarrelreexport",
+        &[
+            (
+                "acme/impl.py",
+                "# Verify user credentials for authentication.\ndef verify_credentials(): return True\n",
+            ),
+            (
+                "acme/decoy.py",
+                "# Verify user credentials for authentication.\ndef verify_credentials(): return True\n",
+            ),
+            ("acme/__init__.py", "from .impl import verify_credentials\n"),
+            (
+                "user.py",
+                "from acme import verify_credentials\ndef login(): return verify_credentials()\n",
+            ),
+        ],
+        question,
+        "acme/impl.py",
+        "acme/decoy.py",
+    );
+
+    assert_imported_implementation_wins(
+        "pythonwildcardbarrelreexport",
+        &[
+            (
+                "acme/impl.py",
+                "# Verify user credentials for authentication.\ndef verify_credentials(): return True\n",
+            ),
+            (
+                "acme/decoy.py",
+                "# Verify user credentials for authentication.\ndef verify_credentials(): return True\n",
+            ),
+            ("acme/__init__.py", "from .impl import *\n"),
+            (
+                "user.py",
+                "from acme import verify_credentials\ndef login(): return verify_credentials()\n",
+            ),
+        ],
+        question,
+        "acme/impl.py",
+        "acme/decoy.py",
+    );
+
+    assert_imported_implementation_wins(
+        "typescripttsconfigpath",
+        &[
+            (
+                "tsconfig.json",
+                r#"{"compilerOptions":{"paths":{"@app/*":["src/*"]}}}
+"#,
+            ),
+            (
+                "src/crypto.ts",
+                "// Verify user credentials for authentication.\nexport function verifyCredentials() { return true }\n",
+            ),
+            (
+                "src/decoy.ts",
+                "// Verify user credentials for authentication.\nexport function verifyCredentials() { return true }\n",
+            ),
+            (
+                "user.ts",
+                "import { verifyCredentials } from '@app/crypto'\nexport function login() { return verifyCredentials() }\n",
+            ),
+        ],
+        question,
+        "src/crypto.ts",
+        "src/decoy.ts",
+    );
+
+    assert_imported_implementation_wins(
+        "typescriptdefaultimport",
+        &[
+            (
+                "src/crypto.ts",
+                "// Verify user credentials for authentication.\nexport default function verifyCredentials() { return true }\n",
+            ),
+            (
+                "src/decoy.ts",
+                "// Verify user credentials for authentication.\nexport default function verifyCredentials() { return true }\n",
+            ),
+            (
+                "src/user.ts",
+                "import verifyCredentials from './crypto'\nexport function login() { return verifyCredentials() }\n",
+            ),
+        ],
+        question,
+        "src/crypto.ts",
+        "src/decoy.ts",
+    );
+}
+
+#[test]
+fn ask_uses_typescript_dynamic_imports() {
+    assert_imported_implementation_wins(
+        "typescriptdynamicnamespace",
+        &[
+            (
+                "src/crypto.ts",
+                "// Verify user credentials for authentication.\nexport function verifyCredentials() { return true }\n",
+            ),
+            (
+                "src/decoy.ts",
+                "// Verify user credentials for authentication.\nexport function verifyCredentials() { return true }\n",
+            ),
+            (
+                "src/user.ts",
+                "export async function login() { const crypto = await import('./crypto'); return crypto.verifyCredentials() }\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "src/crypto.ts",
+        "src/decoy.ts",
+    );
+}
+
+fn write_files(repo: &Path, files: &[(&str, &str)]) {
+    for (path, source) in files {
+        let path = repo.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    }
+}
+
+fn assert_has_symbol(hits: &Value, path: &str, name: &str, kind: &str, parent: Option<&str>) {
+    let results = hits["results"].as_array().unwrap();
+    assert!(
+        results.iter().any(|hit| {
+            hit["path"] == path
+                && hit["name"] == name
+                && hit["kind"] == kind
+                && (parent.is_none() && hit["parent"].is_null()
+                    || parent.is_some_and(|parent| hit["parent"] == parent))
+        }),
+        "missing {path} {name} {kind} {parent:?}: {results:?}"
+    );
+}
+
+#[test]
+fn ask_rewards_multiple_query_concepts_in_one_identifier() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("compoundidentifierranking");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init"]);
+    write_files(
+        &repo,
+        &[
+            (
+                "specific.py",
+                "# Create user objects.\ndef create_user_object():\n    pass\n",
+            ),
+            (
+                "generic.py",
+                "# Create user objects.\ndef create():\n    pass\n",
+            ),
+        ],
+    );
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where are user objects created"]);
+    assert_eq!(hits["results"][0]["path"], "specific.py", "{hits:?}");
+    assert_eq!(hits["results"][0]["name"], "create_user_object", "{hits:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_demotes_build_scripts_without_build_intent() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("buildscriptdemotion");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init"]);
+    write_files(
+        &repo,
+        &[
+            (
+                "src/settings.py",
+                "# Copy serialization settings.\ndef copy_settings():\n    pass\n",
+            ),
+            (
+                "Build/package.py",
+                "# Copy serialization settings.\ndef copy_settings():\n    pass\n",
+            ),
+        ],
+    );
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "where are serialization settings copied"]);
+    assert_eq!(hits["results"][0]["path"], "src/settings.py", "{hits:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_uses_cpp_template_documentation_over_doc_tooling() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("cppdocevidence");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init"]);
+    write_files(
+        &repo,
+        &[
+            (
+                "include/acme/format.h",
+                "#pragma once\nnamespace acme {\n/** Formats arguments according to specifications and returns the result as a string. */\ntemplate <typename... T>\nauto format(format_string<T...> fmt, T&&... args) -> std::string {\n  return vformat(fmt, args...);\n}\n}\n",
+            ),
+            (
+                "support/python/mkdocstrings_handlers/cxx/__init__.py",
+                "def render(node):\n    return str(node)\ndef render_decl(node):\n    return str(node)\n",
+            ),
+        ],
+    );
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&["ask", "how are format arguments rendered into a string"]);
+    assert_eq!(
+        hits["results"][0]["path"], "include/acme/format.h",
+        "{hits:?}"
+    );
+    assert_eq!(hits["results"][0]["name"], "format", "{hits:?}");
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_demotes_dotnet_test_names_and_deduplicates_partial_types() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("dotnetpartial");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init"]);
+    write_files(
+        &repo,
+        &[
+            (
+                "Src/Product/Widget.cs",
+                "namespace Product;\n// Write JSON values as output text.\npublic partial class Widget {\n    // Write JSON values as output text.\n    public void WriteValue() {}\n}\n",
+            ),
+            (
+                "Src/Product/Widget.Async.cs",
+                "namespace Product;\n// Write JSON values as output text.\npublic partial class Widget {\n    public System.Threading.Tasks.Task WriteValueAsync() { return null; }\n}\n",
+            ),
+            (
+                "Src/Product.Tests/WidgetTests.cs",
+                "namespace Product.Tests;\n// Write JSON values as output text.\npublic class WidgetTests {\n    // Write JSON values as output text.\n    public void WriteValue() {}\n}\n",
+            ),
+        ],
+    );
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let hits = run(&[
+        "ask",
+        "where are JSON values written as output text",
+        "--limit",
+        "10",
+    ]);
+    let results = hits["results"].as_array().unwrap();
+    assert!(
+        results
+            .iter()
+            .take(5)
+            .all(|hit| !hit["path"].as_str().unwrap().contains(".Tests")),
+        "{results:?}"
+    );
+    assert_eq!(
+        results
+            .iter()
+            .filter(|hit| hit["kind"] == "class" && hit["name"] == "Widget")
+            .count(),
+        1,
+        "{results:?}"
+    );
+    assert!(
+        results
+            .iter()
+            .take(5)
+            .any(|hit| { hit["path"] == "Src/Product/Widget.cs" && hit["name"] == "WriteValue" }),
+        "{results:?}"
+    );
+    run(&["stop"]);
+}
+
+#[test]
+fn extraction_golden_cases_cover_wave_one_correctness() {
+    let s = Sandbox(tempfile::tempdir().unwrap());
+    let repo = s.0.path().join("extractiongold");
+    fs::create_dir_all(&repo).unwrap();
+    git(&repo, &["init"]);
+    write_files(
+        &repo,
+        &[
+            (
+                "include/acme/widget.h",
+                r#"#pragma once
+class ForwardOnly;
+namespace acme {
+class ACME_API Widget {
+ public:
+  void render();
+};
+inline void acme::Widget::render() {}
+class ACME_SO_VISIBILITY("default") MacroError : public std::runtime_error {};
+}
+"#,
+            ),
+            (
+                "include/acme/plain.h",
+                "#pragma once\nstruct plain_config { int std; };\nint plain_render(int value);\n",
+            ),
+            (
+                "widget.rb",
+                "class Ui::Widget\n  attr_reader :name, :title\n  attr_writer :enabled\n  attr_accessor :count\nend\n",
+            ),
+            (
+                "src/Credentials.php",
+                "<?php\nnamespace Acme\\Crypto;\nclass Credentials {}\n",
+            ),
+            (
+                "sample.go",
+                "package sample\nconst Answer = 42\nvar DefaultName = \"widget\"\ntype Widget struct{}\nfunc (Widget) Render() {}\n",
+            ),
+            (
+                "sample.kt",
+                "package com.acme\ninterface Runner { fun run() }\ntypealias Name = String\nconst val answer = 42\n",
+            ),
+            (
+                "sample.dart",
+                "mixin Walker { void walk() {} }\nclass Widget {\n  Widget();\n  String get name => 'x';\n}\n",
+            ),
+            (
+                "sample.swift",
+                "protocol Runner {\n  func run()\n  var enabled: Bool { get }\n}\nstruct Widget {\n  func render() {}\n}\n",
+            ),
+        ],
+    );
+    let run = |args: &[&str]| s.run(&repo, args, true);
+    run(&["start"]);
+    run(&["add"]);
+    run(&["index"]);
+    let cpp = run(&["search", "", "--lang", "cpp", "--limit", "50"]);
+    assert_has_symbol(
+        &cpp,
+        "include/acme/widget.h",
+        "Widget",
+        "class",
+        Some("acme"),
+    );
+    assert_has_symbol(
+        &cpp,
+        "include/acme/widget.h",
+        "render",
+        "method",
+        Some("acme.Widget"),
+    );
+    assert_eq!(
+        cpp["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|hit| hit["name"] == "render")
+            .count(),
+        1,
+        "{cpp:?}"
+    );
+    assert_has_symbol(
+        &cpp,
+        "include/acme/widget.h",
+        "MacroError",
+        "class",
+        Some("acme"),
+    );
+    assert_eq!(
+        run(&["search", "ForwardOnly", "--lang", "cpp"])["results"],
+        serde_json::json!([])
+    );
+    let c = run(&["search", "", "--lang", "c", "--limit", "50"]);
+    assert_has_symbol(&c, "include/acme/plain.h", "plain_render", "function", None);
+    let ruby = run(&["search", "", "--lang", "ruby", "--limit", "50"]);
+    assert_has_symbol(&ruby, "widget.rb", "Widget", "class", Some("Ui"));
+    assert_has_symbol(&ruby, "widget.rb", "name", "method", Some("Ui.Widget"));
+    assert_has_symbol(&ruby, "widget.rb", "enabled=", "method", Some("Ui.Widget"));
+    assert_has_symbol(&ruby, "widget.rb", "count=", "method", Some("Ui.Widget"));
+    let php = run(&["search", "", "--lang", "php", "--limit", "50"]);
+    assert_has_symbol(
+        &php,
+        "src/Credentials.php",
+        "Credentials",
+        "class",
+        Some("Acme.Crypto"),
+    );
+    let go = run(&["search", "", "--lang", "go", "--limit", "50"]);
+    assert_has_symbol(&go, "sample.go", "Answer", "constant", None);
+    assert_has_symbol(&go, "sample.go", "DefaultName", "variable", None);
+    assert_has_symbol(&go, "sample.go", "Widget", "struct", None);
+    assert_has_symbol(&go, "sample.go", "Render", "method", Some("Widget"));
+    let kotlin = run(&["search", "", "--lang", "kotlin", "--limit", "50"]);
+    assert_has_symbol(&kotlin, "sample.kt", "Runner", "interface", None);
+    assert_has_symbol(&kotlin, "sample.kt", "run", "method", Some("Runner"));
+    assert_has_symbol(&kotlin, "sample.kt", "Name", "type_alias", None);
+    assert_has_symbol(&kotlin, "sample.kt", "answer", "constant", None);
+    let dart = run(&["search", "", "--lang", "dart", "--limit", "50"]);
+    assert_has_symbol(&dart, "sample.dart", "Walker", "interface", None);
+    assert_has_symbol(&dart, "sample.dart", "walk", "method", Some("Walker"));
+    assert_has_symbol(
+        &dart,
+        "sample.dart",
+        "Widget",
+        "constructor",
+        Some("Widget"),
+    );
+    assert_has_symbol(&dart, "sample.dart", "name", "method", Some("Widget"));
+    let swift = run(&["search", "", "--lang", "swift", "--limit", "50"]);
+    assert_has_symbol(&swift, "sample.swift", "Runner", "interface", None);
+    assert_has_symbol(&swift, "sample.swift", "run", "method", Some("Runner"));
+    assert_has_symbol(
+        &swift,
+        "sample.swift",
+        "enabled",
+        "property",
+        Some("Runner"),
+    );
+    assert_has_symbol(&swift, "sample.swift", "Widget", "struct", None);
+    assert_has_symbol(&swift, "sample.swift", "render", "method", Some("Widget"));
+    run(&["stop"]);
+}
+
+#[test]
+fn ask_uses_python_src_layout_and_plain_module_usage() {
+    assert_imported_implementation_wins(
+        "pythonsrclayout",
+        &[
+            (
+                "src/acme/impl.py",
+                "# Verify user credentials for authentication.\ndef verify_credentials(): return True\n",
+            ),
+            (
+                "src/acme/decoy.py",
+                "# Verify user credentials for authentication.\ndef verify_credentials(): return True\n",
+            ),
+            (
+                "src/acme/user.py",
+                "import acme.impl\ndef login(): return acme.impl.verify_credentials()\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "src/acme/impl.py",
+        "src/acme/decoy.py",
+    );
+}
+
+#[test]
+fn ask_uses_typescript_reexports_and_commonjs_dependencies() {
+    assert_imported_implementation_wins(
+        "typescriptreexportbarrel",
+        &[
+            (
+                "src/impl.ts",
+                "// Verify user credentials for authentication.\nexport function verifyCredentials() { return true }\n",
+            ),
+            (
+                "src/decoy.ts",
+                "// Verify user credentials for authentication.\nexport function verifyCredentials() { return true }\n",
+            ),
+            ("src/index.ts", "export * from './impl'\n"),
+            (
+                "src/user.ts",
+                "import { verifyCredentials } from './index'\nexport function login() { return verifyCredentials() }\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "src/impl.ts",
+        "src/decoy.ts",
+    );
+    assert_imported_implementation_wins(
+        "typescriptcjsnamespace",
+        &[
+            (
+                "src/impl.js",
+                "// Verify user credentials for authentication.\nfunction verifyCredentials() { return true }\nmodule.exports = { verifyCredentials }\n",
+            ),
+            (
+                "src/decoy.js",
+                "// Verify user credentials for authentication.\nfunction verifyCredentials() { return true }\nmodule.exports = { verifyCredentials }\n",
+            ),
+            (
+                "src/user.js",
+                "const crypto = require('./impl')\nfunction login() { return crypto.verifyCredentials() }\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "src/impl.js",
+        "src/decoy.js",
+    );
+}
+
+#[test]
+fn ask_uses_rust_workspace_crate_dependencies() {
+    assert_imported_implementation_wins(
+        "rustworkspacecrates",
+        &[
+            (
+                "crates/crypto/src/lib.rs",
+                "// Verify user credentials for authentication.\npub fn verify_credentials() -> bool { true }\n",
+            ),
+            (
+                "crates/decoy/src/lib.rs",
+                "// Verify user credentials for authentication.\npub fn verify_credentials() -> bool { true }\n",
+            ),
+            (
+                "crates/app/src/lib.rs",
+                "use crypto::verify_credentials;\npub fn login() -> bool { verify_credentials() }\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "crates/crypto/src/lib.rs",
+        "crates/decoy/src/lib.rs",
+    );
+
+    assert_imported_implementation_wins(
+        "rustwildcardreexport",
+        &[
+            (
+                "src/crypto.rs",
+                "// Verify user credentials for authentication.\npub fn verify_credentials() -> bool { true }\n",
+            ),
+            (
+                "src/decoy.rs",
+                "// Verify user credentials for authentication.\npub fn verify_credentials() -> bool { true }\n",
+            ),
+            ("src/lib.rs", "pub use crate::crypto::*;\n"),
+            (
+                "src/user.rs",
+                "use crate::verify_credentials;\npub fn login() -> bool { verify_credentials() }\n",
+            ),
+        ],
+        "where are user credentials verified",
+        "src/crypto.rs",
+        "src/decoy.rs",
+    );
 }

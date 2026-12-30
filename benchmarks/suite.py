@@ -15,10 +15,11 @@ exact_rank is the 1-based position of the first line matching any manually verif
 target; file_rank is the first position hitting any target's file. Both feed Hit@1/Hit@5/File@5.
 
 Run:
-  python3 benchmarks/suite.py --repos requests gin ripgrep vue django --trials 3
+  python3 benchmarks/suite.py --repos requests gin ripgrep vue django commons-lang newtonsoft fmt composer jekyll --trials 3
   python3 benchmarks/suite.py --report benchmarks/suite-results.json
 """
 import argparse
+import fcntl
 import json
 import math
 import os
@@ -43,7 +44,7 @@ REPO_CACHE = ROOT / "target/bench-repos"
 
 ALL_TOOLS = ("codebot", "ctags", "rg", "trail", "codegraph", "graphify")
 
-# Pinned OSS repositories spanning 4 languages and ~120 to ~6,815 tracked files.
+# Pinned OSS repositories spanning nine languages and ~120 to ~6,815 tracked files.
 REPOS = {
     "requests": {
         "slug": "psf/requests",
@@ -142,6 +143,119 @@ REPOS = {
         "qualified": {
             "ReactiveEffect.run": ["packages/reactivity/src/effect.ts:150"],
             "ReactiveEffect.stop": ["packages/reactivity/src/effect.ts:182"],
+        },
+    },
+    "commons-lang": {
+        "slug": "apache/commons-lang",
+        "tag": "rel/commons-lang-3.22.0",
+        "sha": "562de6e40e0742f471adefcf05bd4b273d995028",
+        "lang": "java",
+        "edit_file": "src/main/java/org/apache/commons/lang3/BooleanUtils.java",
+        "edit_snippet": "\nclass BenchEditMarkerType { void bench_edit_marker_fn() { } }\n",
+        "bare": {
+            "StringUtils": ["src/main/java/org/apache/commons/lang3/StringUtils.java:142"],
+            "ObjectUtils": ["src/main/java/org/apache/commons/lang3/ObjectUtils.java:64"],
+            "ArrayUtils": ["src/main/java/org/apache/commons/lang3/ArrayUtils.java:61"],
+            "Validate": ["src/main/java/org/apache/commons/lang3/Validate.java:52"],
+            "RandomStringUtils": ["src/main/java/org/apache/commons/lang3/RandomStringUtils.java:81"],
+            "ClassUtils": ["src/main/java/org/apache/commons/lang3/ClassUtils.java:52"],
+            "BooleanUtils": ["src/main/java/org/apache/commons/lang3/BooleanUtils.java:41"],
+            "StringEscapeUtils": ["src/main/java/org/apache/commons/lang3/StringEscapeUtils.java:47"],
+        },
+        "qualified": {
+            "StringUtils.isBlank": ["src/main/java/org/apache/commons/lang3/StringUtils.java:3607"],
+            "ObjectUtils.defaultIfNull": ["src/main/java/org/apache/commons/lang3/ObjectUtils.java:540"],
+        },
+    },
+    "newtonsoft": {
+        "slug": "JamesNK/Newtonsoft.Json",
+        "tag": "13.0.4",
+        "sha": "4e13299d4b0ec96bd4df9954ef646bd2d1b5bf2a",
+        "lang": "csharp",
+        "edit_file": "Src/Newtonsoft.Json/JsonSerializerSettings.cs",
+        "edit_snippet": "\ninternal class BenchEditMarkerType { public void bench_edit_marker_fn() { } }\n",
+        "bare": {
+            "JsonSerializer": ["Src/Newtonsoft.Json/JsonSerializer.cs:49"],
+            "JsonConvert": ["Src/Newtonsoft.Json/JsonConvert.cs:53"],
+            "JsonReader": ["Src/Newtonsoft.Json/JsonReader.cs:41"],
+            "JsonWriter": ["Src/Newtonsoft.Json/JsonWriter.cs:46"],
+            "JObject": ["Src/Newtonsoft.Json/Linq/JObject.cs:56"],
+            "JToken": ["Src/Newtonsoft.Json/Linq/JToken.cs:55"],
+            "JsonTextReader": ["Src/Newtonsoft.Json/JsonTextReader.cs:57"],
+            "JsonSerializerSettings": ["Src/Newtonsoft.Json/JsonSerializerSettings.cs:46"],
+        },
+        "qualified": {
+            "JsonTextReader.Read": ["Src/Newtonsoft.Json/JsonTextReader.cs:414"],
+            "JObject.Parse": [
+                "Src/Newtonsoft.Json/Linq/JObject.cs:450",
+                "Src/Newtonsoft.Json/Linq/JObject.cs:468",
+            ],
+        },
+    },
+    "fmt": {
+        "slug": "fmtlib/fmt",
+        "tag": "12.2.1",
+        "sha": "208219daff58f2a7438f6931cc2ddc358acf33ef",
+        "lang": "cpp",
+        "edit_file": "src/format.cc",
+        "edit_snippet": "\nvoid bench_edit_marker_fn() { }\n",
+        "bare": {
+            "format_error": ["include/fmt/format.h:954"],
+            "basic_memory_buffer": ["include/fmt/format.h:779"],
+            "writer": ["include/fmt/format.h:912"],
+            "string_buffer": ["include/fmt/format.h:934"],
+            "buffer": ["include/fmt/base.h:1746"],
+            "parse_context": ["include/fmt/base.h:833"],
+            "runtime_format_string": ["include/fmt/base.h:2667"],
+            "format_system_error": ["include/fmt/format-inl.h:1440"],
+        },
+        "qualified": {
+            "basic_memory_buffer.resize": ["include/fmt/format.h:889"],
+            "writer.print": ["include/fmt/format.h:926"],
+        },
+    },
+    "composer": {
+        "slug": "composer/composer",
+        "tag": "2.11.4",
+        "sha": "d55fa03e49a8196d671e0a2ad8358b642ae85f2e",
+        "lang": "php",
+        "edit_file": "src/Composer/Config.php",
+        "edit_snippet": "\nfunction bench_edit_marker_fn() { }\n",
+        "bare": {
+            "Application": ["src/Composer/Console/Application.php:57"],
+            "Installer": ["src/Composer/Installer.php:84"],
+            "ComposerRepository": ["src/Composer/Repository/ComposerRepository.php:53"],
+            "Locker": ["src/Composer/Package/Locker.php:38"],
+            "AutoloadGenerator": ["src/Composer/Autoload/AutoloadGenerator.php:43"],
+            "Solver": ["src/Composer/DependencyResolver/Solver.php:24"],
+            "Config": ["src/Composer/Config.php:29"],
+            "Factory": ["src/Composer/Factory.php:53"],
+        },
+        "qualified": {
+            "Installer.run": ["src/Composer/Installer.php:264"],
+            "Factory.createComposer": ["src/Composer/Factory.php:283"],
+        },
+    },
+    "jekyll": {
+        "slug": "jekyll/jekyll",
+        "tag": "v4.4.1",
+        "sha": "1f319fb273b6cdf876bc6edd38d7477935cdda8c",
+        "lang": "ruby",
+        "edit_file": "lib/jekyll/utils.rb",
+        "edit_snippet": "\ndef bench_edit_marker_fn\nend\n",
+        "bare": {
+            "Site": ["lib/jekyll/site.rb:4"],
+            "Page": ["lib/jekyll/page.rb:4"],
+            "Document": ["lib/jekyll/document.rb:4"],
+            "Renderer": ["lib/jekyll/renderer.rb:4"],
+            "Converter": ["lib/jekyll/converter.rb:4"],
+            "Configuration": ["lib/jekyll/configuration.rb:4"],
+            "Collection": ["lib/jekyll/collection.rb:4"],
+            "Plugin": ["lib/jekyll/plugin.rb:4"],
+        },
+        "qualified": {
+            "Site.process": ["lib/jekyll/site.rb:74"],
+            "Renderer.run": ["lib/jekyll/renderer.rb:52"],
         },
     },
     "django": {
@@ -569,7 +683,7 @@ def task_cmd(tool: str, question: str, source: bool = False):
             cmd += ["--source", "--budget", "1500"]
         return cmd
     if tool == "trail":
-        cmd = [NODE / "trail", "ask", question, "--json", "--no-refresh"]
+        cmd = [NODE / "trail", "ask", question, "--json"]
         if source:
             cmd.append("--source")
         return cmd
@@ -807,7 +921,7 @@ def parse_task_candidates(tool: str, stdout: str):
 
             def comment_line(text):
                 stripped = text.lstrip()
-                return stripped.startswith(("//", "/*", "*"))
+                return stripped.startswith(("//", "/*", "*", "#"))
 
             def declaration_matches(name, lines, kind=None):
                 escaped = re.escape(name)
@@ -824,12 +938,28 @@ def parse_task_candidates(tool: str, stdout: str):
                     rf"^\s*func\s+{escaped}\b",
                     rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:const|unsafe|async)\s+)*fn\s+{escaped}\b",
                     rf"^\s*(?:export\s+)?(?:declare\s+)?(?:default\s+)?(?:async\s+)?function\s+{escaped}\b",
+                    # PHP functions and methods always use an explicit keyword.
+                    rf"^\s*(?:(?:public|private|protected|static|abstract|final)\s+)*function\s+{escaped}\b",
+                    # Ruby methods, including singleton methods such as self.make.
+                    rf"^\s*def\s+(?:self\.)?{escaped}\b",
+                    # Java/C#-style methods with a return type and modifiers.
+                    rf"^\s*(?:(?:public|private|protected|internal|static|final|abstract|virtual|override|sealed|async|synchronized|extern)\s+)*(?:<[^;{{}}]+>\s*)?(?!(?:return|new|throw|if|for|while|switch|catch)\b)[A-Za-z_$][\w$<>\[\],.?]*\s+{escaped}\s*\(",
+                    # C++ functions commonly carry templates, inline/export macros,
+                    # references and trailing return types on the declaration line.
+                    rf"^\s*(?:template\s*<[^;{{}}]+>\s*)?(?!(?:return|new|throw|if|for|while|switch|catch)\b)(?:[A-Za-z_][\w:<>~*&]*\s+)+{escaped}\s*\(",
                 ]
                 type_patterns = [
                     rf"^\s*(?:export\s+)?(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?class\s+{escaped}\b",
                     rf"^\s*(?:export\s+)?type\s+{escaped}\b",
                     rf"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:struct|enum|trait|mod|const|static)\s+{escaped}\b",
                     rf"^\s*(?:export\s+)?(?:interface|const|let|var)\s+{escaped}\b",
+                    # JVM, CLR, PHP, Ruby and C++ type declarations. The C++
+                    # pattern permits visibility/export macros between the
+                    # declaration keyword and the type name.
+                    rf"^\s*(?:(?:public|private|protected|internal|abstract|final|sealed|static|partial)\s+)*(?:class|interface|enum|struct|trait)\s+{escaped}\b",
+                    rf"^\s*(?:class|struct)\s+(?:[A-Z][A-Z0-9_]*(?:\([^)]*\))?\s+)*{escaped}\b",
+                    rf"^\s*(?:using\s+{escaped}\s*=|typedef\s+.+\s+{escaped}\s*;)",
+                    rf"^\s*(?:class|module)\s+{escaped}\b",
                 ]
                 # Class/object methods often omit a declaration keyword in
                 # TypeScript and JavaScript. Require method-definition syntax
@@ -846,6 +976,14 @@ def parse_task_candidates(tool: str, stdout: str):
                     # Python and Rust methods are indented inside their owner.
                     rf"^\s+(?:async\s+)?def\s+{escaped}\b",
                     rf"^\s+(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+{escaped}\b",
+                    # Ruby methods, including singleton methods.
+                    rf"^\s+def\s+(?:self\.)?{escaped}\b",
+                    # PHP methods use an explicit function keyword.
+                    rf"^\s+(?:(?:public|private|protected|static|abstract|final)\s+)*function\s+{escaped}\b",
+                    # Java/C# methods carry a return type between modifiers and name.
+                    rf"^\s+(?:(?:public|private|protected|internal|static|final|abstract|virtual|override|sealed|async|synchronized|extern)\s+)*(?:<[^;{{}}]+>\s*)?(?!(?:return|new|throw|if|for|while|switch|catch)\b)[A-Za-z_$][\w$<>\[\],.?]*\s+{escaped}\s*\(",
+                    # C++ methods can carry constexpr/export macros and references.
+                    rf"^\s+(?:template\s*<[^;{{}}]+>\s*)?(?!(?:return|new|throw|if|for|while|switch|catch)\b)(?:[A-Za-z_][\w:<>~*&]*\s+)+{escaped}\s*\(",
                     bare_method,
                 ]
 
@@ -967,6 +1105,8 @@ def parse_task_candidates(tool: str, stdout: str):
                     rf"^\s*impl\s+{escaped}\b",
                     rf"^\s*(?:export\s+)?class\s+{escaped}\b",
                     rf"^\s*(?:export\s+)?(?:struct|interface|trait|type)\s+{escaped}\b",
+                    rf"^\s*(?:(?:public|private|protected|internal|abstract|final|sealed|static|partial)\s+)*(?:class|interface|enum|struct|module)\s+{escaped}\b",
+                    rf"^\s*(?:class|struct)\s+(?:[A-Z][A-Z0-9_]*(?:\([^)]*\))?\s+)*{escaped}\b",
                 ]
                 start_index = None
                 for pattern in scope_patterns:
@@ -1034,7 +1174,7 @@ def parse_task_candidates(tool: str, stdout: str):
             for path, symbols, raw_lines in blocks:
                 extension = path.rsplit(".", 1)[-1].lower() if "." in path else ""
                 lines = raw_lines
-                if extension in {"ts", "tsx", "js", "jsx", "mts", "mjs", "cts", "cjs"}:
+                if extension in {"ts", "tsx", "js", "jsx", "mts", "mjs", "cts", "cjs", "java", "cs", "c", "cc", "cpp", "cxx", "h", "hh", "hpp", "hxx", "php"}:
                     lines = sanitize_c_style(raw_lines)
                 ambiguity_counts = {}
                 for symbol, kind in symbols:
@@ -1234,7 +1374,11 @@ def run_tool_trial(repo_name: str, source: Path, tool: str, trial_idx: int,
                 r_unc = run_measured([NODE / "codegraph", "sync"], work, env, timeout=build_timeout)
                 record("reindex_unchanged", r_unc)
             elif tool == "graphify":
-                r_unc = run_measured([GRAPHIFY, "extract", ".", "--code-only"],
+                # Measure Graphify's incremental refresh interface rather than
+                # penalizing it with a full extraction. Cold and linked-worktree
+                # indexing still use `extract` below; this is the update path a
+                # user is expected to run after the graph already exists.
+                r_unc = run_measured([GRAPHIFY, "update", "."],
                                      work, env, timeout=build_timeout)
                 record("reindex_unchanged", r_unc)
 
@@ -1253,7 +1397,7 @@ def run_tool_trial(repo_name: str, source: Path, tool: str, trial_idx: int,
                 elif tool == "codegraph":
                     r_ed = run_measured([NODE / "codegraph", "sync"], work, env, timeout=build_timeout)
                 elif tool == "graphify":
-                    r_ed = run_measured([GRAPHIFY, "extract", ".", "--code-only"],
+                    r_ed = run_measured([GRAPHIFY, "update", "."],
                                         work, env, timeout=build_timeout)
                 else:
                     r_ed = None
@@ -1562,6 +1706,14 @@ def main():
     if args.report:
         report(json.loads(args.report.read_text()))
         return
+
+    lock_dir = ROOT / "target"
+    lock_dir.mkdir(exist_ok=True)
+    lock_file = (lock_dir / "benchmark-suite.lock").open("w")
+    try:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        parser.error("another benchmarks/suite.py measurement is already running")
 
     if "codebot" in args.tools:
         cargo = shutil.which("cargo") or Path.home() / ".cargo/bin/cargo"
