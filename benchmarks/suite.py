@@ -1701,6 +1701,8 @@ def main():
     parser.add_argument("--lookup-timeout", type=int, default=30)
     parser.add_argument("--task-timeout", type=int, default=60)
     parser.add_argument("--out", type=Path, default=ROOT / "target/suite-results.json")
+    parser.add_argument("--resume", action="store_true",
+                        help="Resume a checkpointed measurement from --out without repeating completed tool trials")
     args = parser.parse_args()
 
     if args.report:
@@ -1725,20 +1727,11 @@ def main():
 
     rng = random.Random(42)
     all_events = []
+    completed_keys = []
+    completed_set = set()
     sources = {r: ensure_repo(r) for r in args.repos}
 
-    for repo_name in args.repos:
-        print(f"\n=== Repository: {repo_name} ({REPOS[repo_name]['slug']} @ {REPOS[repo_name]['tag']}) ===", flush=True)
-        for t in range(1, args.trials + 1):
-            order = rng.sample(args.tools, len(args.tools))
-            for tool in order:
-                ev = run_tool_trial(
-                    repo_name, sources[repo_name], tool, t,
-                    args.build_timeout, args.lookup_timeout, args.task_timeout, rng,
-                )
-                all_events.extend(ev)
-
-    payload = dict(
+    metadata = dict(
         cpu=cpu,
         kernel=platform.release(),
         python=platform.python_version(),
@@ -1753,10 +1746,84 @@ def main():
         task_query_tools=[t for t in args.tools if t in TASK_QUERY_TOOLS],
         task_corpus_version=json.loads((ROOT / "benchmarks/tasks.json").read_text()).get("version"),
         task_count=sum(len(TASKS[repo]) for repo in args.repos),
-        events=all_events,
     )
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(payload, indent=2) + "\n")
+
+    if args.resume:
+        if not args.out.exists():
+            parser.error(f"cannot resume missing measurement file {args.out}")
+        try:
+            previous = json.loads(args.out.read_text())
+        except (OSError, json.JSONDecodeError) as error:
+            parser.error(f"cannot resume unreadable measurement file {args.out}: {error}")
+        comparable = [
+            "cpu", "kernel", "python", "revision", "versions", "repos", "tools", "trials",
+            "build_timeout", "lookup_timeout", "task_timeout", "task_query_tools",
+            "task_corpus_version", "task_count",
+        ]
+        mismatches = [
+            key for key in comparable
+            if previous.get(key) != metadata[key]
+        ]
+        if mismatches:
+            parser.error(
+                "cannot resume measurement with different "
+                + ", ".join(mismatches)
+            )
+        old_completed = previous.get("completed_trials")
+        old_events = previous.get("events")
+        if not isinstance(old_completed, list) or not all(isinstance(key, str) for key in old_completed):
+            parser.error("cannot resume measurement without valid completed_trials checkpoints")
+        if not isinstance(old_events, list):
+            parser.error("cannot resume measurement without an events list")
+        completed_keys = list(dict.fromkeys(old_completed))
+        completed_set = set(completed_keys)
+        all_events = old_events
+        print(
+            f"Resuming {args.out}: {len(completed_keys)} completed tool trials, "
+            f"{len(all_events)} recorded events",
+            flush=True,
+        )
+
+    def write_payload():
+        payload = dict(
+            metadata,
+            completed_trials=completed_keys,
+            events=all_events,
+        )
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        temporary = args.out.with_name(args.out.name + ".tmp")
+        temporary.write_text(json.dumps(payload, indent=2) + "\n")
+        os.replace(temporary, args.out)
+        return payload
+
+    if not args.resume:
+        # Replace any stale artifact before the first trial. An interrupted
+        # checkpoint is then distinguishable from a completed measurement.
+        write_payload()
+
+    for repo_name in args.repos:
+        print(f"\n=== Repository: {repo_name} ({REPOS[repo_name]['slug']} @ {REPOS[repo_name]['tag']}) ===", flush=True)
+        for t in range(1, args.trials + 1):
+            order = rng.sample(args.tools, len(args.tools))
+            for tool in order:
+                key = f"{repo_name}:{t}:{tool}"
+                if key in completed_set:
+                    print(f"  [{repo_name} t{t} {tool:9s}] checkpoint present; skipping", flush=True)
+                    continue
+                # Derive the query order from the trial key rather than the
+                # number of preceding trials. A resumed run therefore follows
+                # the same order as an uninterrupted run.
+                trial_rng = random.Random(f"codebot-benchmark-v1:{repo_name}:{t}:{tool}")
+                ev = run_tool_trial(
+                    repo_name, sources[repo_name], tool, t,
+                    args.build_timeout, args.lookup_timeout, args.task_timeout, trial_rng,
+                )
+                all_events.extend(ev)
+                completed_set.add(key)
+                completed_keys.append(key)
+                write_payload()
+
+    payload = write_payload()
     print(f"\nSaved results to {args.out}\n", flush=True)
     report(payload)
 
