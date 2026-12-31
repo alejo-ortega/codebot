@@ -13,7 +13,7 @@ Un agente de programación puede usar cualquiera de estas seis herramientas desd
 | --- | --- | --- | --- | --- | --- | --- |
 | Consultas de tareas en lenguaje natural | Sí — `ask` ordena definiciones con evidencia léxica ponderada, de implementación y de importación/delegación | No | No | Sí — `ask` ordena nodos con archivo y línea | Sí — `context` reúne código fuente y relaciones relevantes para la tarea | Parcial — `query` compara palabras de las etiquetas, no frases |
 | Búsqueda exacta de símbolos | Sí — `search` muestra primero los nombres exactos | Sí — etiquetas y `readtags` | Parcial — coincidencias de texto, sin distinguir definiciones | Parcial — resultados ordenados, sin coincidencia exacta | Sí — `query` busca símbolos por nombre | Sí — `def` imprime `archivo:línea` exactos |
-| Relaciones de llamadas e importaciones | Parcial — evidencia explícita de importación en Python/JS/TS/Rust y vínculos de receptor/ámbito orientan la recuperación; no hay grafo de llamantes | No | No | Sí — llamantes, referencias y radio de impacto | Sí — grafo de llamadas y análisis de impacto | Sí — llamadas, importaciones y herencia |
+| Relaciones de llamadas e importaciones | Parcial — evidencia determinista de dependencias en Python, Rust, JS/TS, Go, Java, PHP, Ruby, C# y C/C++ orienta la recuperación y el visor; no hay grafo de llamantes ni resolución de tipos | No | No | Sí — llamantes, referencias y radio de impacto | Sí — grafo de llamadas y análisis de impacto | Sí — llamadas, importaciones y herencia |
 | Actualización incremental | Sí — reutiliza los archivos sin cambios | No — el archivo de etiquetas se regenera | Sin índice — cada búsqueda recorre los archivos actuales | Sí — se actualiza cuando el árbol de trabajo cambia | Sí — observador de archivos con sincronización incremental | Sí — `update` y `watch` |
 | Compatibilidad con árboles vinculados | Sí — detecta los árboles de trabajo y comparte el análisis | No | No | No | No | No |
 | Sin conexión y determinista | Sí | Sí | Sí | Sí — el mapa principal; existen extras opcionales con LLM | Sí | Sí para el código — LLM opcional para documentos y medios |
@@ -35,4 +35,4 @@ La verdadera diferencia está en lo que recibes. codebot devuelve una lista comp
 - **CodeGraph** — agentes que necesitan contexto consciente de las rutas de llamada, análisis de impacto y un índice que se mantiene actualizado por MCP.
 - **Graphify** — respuestas en forma de subgrafo limitadas por tokens, cadenas de llamadas y rastreo de importadores o pruebas, con archivos de grafo inspeccionables que puedes versionar o comparar.
 
-Para mediciones de velocidad, precisión, coste de indexado y tamaño de salida en cinco repositorios fijados, consulta las <DocLink page="benchmarks">pruebas de rendimiento</DocLink>.
+Para mediciones de velocidad, precisión, coste de indexado y tamaño de salida en diez repositorios fijados, consulta las <DocLink page="benchmarks">pruebas de rendimiento</DocLink>.

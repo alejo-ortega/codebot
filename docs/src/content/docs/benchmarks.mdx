@@ -17,7 +17,7 @@ import { eventCount } from '../../benchmarks/results';
 
 <AgentEval />
 
-The pilot used one manually selected implementation-location question from each pinned repository and fresh isolated sessions for every arm/trial, with a 300-second agent cap. These are fixed illustrative questions rather than a random sample; use the 40-question CLI suite for retrieval accuracy. Contaminated sessions remain in the denominator and table. ATIF prompt tokens are cumulative model-input tokens across turns; uncached tokens subtract cached prompt tokens but are timing-sensitive and still not billing measurements. The Devin system prompt is constant across arms and dominates small single-turn sessions, so treat this as a controlled pilot rather than a statistically definitive measure of production cost.
+The agent pilot predates the language expansion: it used one manually selected implementation-location question from each of the five original pinned repositories and fresh isolated sessions for every arm/trial, with a 300-second agent cap. These are fixed illustrative questions rather than a random sample; use the 80-question CLI suite for retrieval accuracy. Contaminated sessions remain in the denominator and table. ATIF prompt tokens are cumulative model-input tokens across turns; uncached tokens subtract cached prompt tokens but are timing-sensitive and still not billing measurements. The Devin system prompt is constant across arms and dominates small single-turn sessions, so treat this as a controlled pilot rather than a statistically definitive measure of production cost.
 
 [Choosing a tool](#choosing-a-tool) · [Measuring the right job](#measuring-the-right-job) · [Retrieval limits](#retrieval-limits-shown-by-the-questions) · [Reproduce the results](#reproduce-the-results)
 
@@ -53,7 +53,7 @@ accurately does a tool return the definition's file and line? Natural-language
 retrieval is the job agents more often perform: given a task-shaped question,
 which definition should they open first?
 
-Each repository has eight manually reviewed questions — 40 in total. Because a
+Each repository has eight manually reviewed questions — 80 in total. Because a
 pipeline can legitimately have more than one useful entry point, each question
 has several accepted definition spans. Hit@1 and Hit@5 require an accepted
 line; File@5 is the looser file-only measure. The report separates the first
@@ -118,10 +118,10 @@ returned source.
 
 ## Reproduce the results
 
-Each tool ran against five [pinned repositories](https://github.com/alejo-ortega/codebot/tree/main/benchmarks#2-choose-a-snapshot)
+Each tool ran against ten [pinned repositories](https://github.com/alejo-ortega/codebot/tree/main/benchmarks#2-choose-a-snapshot)
 in shuffled order with fresh checkouts and isolated homes. Each trial used
 eight bare names, two qualified names and two missing names per repository.
-Three trials produced **120 bare lookups per tool** from 40 distinct targets. Each trial also ran 40 task questions per tool in each retrieval mode.
+Three trials produced **240 bare lookups per tool** from 80 distinct targets. Across the ten repositories, each trial number covered 80 task questions per tool in each retrieval mode, for 240 compact and 240 source-bearing attempts per supported tool.
 All <strong>{eventCount} recorded events</strong> completed without unexpected errors or timeouts.
 
 <details>
@@ -129,18 +129,26 @@ All <strong>{eventCount} recorded events</strong> completed without unexpected e
 
 | Tool | Exact lookup tested | Task query tested |
 |---|---|---|
-| codebot 0.7.0 | `search NAME --limit 10 --format locations` with the server running | compact: `ask QUESTION --limit 10`; source: `ask QUESTION --limit 10 --source --budget 1500` |
+| codebot 0.8.0 | `search NAME --limit 10 --format locations` with the server running | compact: `ask QUESTION --limit 10`; source: `ask QUESTION --limit 10 --source --budget 1500` |
 | Universal Ctags 6.1.0 | `readtags` exact match on sorted tags | unsupported |
 | ripgrep 16.0.0 | `rg -nHFw --sort path NAME .` including mentions | unsupported |
-| Trail 0.32.0 | `grep NAME --fixed --json` | compact: `ask QUESTION --json --no-refresh`; source: add `--source` |
+| Trail 0.34.1 | `grep NAME --fixed --json` | compact: `ask QUESTION --json`; source: add `--source` |
 | CodeGraph 1.6.7 | `query NAME --limit 10 --json` | compact: `context QUESTION --format json`; source: `explore QUESTION` |
-| Graphify 0.9.136 | `def NAME` | `query QUESTION --budget 1500` |
+| Graphify 0.9.138 | `def NAME` | `query QUESTION --budget 1500` |
 
 The [runner](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/suite.py)
-deduplicates locations in tool order. A hit requires the expected path and
-declaration line. Vue overloads accept any listed signature or implementation.
+deduplicates locations in tool order. A hit requires a returned line inside
+an accepted definition span. Overloads accept any listed signature or implementation.
 The same dotted query goes to every tool, even if its CLI expects a different
-syntax. Results apply to these commands.
+syntax. Results apply to these commands. They retain each interface's default
+freshness behavior rather than disabling any refresh or staleness check. The
+runner checkpoints completed repository/trial/tool units atomically and can
+resume them with `--resume` after validating the host, revision, versions,
+repositories and task corpus. Cold builds use `codebot index`, a full Ctags
+rebuild, `trail build`,
+`codegraph init` and `graphify extract . --code-only`. Refresh measurements use
+the native update interface where one exists: `codebot index`, a full Ctags
+rebuild, `trail build`, `codegraph sync` and `graphify update .`.
 
 Times include CLI launch and stdout capture. All-repository medians pool
 individual events. P95 uses nearest rank. Cold builds start with empty tool
@@ -169,7 +177,7 @@ For a new Linux run, follow the [tool setup guide](https://github.com/alejo-orte
 The runner writes `target/suite-results.json` by default.
 
 ```sh wrap
-python3 benchmarks/suite.py --repos requests gin ripgrep vue django --trials 3
+python3 benchmarks/suite.py --repos requests gin ripgrep vue django commons-lang newtonsoft fmt composer jekyll --trials 3
 ```
 
 <details>

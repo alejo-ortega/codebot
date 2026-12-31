@@ -157,8 +157,12 @@ añade esto a su `AGENTS.md` o `CLAUDE.md`:
 
 - `ask` compara las palabras de la pregunta con nombres, rutas, documentación,
   firmas, evidencia acotada de implementación y estructura de importaciones y
-  delegación. No entiende el significado: “authentication” no encontrará `login`
-  si el código no los relaciona. Funciona mejor en inglés y con palabras que use el proyecto.
+  delegación. El análisis de dependencias cubre actualmente Python,
+  Rust, JavaScript/TypeScript/TSX —incluidos los scripts incrustados—, Go, Java,
+  PHP, Ruby, C# y C/C++; los demás modos usan recuperación de símbolos y
+  búsqueda léxica sin resolver dependencias. No entiende el significado:
+  “authentication” no encontrará `login` si el código no los relaciona.
+  Funciona mejor en inglés y con palabras que use el proyecto.
 - Añade `--source --budget 1500` para incluir evidencia numerada y acotada en la
   misma respuesta. Los contenedores pueden incluir métodos de implementación `related`, y
   las funciones pequeñas de fábrica o delegación pueden apuntar a la
@@ -204,7 +208,7 @@ la habilidad, actualízala con `codebot skill update` y el mismo `--dir`, o con
 
 ## Pruebas de rendimiento
 
-La comparación fijada cubre cinco repositorios de código abierto y seis
+La comparación fijada cubre diez repositorios de código abierto y seis
 herramientas. Mide la precisión de búsquedas exactas y en lenguaje natural,
 la indexación inicial e incremental, la latencia, la memoria, el tamaño del
 índice, el tamaño de la salida y el coste estimado de la evidencia. Una
@@ -219,14 +223,14 @@ competidor fue 1,6 veces esa cifra. La tabla completa mantiene visibles la
 corrección, la contaminación y la telemetría faltante; estas mediciones
 controladas no son datos de facturación.
 
-En la ejecución fijada actual, con 120 intentos (40 preguntas × 3 repeticiones),
-codebot colocó una definición aceptada en primer lugar en el 70% de los intentos
-y entre las cinco primeras en el 100%; las mejores tasas compactas de un
-competidor fueron 20% y 45%. La búsqueda exacta de nombres logró 100% Hit@1
-con una mediana de 1,8 ms. Las respuestas con código mantuvieron 100% Hit@5,
-con un 77,5% de cobertura estricta y unos 758 tokens estimados de
+En la ejecución fijada actual, con 240 intentos (80 preguntas × 3 repeticiones),
+codebot colocó una definición aceptada en primer lugar en el 66,25% de los intentos
+y entre las cinco primeras en el 96,25%; las mejores tasas compactas de un
+competidor fueron 16,25% y 36,25%. La búsqueda exacta de nombres logró 100% Hit@1
+con una mediana de 6,3 ms. Las respuestas con código mantuvieron 96,25% Hit@5,
+con un 68,75% de cobertura estricta y unos 824 tokens estimados de
 evidencia por respuesta correcta; el coste más bajo de un competidor fue de
-unas 3.520. Lee los [resultados y la metodología
+unas 5.572. Lee los [resultados y la metodología
 completos](https://codebot.alejo-ortega.xyz/benchmarks/) (en inglés) o
 [reproduce las comparaciones](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md).
 

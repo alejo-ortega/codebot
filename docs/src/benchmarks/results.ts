@@ -13,6 +13,11 @@ export const repositories: Record<string, string> = {
   ripgrep: 'ripgrep · Rust · 213 files',
   vue: 'Vue · TypeScript · 700 files',
   django: 'Django · Python · 6,815 files',
+  'commons-lang': 'Commons Lang · Java · 728 files',
+  newtonsoft: 'Newtonsoft.Json · C# · 1,169 files',
+  fmt: 'fmt · C++ · 142 files',
+  composer: 'Composer · PHP · 1,161 files',
+  jekyll: 'Jekyll · Ruby · 812 files',
 };
 
 // The published comparison assumes a complete, successful run. Never silently

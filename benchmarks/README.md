@@ -5,8 +5,8 @@ the work, copy the [agent brief](#agent-brief) into a fresh session.
 
 | Question | Command |
 |---|---|
-| What did the 6-tool, 5-repo suite measure? | `python3 benchmarks/suite.py --report benchmarks/suite-results.json` (offline) |
-| Can I reproduce the full 6-tool suite? | `python3 benchmarks/suite.py --repos requests gin ripgrep vue django --trials 3` (setup below) |
+| What did the 6-tool, 10-repo suite measure? | `python3 benchmarks/suite.py --report benchmarks/suite-results.json` (offline) |
+| Can I reproduce the full 6-tool suite? | `python3 benchmarks/suite.py --repos requests gin ripgrep vue django commons-lang newtonsoft fmt composer jekyll --trials 3` (setup below) |
 | What did the original pilot measure? | `python3 benchmarks/run.py --report benchmarks/pilot.json` (offline) |
 | Can I reproduce the pilot with Ctags and ripgrep? | `python3 benchmarks/run.py` ([requirements and results](https://codebot.alejo-ortega.xyz/benchmarks/)) |
 | What raw output does each graph tool return for one name? | `python3 benchmarks/compare.py --repo requests --tools codebot rg trail graphify codegraph` (setup below) |
@@ -34,7 +34,7 @@ codebase; use `trail` once. No agent installation or `trail init` is needed.
 
 ```sh
 npm install --prefix target/bench-tools/graph --ignore-scripts --no-audit --no-fund \
-  @trailhq/trail-code@0.32.0 @colbymchenry/codegraph@1.6.7
+  @trailhq/trail-code@0.34.1 @colbymchenry/codegraph@1.6.7
 ```
 
 For [Graphify](https://github.com/Graphify-Labs/graphify), enable Python's
@@ -42,7 +42,7 @@ For [Graphify](https://github.com/Graphify-Labs/graphify), enable Python's
 
 ```sh
 python3 -m venv target/bench-tools/graphify
-target/bench-tools/graphify/bin/python -m pip install graphifyy==0.9.136
+target/bench-tools/graphify/bin/python -m pip install graphifyy==0.9.138
 ```
 
 For the full `suite.py` comparison, also build Universal Ctags 6.1.0 and
@@ -51,10 +51,17 @@ GNU Make, Autoconf, Automake and pkg-config, then run from the project root:
 
 ```sh
 python3 -c 'from benchmarks.run import build; build()'
-python3 benchmarks/suite.py --repos requests gin ripgrep vue django --trials 3
+python3 benchmarks/suite.py --repos requests gin ripgrep vue django commons-lang newtonsoft fmt composer jekyll --trials 3
 ```
 
-To check a codebot change quickly, run `python3 benchmarks/suite.py --tools codebot`
+The runner checkpoints the JSON atomically after each completed
+repository/trial/tool unit. If the measurement is interrupted, rerun the same
+command with `--resume` and the same `--out`. It verifies the host, source
+revision, tool versions, repository list, trial count and task corpus before
+reusing completed units; the interrupted unit is repeated. A partial checkpoint
+is not publishable until every expected unit is present.
+
+To check a codebot change quickly, run `python3 benchmarks/suite.py --tools codebot --repos requests gin`
 before and after on the same host. Use `--out target/before.json` and
 `--out target/after.json` to retain both runs. Compare the same targets and
 check edit verification, qualified lookups and missing names alongside timings.
@@ -80,6 +87,11 @@ for third-party packages. No global agent hooks or provider login are required.
 | `gin` | v1.10.0 | ServeHTTP | [gin.go:583](https://github.com/gin-gonic/gin/blob/75ccf94d605a05fe24817fc2f166f6f2959d5cea/gin.go#L583) |
 | `vue` | v3.5.13 | reactive | [packages/reactivity/src/reactive.ts:92](https://github.com/vuejs/core/blob/6eb29d345aa73746207f80c89ee8b37ff7b949c9/packages/reactivity/src/reactive.ts#L92) |
 | `django` | 5.1 | QuerySet | [django/db/models/query.py:293](https://github.com/django/django/blob/373cb3037fe4e67adbac9ac43340391e859aa957/django/db/models/query.py#L293) |
+| `commons-lang` | rel/commons-lang-3.22.0 | StringUtils | [src/main/java/org/apache/commons/lang3/StringUtils.java:142](https://github.com/apache/commons-lang/blob/562de6e40e0742f471adefcf05bd4b273d995028/src/main/java/org/apache/commons/lang3/StringUtils.java#L142) |
+| `newtonsoft` | 13.0.4 | JsonSerializer | [Src/Newtonsoft.Json/JsonSerializer.cs:49](https://github.com/JamesNK/Newtonsoft.Json/blob/4e13299d4b0ec96bd4df9954ef646bd2d1b5bf2a/Src/Newtonsoft.Json/JsonSerializer.cs#L49) |
+| `fmt` | 12.2.1 | format_error | [include/fmt/format.h:954](https://github.com/fmtlib/fmt/blob/208219daff58f2a7438f6931cc2ddc358acf33ef/include/fmt/format.h#L954) |
+| `composer` | 2.11.4 | Installer | [src/Composer/Installer.php:84](https://github.com/composer/composer/blob/d55fa03e49a8196d671e0a2ad8358b642ae85f2e/src/Composer/Installer.php#L84) |
+| `jekyll` | v4.4.1 | Site | [lib/jekyll/site.rb:4](https://github.com/jekyll/jekyll/blob/1f319fb273b6cdf876bc6edd38d7477935cdda8c/lib/jekyll/site.rb#L4) |
 
 Start small. Check that each tool returns useful output before running larger
 repositories. Internet access is needed for cloning. Each invocation verifies
@@ -90,10 +102,12 @@ python3 benchmarks/compare.py --repo requests \
   --tools codebot rg trail graphify codegraph --trials 1 --lookups 2
 ```
 
-For a repeatable series, run sequentially on an otherwise idle machine:
+For a repeatable series, run sequentially on an otherwise idle machine. The
+suite refuses overlapping measured runs because they distort timings; offline
+`--report` inspection remains available while a measurement is active:
 
 ```sh
-for repo in requests ripgrep gin vue django; do
+for repo in requests ripgrep gin vue django commons-lang newtonsoft fmt composer jekyll; do
   python3 benchmarks/compare.py --repo "$repo" \
     --tools codebot rg trail graphify codegraph --trials 5 --lookups 10 \
     || break
@@ -115,7 +129,10 @@ The runner measures wall time through process exit, including output capture.
 
 This uses default repository coverage for each tool. The pilot instead
 restricted languages and gave `rg` a declaration regex. Graph construction
-also does additional work beyond finding definitions.
+also does additional work beyond finding definitions. In the full suite,
+refresh measurements use each tool's native update interface where one exists:
+`codebot index`, a full Ctags rebuild, `trail build`, `codegraph sync` and
+`graphify update .`.
 
 ## 3. Review and share
 
@@ -159,7 +176,7 @@ to `COMMANDS` and update version detection. Test with one trial first.
 Exact-name lookup is only part of the job agents do. Real tasks start with
 questions like "where does the client retry failed requests?", not with a
 symbol. `suite.py` therefore includes eight manually reviewed task questions
-per repository (40 total), stored in `benchmarks/tasks.json`. Each question
+per repository (80 total), stored in `benchmarks/tasks.json`. Each question
 has several acceptable definition spans because preparation, routing or
 evaluation can legitimately begin at more than one definition in a pipeline.
 Review those targets before changing ranking behavior; do not widen them to
@@ -171,12 +188,12 @@ native source-bearing interface exposed by each tool:
 | Tool | Compact task command tested | Source-bearing task command tested |
 |---|---|---|
 | codebot | `ask QUESTION --limit 10` | `ask QUESTION --limit 10 --source --budget 1500` |
-| Trail | `ask QUESTION --json --no-refresh` | `ask QUESTION --json --no-refresh --source` |
+| Trail | `ask QUESTION --json` | `ask QUESTION --json --source` |
 | CodeGraph | `context QUESTION --format json` | `explore QUESTION` |
 | Graphify | `query QUESTION --budget 1500` | `query QUESTION --budget 1500` (no separate source mode) |
 
-A hit requires an accepted definition path and starting line. Hit@1 and
-Hit@5 measure exact accepted-line ranks; File@5 accepts any line in an
+A hit requires a returned line inside an accepted definition span. Hit@1
+and Hit@5 measure exact accepted-span ranks; File@5 accepts any line in an
 accepted file. The report separates the first question (cold retrieval-cache
 cost for codebot) from the warm median, and NL TTFA adds startup,
 registration, cold indexing and the first task query. Ctags and ripgrep have

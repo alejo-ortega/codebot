@@ -54,7 +54,7 @@ Embedded code uses the containing file's language ID and original line numbers. 
 | `java` | Package contexts, normal/static/wildcard imports, same-package types, type, constructor and static-member usage | Classpath and annotation-processed/generated types are unresolved |
 | `php` | Namespaces, normal/group/aliased `use`, object and scoped usage, `include`/`require` file links | Autoloader state, conditional includes and dynamic class names are unresolved |
 | `ruby` | `require` and `require_relative`, repository and `lib/` layouts, constants, nested constants and receiver-method usage | `$LOAD_PATH` mutation, metaprogramming and dynamic constant access are unresolved |
-| `csharp` | Namespace contexts, normal/aliased/static `using`, object, type and member usage, partial-type identity | NuGet/framework sources, reflection and source generators are unresolved |
+| `csharp` | Namespace contexts, normal/aliased/static `using`, object, base-type and member usage, partial-type identity | NuGet/framework sources, reflection and source generators are unresolved |
 | `c`, `cpp`, `objc` | Quoted and angle-bracket includes, include-conditioned qualified and unqualified usage | The preprocessor is not expanded; macro-generated declarations and compile-time include paths are unresolved |
 
 TypeScript and JavaScript embedded in `vue`, `svelte`, `astro` and `html` use the same script dependency extractor while retaining the outer file's language ID and line numbers. Other modes currently provide symbol extraction and lexical retrieval without dependency-aware resolution.

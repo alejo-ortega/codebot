@@ -157,8 +157,11 @@ project. To make codebot the default in a repository, add this to its
 
 - `ask` matches the words in your question against names, paths, documentation,
   signatures, bounded implementation evidence, and import/delegation structure.
-  It doesn’t understand meaning, so “authentication” won’t find `login` unless
-  the code connects them. Questions work best in English with words the project uses.
+  Dependency-aware retrieval currently covers Python, Rust, JavaScript/TypeScript/TSX
+  (including embedded scripts), Go, Java, PHP, Ruby, C# and C/C++; other modes use
+  symbol and lexical retrieval without dependency resolution. It doesn’t understand
+  meaning, so “authentication” won’t find `login` unless the code connects them.
+  Questions work best in English with words the project uses.
 - Add `--source --budget 1500` to include focused line-numbered evidence in the
   same response. Container results can include `related` implementation methods, and
   thin factory or wrapper functions can point to backing implementations;
@@ -203,7 +206,7 @@ used skills.sh.
 
 ## Benchmarks
 
-The pinned comparison covers five open-source repositories and six tools. It
+The pinned comparison covers ten open-source repositories and six tools. It
 measures exact and natural-language retrieval accuracy, cold and incremental
 indexing, latency, memory, index size, output size and modeled evidence cost.
 A controlled Devin CLI/SWE-2.1 Medium evaluation also measures end-to-end agent
@@ -216,13 +219,13 @@ and the lowest competitor median was 1.6×. The full table keeps correctness,
 contamination and missing telemetry visible; these controlled measurements are
 not billing data.
 
-In the current pinned run, across 120 task attempts (40 questions × 3 trials),
-codebot ranked an accepted definition first in 70% of attempts and in the top
-five in 100%; the best competitor compact-mode rates were 20% and 45%. Exact
-name lookup was 100% Hit@1 with a 1.8 ms median. Source-bearing answers kept
-100% Hit@5, with 77.5% strict source completeness and about 758 modeled
+In the current pinned run, across 240 task attempts (80 questions × 3 trials),
+codebot ranked an accepted definition first in 66.25% of attempts and in the top
+five in 96.25%; the best competitor compact-mode rates were 16.25% and 36.25%.
+Exact name lookup was 100% Hit@1 with a 6.3 ms median. Source-bearing answers
+kept 96.25% Hit@5, with 68.75% strict source completeness and about 824 modeled
 evidence tokens per correct answer; the lowest competitor cost was about
-3,520. Read the [full benchmark results and methodology](https://codebot.alejo-ortega.xyz/benchmarks/)
+5,572. Read the [full benchmark results and methodology](https://codebot.alejo-ortega.xyz/benchmarks/)
 or [reproduce the comparisons](https://github.com/alejo-ortega/codebot/blob/main/benchmarks/README.md).
 
 ## Development
