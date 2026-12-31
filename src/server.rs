@@ -156,7 +156,8 @@ pub fn request(command: Command) -> Result<Value> {
 }
 
 pub fn request_at(cwd: PathBuf, command: Command) -> Result<Value> {
-    let lifecycle = matches!(command, Command::Stop | Command::Status);
+    let stopping = matches!(command, Command::Stop);
+    let lifecycle = stopping || matches!(command, Command::Status);
     let stream = match connect()? {
         Some(s) => s,
         None if lifecycle => bail!("SERVER_UNAVAILABLE: server is stopped. Run codebot start"),
@@ -178,8 +179,26 @@ pub fn request_at(cwd: PathBuf, command: Command) -> Result<Value> {
         compatible(&status(stream, Some(Duration::from_secs(30)))?)?;
         connect()?.context("SERVER_UNAVAILABLE: server stopped before request. Retry")?
     };
-    exchange(stream, cwd, command, None)
-        .context("SERVER_UNAVAILABLE: connection lost. Check codebot doctor before retrying")
+    let reply = exchange(stream, cwd, command, None)
+        .context("SERVER_UNAVAILABLE: connection lost. Check codebot doctor before retrying")?;
+    if stopping && reply["ok"] == true {
+        wait_for_socket_removal()?;
+    }
+    Ok(reply)
+}
+
+fn wait_for_socket_removal() -> Result<()> {
+    let path = socket()?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        match is_socket(&path) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+            _ if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(10))
+            }
+            _ => bail!("SERVER_UNAVAILABLE: timed out removing {}", path.display()),
+        }
+    }
 }
 
 fn inspect(dir: &std::path::Path) -> Result<&'static str> {
@@ -332,7 +351,9 @@ fn is_socket(path: &std::path::Path) -> std::io::Result<bool> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::{
         Foundation::INVALID_HANDLE_VALUE,
-        Storage::FileSystem::{FindClose, FindFirstFileW, WIN32_FIND_DATAW},
+        Storage::FileSystem::{
+            FILE_ATTRIBUTE_REPARSE_POINT, FindClose, FindFirstFileW, WIN32_FIND_DATAW,
+        },
         System::SystemServices::IO_REPARSE_TAG_AF_UNIX,
     };
     let name: Vec<_> = path.as_os_str().encode_wide().chain(Some(0)).collect();
@@ -346,7 +367,8 @@ fn is_socket(path: &std::path::Path) -> std::io::Result<bool> {
         }
         FindClose(handle);
     }
-    Ok(data.dwReserved0 == IO_REPARSE_TAG_AF_UNIX)
+    Ok(data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        && data.dwReserved0 == IO_REPARSE_TAG_AF_UNIX)
 }
 
 fn unlink_socket(path: &std::path::Path) -> Result<()> {
@@ -357,6 +379,20 @@ fn unlink_socket(path: &std::path::Path) -> Result<()> {
         Ok(false) => bail!("Refusing to remove non-socket {}", path.display()),
     }
     Ok(())
+}
+
+#[cfg(unix)]
+fn remove_owned_socket(path: &std::path::Path) -> Result<()> {
+    unlink_socket(path)
+}
+
+#[cfg(windows)]
+fn remove_owned_socket(path: &std::path::Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e.into()),
+    }
 }
 
 pub fn serve() -> Result<Value> {
@@ -405,7 +441,7 @@ pub fn serve() -> Result<Value> {
         if stop {
             drop(listener);
             drop(db);
-            unlink_socket(&path)?;
+            remove_owned_socket(&path)?;
             drop(lock);
             let _ = stream.write_all(reply.to_string().as_bytes());
             break;
