@@ -100,8 +100,17 @@ fn log_path() -> Result<PathBuf> {
 }
 
 fn connect() -> Result<Option<UnixStream>> {
+    connect_inner(false)
+}
+
+fn connect_starting() -> Result<Option<UnixStream>> {
+    connect_inner(true)
+}
+
+fn connect_inner(starting: bool) -> Result<Option<UnixStream>> {
     let path = socket()?;
     match is_socket(&path) {
+        Ok(false) if starting => return Ok(None),
         Ok(false) => bail!(
             "SERVER_UNAVAILABLE: refusing to replace non-socket {}",
             path.display()
@@ -316,11 +325,11 @@ fn launch() -> Result<UnixStream> {
     detach(&mut server);
     let mut child = server.spawn()?;
     while std::time::Instant::now() < deadline {
-        if let Some(s) = connect()? {
+        if let Some(s) = connect_starting()? {
             return Ok(s);
         }
         if let Some(exit) = child.try_wait()? {
-            if let Some(s) = connect()? {
+            if let Some(s) = connect_starting()? {
                 return Ok(s);
             }
             use std::io::{Seek, SeekFrom};
